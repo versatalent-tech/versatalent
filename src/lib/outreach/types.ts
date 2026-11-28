@@ -29,7 +29,8 @@ export const CAMPAIGNS: Record<CampaignKey, CampaignDefinition> = {
     key: 'welcome',
     title: 'Welcome',
     rule: 'Joined in the last 14 days',
-    needs_consent: true,
+    // Their member pass link, to use before the card arrives: a service message
+    needs_consent: false,
     one_off: true,
     default_cooldown_days: 0,
     default_subject: 'Welcome to VersaTalent VIP',

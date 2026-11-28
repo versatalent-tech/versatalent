@@ -68,7 +68,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    let payment: { url: string } | { error: string };
+    // A £0 delivery fee is waived inside startCardPayment: no payment page, they're a member now
+    let payment: { url: string } | { waived: true } | { error: string };
     if (result.membershipId) {
       const purchase = await getPendingPurchase(result.membershipId);
       payment = purchase ? await startFoundingPayment(purchase, request.nextUrl.origin) : { error: 'Membership not found' };
