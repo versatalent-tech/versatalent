@@ -18,7 +18,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await startCardPayment(parsed.data.request_id, request.nextUrl.origin);
-    return 'error' in result ? ApiErrors.BadRequest(result.error) : successResponse({ paymentUrl: result.url });
+    if ('error' in result) return ApiErrors.BadRequest(result.error);
+    // Nothing to pay (£0 fee): back to the welcome page, which now shows them as a member
+    const paymentUrl = 'url' in result ? result.url : `${request.nextUrl.origin}/membership/welcome?r=${parsed.data.request_id}`;
+    return successResponse({ paymentUrl });
   } catch (error) {
     console.error('Card payment restart failed:', error);
     return ApiErrors.ServerError('Payment couldn’t start. Please try again shortly.');

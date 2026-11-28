@@ -270,7 +270,7 @@ export default function OutreachPage() {
                       {def.rule}.{" "}
                       {def.needs_consent
                         ? "Only members who agreed to email or text messages are listed."
-                        : "A service message about something they paid for: listed whatever their marketing choices."}
+                        : "A service message about their membership: listed whatever their marketing choices. Keep it about their membership, with no promotions."}
                       {def.one_off ? " Listed once." : ` Not listed again for ${settings.cooldown_days} days after a contact.`}
                     </p>
                   </div>

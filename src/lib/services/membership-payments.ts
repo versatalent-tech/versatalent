@@ -15,6 +15,7 @@ import {
   markCardFeeUnpaid,
   recordCheckout,
   setCheckoutOutcome,
+  waiveFee,
   type CheckoutRecord,
   type PaymentTarget,
 } from '@/lib/db/repositories/membership';
@@ -35,14 +36,22 @@ import { confirmTicketWebhook } from '@/lib/services/ticket-payments';
 
 export type CardPaymentState = 'paid' | 'pending' | 'failed' | 'expired';
 
-/** Start (or restart) payment for an unpaid request; returns the SumUp page to send the member to */
-export async function startCardPayment(requestId: string, origin: string): Promise<{ url: string } | { error: string }> {
+/**
+ * Start (or restart) payment for an unpaid request; returns the SumUp page to
+ * send the member to. While the delivery fee is £0 there's nothing to pay:
+ * the fee is waived and the membership starts straight away.
+ */
+export async function startCardPayment(requestId: string, origin: string): Promise<{ url: string } | { waived: true } | { error: string }> {
   const target = await getPaymentTarget({ requestId });
   if (!target) return { error: 'Application not found' };
   if (target.status !== 'awaiting_payment' || target.payment_status === 'paid' || target.payment_status === 'waived') {
     return { error: 'This application has already been paid for' };
   }
   if (target.paid_membership_id) return { error: 'Your card is included in your Founding Membership' };
+  if (target.fee_cents === 0) {
+    await waiveFee(target.id, null);
+    return { waived: true };
+  }
 
   // A new, unique reference per attempt (SumUp rejects reused references)
   const reference = `vtcard-${target.id}-${target.payment_attempts + 1}`;
