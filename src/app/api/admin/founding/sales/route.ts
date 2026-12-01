@@ -5,6 +5,7 @@ import { inPersonSaleSchema } from '@/lib/membership/schemas';
 import { findMemberForSale, getFoundingSettings, getPaidMembership, recordInPersonPurchase } from '@/lib/db/repositories/founding';
 import { getProgrammeSettings } from '@/lib/db/repositories/membership';
 import { logAudit } from '@/lib/db/repositories/audit-log';
+import { notifyFoundingMember } from '@/lib/notifications/notify';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 
 /**
@@ -33,6 +34,7 @@ export async function POST(request: NextRequest) {
     );
     if ('error' in result) return ApiErrors.BadRequest(result.error);
 
+    await notifyFoundingMember(result.membershipId, auth.session.userId ?? null);
     const membership = await getPaidMembership(result.membershipId);
     await logAudit({ userId: auth.session.userId, name: auth.session.name }, 'in_person_sale', 'paid_membership', result.membershipId, {
       after: { member: member.email, method: input.method, reference: input.reference, price_cents: input.price_cents },

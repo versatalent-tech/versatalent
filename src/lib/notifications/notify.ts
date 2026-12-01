@@ -10,6 +10,8 @@ import {
   bookingBasics,
   deletePushDeviceByEndpoint,
   feeRequestContext,
+  foundingMembershipContext,
+  newMemberFromRequest,
   filterTalentUsers,
   listPushDevices,
   markPushed,
@@ -31,6 +33,8 @@ import {
   enquiryReceived,
   feeRequestDecided,
   feeRequestWaiting,
+  foundingJoined,
+  memberJoined,
   profileSubmitted,
   teamBookingChanges,
   teamTaskAssigned,
@@ -214,6 +218,26 @@ export async function notifyEnquiry(e: { form: string; name: string; subject: st
   try {
     const [admins, managers] = await Promise.all([activeAdmins(), e.talent_id ? talentTeam(e.talent_id, ['manager']) : []]);
     await notifyTeam([...admins, ...managers], null, enquiryReceived(e));
+  } catch (error) {
+    console.error('Notification failed:', error);
+  }
+}
+
+/** Someone became a VIP programme member (first card paid for or waived): admins, once */
+export async function notifyNewMember(requestId: string, actorUserId: string | null = null): Promise<void> {
+  try {
+    const member = await newMemberFromRequest(requestId);
+    if (member) await notifyTeam(await activeAdmins(), actorUserId, memberJoined({ requestId, ...member }));
+  } catch (error) {
+    console.error('Notification failed:', error);
+  }
+}
+
+/** A Founding Membership was paid for (online or in person): admins, once */
+export async function notifyFoundingMember(membershipId: string, actorUserId: string | null = null): Promise<void> {
+  try {
+    const member = await foundingMembershipContext(membershipId);
+    if (member) await notifyTeam(await activeAdmins(), actorUserId, foundingJoined({ membershipId, ...member }));
   } catch (error) {
     console.error('Notification failed:', error);
   }

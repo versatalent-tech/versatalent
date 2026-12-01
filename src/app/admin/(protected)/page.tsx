@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   AlertTriangle,
+  Bell,
   ArrowRight,
   Building2,
   CheckSquare,
@@ -96,6 +97,7 @@ const SECTIONS = [
   {
     title: "Team & reference",
     links: [
+      { title: "Notifications", description: "Yours, and phone notifications", icon: Bell, href: "/admin/notifications" },
       { title: "Team & access", description: "Logins, roles and assigned talents", icon: UserCog, href: "/admin/team" },
       { title: "Talent portal", description: "Talent logins, artist perks, profile edits", icon: Gift, href: "/admin/talent-portal" },
       { title: "System architecture", description: "Printable technical overview", icon: Layers, href: "/admin/architecture" },
@@ -410,7 +412,13 @@ export default function AdminPage() {
                     : "What needs doing, and how the agency is tracking"}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white hover:text-black">
+                  <Link href="/admin/notifications">
+                    <Bell className="mr-2 h-4 w-4" />
+                    Notifications
+                  </Link>
+                </Button>
                 <Button
                   variant="outline"
                   onClick={load}

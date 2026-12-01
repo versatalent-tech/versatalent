@@ -4,6 +4,7 @@ import { requireTeamPermission } from '@/lib/middleware/auth';
 import { parseBody } from '@/lib/crm/route-helpers';
 import { assignCard, cancelRequest, clearRefundFlag, getCardRequest, markPosted, waiveFee } from '@/lib/db/repositories/membership';
 import { logAudit } from '@/lib/db/repositories/audit-log';
+import { notifyNewMember } from '@/lib/notifications/notify';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { isValidUUID } from '@/lib/utils/validation';
 
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       error = 'Posted or already cancelled requests can’t be cancelled';
     }
     if (!ok) return ApiErrors.BadRequest(error);
+    if (data.action === 'waive_fee') await notifyNewMember(id, actor.userId ?? null);
 
     await logAudit(actor, `card_request_${data.action}`, 'card_request', id, { after: data });
     return successResponse(await getCardRequest(id));

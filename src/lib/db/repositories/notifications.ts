@@ -183,3 +183,42 @@ export async function bookingBasics(bookingId: string): Promise<{ title: string;
   const rows = await sql`SELECT title, starts_at FROM bookings WHERE id = ${bookingId}`;
   return rows[0] ? { title: rows[0].title, starts_at: new Date(rows[0].starts_at).toISOString() } : null;
 }
+
+/**
+ * A card request that has just started someone's VIP membership: paid for or
+ * waived, and the member's first one ever (a replacement card isn't a new member).
+ */
+export async function newMemberFromRequest(requestId: string): Promise<{ name: string; city: string | null } | null> {
+  const rows = await sql`
+    SELECT u.name, p.city FROM card_requests r
+    JOIN users u ON u.id = r.user_id
+    LEFT JOIN vip_profiles p ON p.user_id = r.user_id
+    WHERE r.id = ${requestId} AND r.payment_status IN ('paid', 'waived')
+      AND NOT EXISTS (
+        SELECT 1 FROM card_requests o
+        WHERE o.user_id = r.user_id AND o.id <> r.id AND o.payment_status IN ('paid', 'waived', 'included')
+      )
+  `;
+  return rows[0] ? { name: rows[0].name, city: rows[0].city ?? null } : null;
+}
+
+/** An active Founding Membership, its member, and whether it's a renewal of an earlier paid one */
+export async function foundingMembershipContext(
+  membershipId: string
+): Promise<{ name: string; foundingNumber: number | null; renewal: boolean; inPerson: boolean } | null> {
+  const rows = await sql`
+    SELECT u.name, m.source, fm.founding_number,
+      EXISTS (
+        SELECT 1 FROM paid_memberships o
+        WHERE o.user_id = m.user_id AND o.id <> m.id AND o.paid_at IS NOT NULL AND o.paid_at < m.paid_at
+      ) AS renewal
+    FROM paid_memberships m
+    JOIN users u ON u.id = m.user_id
+    LEFT JOIN founding_members fm ON fm.user_id = m.user_id
+    WHERE m.id = ${membershipId} AND m.status = 'active'
+  `;
+  const r = rows[0];
+  return r
+    ? { name: r.name, foundingNumber: r.founding_number === null ? null : Number(r.founding_number), renewal: r.renewal, inPerson: r.source === 'in_person' }
+    : null;
+}
