@@ -15,7 +15,9 @@ export type NotificationKind =
   | 'profile_submitted'
   | 'fee_request_waiting'
   | 'fee_request_decided'
-  | 'enquiry_received';
+  | 'enquiry_received'
+  | 'member_joined'
+  | 'founding_joined';
 
 /** What to tell someone; dedupeKey stops the same one being saved twice */
 export interface NotificationMessage {

@@ -37,6 +37,8 @@ export const TEAM_LINKS = {
   feeApprovals: '/admin/bookings/fee-approvals',
   talentPortal: '/admin/talent-portal',
   enquiries: '/admin/crm/enquiries',
+  membershipCards: '/admin/membership-cards',
+  founding: '/admin/founding-members',
 } as const;
 
 /** taskLink: the CRM task list for those who can open it, else the dashboard (road managers' "Your tasks") */
@@ -140,4 +142,32 @@ export function enquiryReceived(e: { form: string; name: string; subject: string
   const label =
     e.form === 'booking' ? 'New booking enquiry' : e.form === 'talent' ? 'New talent application' : e.form === 'brand' ? 'New brand enquiry' : 'New enquiry';
   return message({ kind: 'enquiry_received', title: label, body: [e.name, e.subject].filter(Boolean).join(' · '), link: TEAM_LINKS.enquiries });
+}
+
+/** A new VIP programme member: their first card was paid for (or the fee waived) */
+export function memberJoined(m: { requestId: string; name: string; city: string | null }): NotificationMessage {
+  return message({
+    kind: 'member_joined',
+    title: 'New VIP member',
+    body: [m.name, m.city, 'card to post'].filter(Boolean).join(' · '),
+    link: TEAM_LINKS.membershipCards,
+    dedupeKey: `member_joined:${m.requestId}`,
+  });
+}
+
+/** A Founding Membership was paid for: a new Founding Member, or a renewal */
+export function foundingJoined(m: {
+  membershipId: string;
+  name: string;
+  foundingNumber: number | null;
+  renewal: boolean;
+  inPerson: boolean;
+}): NotificationMessage {
+  return message({
+    kind: 'founding_joined',
+    title: m.renewal ? 'Founding Membership renewed' : 'New Founding Member',
+    body: [m.name, m.foundingNumber ? `#${m.foundingNumber}` : null, m.inPerson ? 'paid in person' : 'paid online'].filter(Boolean).join(' · '),
+    link: TEAM_LINKS.founding,
+    dedupeKey: `founding_joined:${m.membershipId}`,
+  });
 }

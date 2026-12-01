@@ -33,6 +33,7 @@ import {
 import { createHostedCheckout, getCheckout, judgeOnlineCheckout } from '@/lib/services/sumup';
 import { FOUNDING_NAME } from '@/lib/membership/founding';
 import { confirmTicketWebhook } from '@/lib/services/ticket-payments';
+import { notifyFoundingMember, notifyNewMember } from '@/lib/notifications/notify';
 
 export type CardPaymentState = 'paid' | 'pending' | 'failed' | 'expired';
 
@@ -49,7 +50,7 @@ export async function startCardPayment(requestId: string, origin: string): Promi
   }
   if (target.paid_membership_id) return { error: 'Your card is included in your Founding Membership' };
   if (target.fee_cents === 0) {
-    await waiveFee(target.id, null);
+    if (await waiveFee(target.id, null)) await notifyNewMember(target.id);
     return { waived: true };
   }
 
@@ -83,7 +84,7 @@ export async function confirmCheckout(record: CheckoutRecord): Promise<CardPayme
 
   if (outcome.state === 'paid') {
     await setCheckoutOutcome(record.checkout_id, 'paid', outcome.transactionCode);
-    await markCardFeePaid(record.request_id, record.checkout_id, outcome.transactionCode);
+    if (await markCardFeePaid(record.request_id, record.checkout_id, outcome.transactionCode)) await notifyNewMember(record.request_id);
     return 'paid';
   }
   if (outcome.state === 'failed' || outcome.state === 'expired') {
@@ -147,7 +148,12 @@ export async function confirmFoundingCheckout(record: FoundingCheckoutRecord): P
 
   if (outcome.state === 'paid') {
     await setFoundingCheckoutOutcome(record.checkout_id, 'paid', outcome.transactionCode);
-    await activateMembership(record.membership_id, { checkoutId: record.checkout_id, transactionCode: outcome.transactionCode, source: 'online' });
+    const activated = await activateMembership(record.membership_id, {
+      checkoutId: record.checkout_id,
+      transactionCode: outcome.transactionCode,
+      source: 'online',
+    });
+    if (activated) await notifyFoundingMember(record.membership_id);
     return 'paid';
   }
   if (outcome.state === 'failed' || outcome.state === 'expired') {
