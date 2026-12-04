@@ -232,6 +232,8 @@ async function main() {
     INSTAGRAM_APP_SECRET: randomBytes(24).toString('hex'),
     INSTAGRAM_TOKEN_KEY: randomBytes(32).toString('base64'),
     INSTAGRAM_SYNC_INLINE: '1',
+    // Sellbird (outreach) signs what it sends to /api/webhooks/sellbird with this
+    SELLBIRD_WEBHOOK_SECRET: randomBytes(32).toString('hex'),
     // Phone push goes to the pretend push service (e2e/mocks/push.mjs), with keys for this run
     VAPID_PUBLIC_KEY: vapid.publicKey,
     VAPID_PRIVATE_KEY: vapid.privateKey,
