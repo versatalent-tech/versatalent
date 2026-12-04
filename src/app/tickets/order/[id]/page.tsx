@@ -6,7 +6,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, Download, Loader2, Star, Ticket, XCircle } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
-import { formatPrice, type PublicOrder } from "@/lib/tickets/types";
+import { formatPrice, ticketCheckoutKey, type PublicOrder } from "@/lib/tickets/types";
 
 const when = (value: string) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -33,6 +33,8 @@ function OrderContent() {
       const body = await response.json();
       if (!body.success) throw new Error(body.error);
       setOrder(body.data);
+      // Reached the order: the buying page has nothing to cancel any more
+      if (body.data?.event?.id) sessionStorage.removeItem(ticketCheckoutKey(body.data.event.id));
     } catch (err) {
       setError(err instanceof Error ? err.message : "We couldn't find your order");
     }
@@ -40,6 +42,19 @@ function OrderContent() {
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  // Back from SumUp after "Pay now" / "Try again": the browser may restore this
+  // page as it was (button still spinning). Show where the order stands instead.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      setPaying(false);
+      setChecks(6);
+      load();
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
   }, [load]);
 
   // SumUp can take a few seconds to confirm
@@ -167,6 +182,16 @@ function OrderContent() {
     <div className="space-y-4 text-center">
       <Ticket className="mx-auto h-12 w-12 text-gray-400" />
       <h1 className="text-2xl font-bold">{order.status === "refunded" ? "This order was refunded" : "This order was cancelled"}</h1>
+      {order.status === "cancelled" && (
+        <p className="text-gray-600">
+          It was cancelled before payment, so you haven&apos;t been charged.{" "}
+          {order.event.id && (
+            <Link href={`/events/${order.event.id}/tickets`} className="text-gold underline">
+              Buy tickets again
+            </Link>
+          )}
+        </p>
+      )}
       {summary}
     </div>
   );

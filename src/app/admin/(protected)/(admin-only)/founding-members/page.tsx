@@ -52,6 +52,8 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 function SettingsPanel({ settings, termsVersion, onSaved }: { settings: FoundingSettings; termsVersion: string; onSaved: (s: FoundingSettings) => void }) {
   const [price, setPrice] = useState((settings.founding_price_cents / 100).toFixed(2));
   const [cap, setCap] = useState(String(settings.founding_cap));
+  const [presaleHours, setPresaleHours] = useState(String(settings.founding_presale_hours));
+  const [presaleLimit, setPresaleLimit] = useState(String(settings.founding_presale_limit));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const draftTerms = termsVersion.includes("draft");
@@ -113,6 +115,43 @@ function SettingsPanel({ settings, termsVersion, onSaved }: { settings: Founding
             Save
           </Button>
         </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-3 border-t pt-3">
+        <div className="mr-auto text-sm">
+          <p className="font-medium">Early ticket access</p>
+          <p className="text-xs text-gray-500">
+            Members with an active Founding Membership can buy tickets before general sale, from their member pass or by tapping their card.
+            0 hours turns it off. Set how many early tickets each ticket type has on the Tickets page.
+          </p>
+        </div>
+        <label className="text-sm">
+          <span className="mb-1 block text-xs text-gray-500">Hours before general sale</span>
+          <Input value={presaleHours} onChange={(e) => setPresaleHours(e.target.value)} inputMode="numeric" className="w-24" />
+        </label>
+        <label className="text-sm">
+          <span className="mb-1 block text-xs text-gray-500">Tickets per member per event</span>
+          <Input value={presaleLimit} onChange={(e) => setPresaleLimit(e.target.value)} inputMode="numeric" className="w-24" />
+        </label>
+        <Button
+          variant="outline"
+          disabled={saving}
+          onClick={() => {
+            const hours = parseInt(presaleHours, 10);
+            const limit = parseInt(presaleLimit, 10);
+            if (!Number.isInteger(hours) || hours < 0 || !Number.isInteger(limit) || limit < 1) {
+              return setError("Enter the hours (0 or more) and how many tickets each member can buy early (1 or more)");
+            }
+            save(
+              { founding_presale_hours: hours, founding_presale_limit: limit },
+              hours === 0
+                ? "Turn off early ticket access for Founding members?"
+                : `Save: Founding members can buy up to ${limit} ticket${limit === 1 ? "" : "s"} per event, ${hours} hours before general sale?`
+            );
+          }}
+        >
+          {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          Save
+        </Button>
       </div>
       {draftTerms && (
         <p className="flex items-start gap-2 rounded bg-amber-50 p-2 text-xs text-amber-900">

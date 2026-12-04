@@ -83,6 +83,8 @@ export const ticketTypeSchema = z
     description: optionalText(300),
     price_cents: z.number().int().min(0, 'The price can’t be negative').max(1_000_000),
     capacity: z.number().int().min(0).max(100_000).nullable().optional(),
+    /** Founding early-access allocation; blank = no separate limit */
+    presale_capacity: z.number().int().min(0).max(100_000).nullable().optional(),
     max_per_order: z.number().int().min(1).max(50).default(6),
     sales_start: dateTime,
     sales_end: dateTime,
@@ -92,6 +94,10 @@ export const ticketTypeSchema = z
   .refine((t) => !t.sales_start || !t.sales_end || new Date(t.sales_end) > new Date(t.sales_start), {
     message: 'Sales must end after they start',
     path: ['sales_end'],
+  })
+  .refine((t) => t.presale_capacity == null || t.capacity == null || t.presale_capacity <= t.capacity, {
+    message: 'Founding early tickets can’t be more than the total',
+    path: ['presale_capacity'],
   });
 
 /** Admin: refund or tick off at the door */

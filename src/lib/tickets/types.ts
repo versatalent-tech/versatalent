@@ -6,6 +6,12 @@
 /** How long an unpaid order keeps its tickets */
 export const HOLD_MINUTES = 30;
 
+/**
+ * Session storage key for an order on its way to SumUp from the buying page,
+ * so coming back with the Back button can cancel it. The order page clears it.
+ */
+export const ticketCheckoutKey = (eventId: string) => `vt-ticket-checkout:${eventId}`;
+
 export const AGE_RANGES = ['18-24', '25-34', '35-44', '45-54', '55+'] as const;
 
 export const HEARD_FROM = {
@@ -67,6 +73,18 @@ export interface PublicTicketType {
   on_sale: boolean;
   /** Why it can't be bought yet, e.g. "On sale from 1 Nov, 10:00" */
   note: string | null;
+  /** On sale now only through Founding early access */
+  early: boolean;
+}
+
+/** Founding early access, as the buying page sees it */
+export interface PublicEarlyAccess {
+  /** Hours before general sale that Founding members can buy */
+  hours: number;
+  /** Most early tickets per member per event */
+  limit: number;
+  /** The buyer is an active Founding member: how many early tickets they can still buy here */
+  member_left: number | null;
 }
 
 export interface PublicTicketEvent {
@@ -76,6 +94,8 @@ export interface PublicTicketEvent {
   venue: string | null;
   image_url: string | null;
   ticket_types: PublicTicketType[];
+  /** Null when early access is off */
+  early_access: PublicEarlyAccess | null;
 }
 
 /** What the buyer sees after paying */
@@ -101,6 +121,8 @@ export interface CardMember {
   id: string;
   first_name: string;
   tier: string | null;
+  /** Has an active V•PRIVILEGE Founding Membership */
+  founding: boolean;
 }
 
 export interface EventOnSale {
@@ -108,4 +130,6 @@ export interface EventOnSale {
   title: string;
   starts_at: string;
   venue: string | null;
+  /** On sale to this Founding member before general sale */
+  early: boolean;
 }

@@ -22,7 +22,7 @@ export default async function EventTicketsPage({ params, searchParams }: Props) 
   const { member: memberId } = (await searchParams) ?? {};
   // Opened from a membership card: the order earns that member's points
   const [event, rule, member] = await Promise.all([
-    getPublicTicketEvent(id),
+    getPublicTicketEvent(id, memberId),
     getPointRuleByActionType('ticket_purchase').catch(() => null),
     findCardMember(memberId).catch(() => null),
   ]);

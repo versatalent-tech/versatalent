@@ -8,6 +8,7 @@
  * with their membership email, earns points (the "ticket_purchase" rule, per £1, times their tier rate).
  */
 import {
+  cancelUnpaidOrder,
   findCardMember,
   findMemberByEmail,
   getLatestTicketCheckout,
@@ -28,7 +29,7 @@ import { getPointRuleByActionType } from '@/lib/db/repositories/vip-point-rules'
 import { reverseEarnedPoints } from '@/lib/db/repositories/loyalty';
 import { qualifyReferral } from '@/lib/db/repositories/referrals';
 import { awardPoints } from '@/lib/services/vip-points-service';
-import { createHostedCheckout, getCheckout, judgeOnlineCheckout } from '@/lib/services/sumup';
+import { createHostedCheckout, deactivateCheckout, getCheckout, judgeOnlineCheckout } from '@/lib/services/sumup';
 import type { CardPaymentState } from '@/lib/services/membership-payments';
 
 /** Send the buyer to SumUp; returns the payment page */
@@ -88,6 +89,31 @@ export async function confirmTicketCheckout(record: TicketCheckoutRecord): Promi
 export async function confirmTicketPayment(orderId: string): Promise<void> {
   const record = await getLatestTicketCheckout(orderId);
   if (record && record.outcome === 'pending') await confirmTicketCheckout(record);
+}
+
+/**
+ * The buyer came back from SumUp without paying (the Back button): cancel the
+ * order and release its tickets. Checks with SumUp first, so an order that was
+ * paid after all is never cancelled, and closes the payment page so it can't
+ * take a payment later. If one arrives anyway, the order becomes paid.
+ */
+export async function cancelTicketOrder(order: PayableOrder): Promise<'cancelled' | 'paid' | 'closed'> {
+  if (order.status === 'paid') return 'paid';
+  if (!['pending', 'payment_failed', 'expired'].includes(order.status)) return 'closed';
+
+  const record = await getLatestTicketCheckout(order.id);
+  if (record && record.outcome === 'pending') {
+    if ((await confirmTicketCheckout(record)) === 'paid') return 'paid';
+    try {
+      await deactivateCheckout(record.checkout_id);
+    } catch (error) {
+      // Refused: it may have just been paid
+      console.warn(`[tickets] Couldn't close checkout ${record.checkout_id}:`, error);
+      if ((await confirmTicketCheckout(record)) === 'paid') return 'paid';
+    }
+  }
+  if (await cancelUnpaidOrder(order.id)) return 'cancelled';
+  return (await getPayableOrder(order.id))?.status === 'paid' ? 'paid' : 'closed';
 }
 
 /** Webhook: a ticket payment page, if this checkout is one */

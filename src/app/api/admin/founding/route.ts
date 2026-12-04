@@ -38,9 +38,11 @@ const settingsSchema = z.object({
   founding_on_sale: z.boolean().optional(),
   founding_price_cents: z.number().int().min(100).max(100_000).optional(),
   founding_cap: z.number().int().min(1).max(100_000).optional(),
+  founding_presale_hours: z.number().int().min(0).max(14 * 24).optional(),
+  founding_presale_limit: z.number().int().min(1).max(50).optional(),
 });
 
-// PUT /api/admin/founding - put on sale or pause, price, number of founding places
+// PUT /api/admin/founding - put on sale or pause, price, number of founding places, early ticket access
 export async function PUT(request: NextRequest) {
   const auth = await requireTeamPermission('venue.manage');
   if ('response' in auth) return auth.response;

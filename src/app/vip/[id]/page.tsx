@@ -126,7 +126,7 @@ export default function VIPPassPage() {
         }
 
         // Events they can buy tickets for with this card (points go to them)
-        fetch('/api/tickets/on-sale')
+        fetch(`/api/tickets/on-sale?member=${encodeURIComponent(String(params.id))}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((body) => setEventsOnSale(body?.data ?? []))
           .catch(() => undefined);
@@ -346,6 +346,9 @@ export default function VIPPassPage() {
                     className="flex items-center justify-between gap-4 rounded-lg border border-gold/30 p-4 hover:bg-gold/5"
                   >
                     <div>
+                      {ev.early && (
+                        <span className="mb-1 inline-block rounded bg-black px-2 py-0.5 text-xs font-medium text-gold">Founding early access</span>
+                      )}
                       <div className="font-semibold text-gray-900">{ev.title}</div>
                       <div className="text-sm text-gray-500">
                         {new Date(ev.starts_at).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
