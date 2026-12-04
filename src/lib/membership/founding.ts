@@ -39,6 +39,10 @@ export interface FoundingSettings {
   founding_on_sale: boolean;
   founding_price_cents: number;
   founding_cap: number;
+  /** Founding members can buy tickets this many hours before general sale (0 = off) */
+  founding_presale_hours: number;
+  /** Most early-access tickets per member per event */
+  founding_presale_limit: number;
 }
 
 export interface MembershipBenefit {

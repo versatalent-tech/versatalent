@@ -1,12 +1,12 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { createEvent, createMember, createTicketType, pointsFor, sql, ticketOrder } from '../support/db';
+import { createEvent, createFoundingMember, createMember, createTicketType, pointsFor, sql, ticketOrder } from '../support/db';
 import { checkoutsForOrder, settle } from '../support/sumup';
 import { fakeIp, orderStatus, startOrder } from '../support/tickets';
 import { pretendPhone } from '../support/phone';
 
 /**
- * A buyer who's a V•PRIVILEGE member can add their membership while buying
+ * A buyer who's a VIP member can add their membership while buying
  * (membership email, or tapping their card on an Android phone) or after
  * buying (on the order page), so the order earns their points.
  */
@@ -17,8 +17,8 @@ async function paid(request: APIRequestContext, order: { id: string; token: stri
 }
 
 /** A member's card, with its id as stored and as Chrome reports it */
-async function memberCard(opts: { active?: boolean } = {}) {
-  const member = await createMember({ tier: 'gold' });
+async function memberCard(opts: { active?: boolean; founding?: boolean } = {}) {
+  const member = opts.founding ? await createFoundingMember() : await createMember({ tier: 'gold' });
   const bytes = randomBytes(7);
   bytes[0] = 0x04;
   const uid = bytes.toString('hex').toUpperCase();
@@ -65,7 +65,7 @@ test.describe('Tapping a card on the form', () => {
     const { member, uid } = await memberCard();
     const ok = await request.post('/api/tickets/card', { data: { card_uid: uid }, headers: { 'x-nf-client-connection-ip': fakeIp() } });
     expect(ok.status()).toBe(200);
-    expect((await ok.json()).data).toEqual({ id: member.id, first_name: 'E2E', tier: 'gold' });
+    expect((await ok.json()).data).toEqual({ id: member.id, first_name: 'E2E', tier: 'gold', founding: false });
 
     const inactive = await memberCard({ active: false });
     for (const card of [inactive.uid, '04AABBCCDDEEFF']) {
@@ -86,6 +86,42 @@ test.describe('Tapping a card on the form', () => {
     await page.evaluate((s) => (window as any).__tap(s), serial);
     await expect(page.getByText('Points go to')).toContainText('E2E');
     await expect(page.getByText('Points go to')).toContainText('Gold member');
+  });
+
+  test('tapping a Founding card opens early access, and the purchase earns that member’s points', async ({ page }) => {
+    const { member, serial } = await memberCard({ founding: true });
+    const event = await createEvent();
+    await createTicketType(event.id, { name: 'Early bird', priceCents: 1500, salesStartInDays: 1 }); // general sale tomorrow
+    await page.setExtraHTTPHeaders({ 'x-nf-client-connection-ip': fakeIp() });
+    await pretendPhone(page);
+    await page.goto(`/events/${event.id}/tickets`);
+
+    // Before the tap: not on sale yet
+    await expect(page.getByText(/Founding members can buy now/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'One more' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Tap cards on this device' }).click();
+    await page.evaluate((s) => (window as any).__tap(s), serial);
+    await expect(page.getByText('Points go to')).toContainText('E2E');
+    await expect(page.getByText('Founding early access.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'One more' }).click();
+    await page.getByLabel('First name').fill('Tap');
+    await page.getByLabel('Last name').fill('Founder');
+    await page.getByLabel('Email', { exact: true }).fill('a-different-email@example.com'); // not the membership's email
+    await page.getByLabel('Instagram').fill('@tap.founder');
+    await page.getByLabel('I accept the').check();
+    await page.getByRole('button', { name: 'Continue to pay £15' }).click();
+    await expect(page).toHaveURL(/127\.0\.0\.1:4010\/pay\//);
+    await page.getByRole('link', { name: 'Pay' }).click();
+    await expect(page.getByRole('heading', { name: /You're going, Tap!/ })).toBeVisible();
+    await expect(page.getByText(/VIP points added to E2E’s membership/)).toBeVisible();
+
+    const orderId = page.url().match(/order\/([0-9a-f-]{36})/)![1];
+    const order = await ticketOrder(orderId);
+    expect(order).toMatchObject({ status: 'paid', presale: true, member_user_id: member.id });
+    expect(order.points_awarded).toBeGreaterThan(0);
+    expect((await pointsFor(member.id)).log.some((l: any) => l.source === 'ticket_purchase')).toBe(true);
   });
 });
 
@@ -145,6 +181,6 @@ test.describe('Adding the membership after buying', () => {
     await expect(page.getByText('Forgot to add your membership?')).toBeVisible();
     await page.getByLabel('Your membership email').fill(member.email);
     await page.getByRole('button', { name: 'Add my membership' }).click();
-    await expect(page.getByText(/V•PRIVILEGE points added/)).toBeVisible();
+    await expect(page.getByText(/VIP points added/)).toBeVisible();
   });
 });

@@ -1,14 +1,21 @@
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { sql } from '../client';
 import { setAllAdmitted } from './door-tickets';
+import { getFoundingSettings } from './founding';
 import { HOLD_MINUTES, type CardMember, type EventOnSale, type PublicOrder, type PublicTicketEvent, type PublicTicketType } from '@/lib/tickets/types';
 import type { ticketOrderSchema, ticketTypeSchema } from '@/lib/tickets/schemas';
 import type { z } from 'zod';
 
 /**
  * Ticket sales: ticket types, orders and their SumUp payment pages.
- * Capacity is checked inside ticket_order_create() (migration 038), which
- * locks the event's ticket types while it counts.
+ * Capacity is checked inside ticket_order_create() (migrations 038, 047),
+ * which locks the event's ticket types while it counts.
+ *
+ * Founding early access: an active Founding member (known from their card or
+ * member pass, never from an email typed on the form) can buy a ticket type
+ * from founding_presale_hours before its general sale, up to
+ * founding_presale_limit early tickets per event, within the type's
+ * presale_capacity if it has one.
  */
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
@@ -19,11 +26,24 @@ const HELD = sql`(o.status = 'paid' OR (o.status IN ('pending', 'payment_failed'
 const londonTime = (d: Date) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d);
 
+const HOUR = 60 * 60 * 1000;
+
+/** Early tickets this member holds or has bought for the event */
+async function memberEarlyTickets(memberId: string, eventId: string): Promise<number> {
+  const rows = await sql`
+    SELECT COALESCE(SUM(i.quantity), 0)::int AS n
+    FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
+    WHERE i.presale AND o.event_id = ${eventId} AND o.member_user_id = ${memberId} AND ${HELD}
+  `;
+  return Number(rows[0]?.n ?? 0);
+}
+
 // ---------------------------------------------------------------------------
 // Public: the buying page
 // ---------------------------------------------------------------------------
 
-export async function getPublicTicketEvent(idOrSlug: string): Promise<PublicTicketEvent | null> {
+/** The buying page. With a member (card or pass), an active Founding member sees early access. */
+export async function getPublicTicketEvent(idOrSlug: string, memberId?: string | null): Promise<PublicTicketEvent | null> {
   const isUuid = /^[0-9a-f-]{36}$/i.test(idOrSlug);
   const events = await sql`
     SELECT id, title, start_time, end_time, image_url, status, is_published,
@@ -33,32 +53,58 @@ export async function getPublicTicketEvent(idOrSlug: string): Promise<PublicTick
   const ev = events[0];
   if (!ev || ev.is_published === false) return null;
 
-  const types = await sql`
-    SELECT t.*,
-      (SELECT COALESCE(SUM(i.quantity), 0) FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
-        WHERE i.ticket_type_id = t.id AND ${HELD})::int AS taken
-    FROM ticket_types t WHERE t.event_id = ${ev.id} AND t.is_active ORDER BY t.sort_order, t.price_cents, t.name
-  `;
+  const [types, settings, member] = await Promise.all([
+    sql`
+      SELECT t.*,
+        (SELECT COALESCE(SUM(i.quantity), 0) FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
+          WHERE i.ticket_type_id = t.id AND ${HELD})::int AS taken,
+        (SELECT COALESCE(SUM(i.quantity), 0) FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
+          WHERE i.ticket_type_id = t.id AND i.presale AND ${HELD})::int AS presale_taken
+      FROM ticket_types t WHERE t.event_id = ${ev.id} AND t.is_active ORDER BY t.sort_order, t.price_cents, t.name
+    `,
+    getFoundingSettings(),
+    findCardMember(memberId),
+  ]);
   const now = Date.now();
   const eventOver = ['cancelled', 'completed'].includes(ev.status);
   const salesClose = (t: any) => new Date(t.sales_end ?? ev.end_time ?? ev.start_time).getTime();
+  const presaleHours = settings.founding_presale_hours;
+  const memberLeft =
+    presaleHours > 0 && member?.founding
+      ? Math.max(0, settings.founding_presale_limit - (await memberEarlyTickets(member.id, ev.id)))
+      : null;
 
   const ticketTypes: PublicTicketType[] = types.map((t: any) => {
     const remaining = t.capacity === null ? null : Math.max(0, t.capacity - t.taken);
+    const earlyRemaining = t.presale_capacity === null ? null : Math.max(0, t.presale_capacity - t.presale_taken);
+    const start = t.sales_start ? new Date(t.sales_start).getTime() : null;
+    const earlyOpens = start !== null && start > now && presaleHours > 0 ? start - presaleHours * HOUR : null;
     let note: string | null = null;
+    let early = false;
     if (eventOver || salesClose(t) <= now) note = 'Sales have closed';
-    else if (t.sales_start && new Date(t.sales_start).getTime() > now) note = `On sale from ${londonTime(new Date(t.sales_start))}`;
     else if (remaining === 0) note = 'Sold out';
+    else if (start !== null && start > now) {
+      const general = `On sale from ${londonTime(new Date(start))}`;
+      if (earlyOpens === null) note = general;
+      else if (earlyOpens > now) note = `${general} · Founding members from ${londonTime(new Date(earlyOpens))}`;
+      else if (memberLeft === null) note = `${general} · Founding members can buy now`;
+      else if (earlyRemaining === 0) note = `Founding early access has sold out · ${general}`;
+      else if (memberLeft === 0) note = `You've had your Founding early-access tickets · ${general}`;
+      else early = true;
+    }
+    const caps = [t.max_per_order, remaining, early ? earlyRemaining : null, early ? memberLeft : null].filter((n): n is number => n !== null);
+    const left = [remaining, early ? earlyRemaining : null].filter((n): n is number => n !== null);
     return {
       id: t.id,
       name: t.name,
       description: t.description,
       price_cents: t.price_cents,
       currency: t.currency,
-      max_per_order: remaining === null ? t.max_per_order : Math.min(t.max_per_order, remaining),
-      remaining,
+      max_per_order: Math.min(...caps),
+      remaining: left.length > 0 ? Math.min(...left) : null,
       on_sale: note === null,
       note,
+      early,
     };
   });
 
@@ -69,24 +115,38 @@ export async function getPublicTicketEvent(idOrSlug: string): Promise<PublicTick
     venue: ev.venue ?? null,
     image_url: ev.image_url ?? null,
     ticket_types: ticketTypes,
+    early_access: presaleHours > 0 ? { hours: presaleHours, limit: settings.founding_presale_limit, member_left: memberLeft } : null,
   };
 }
 
-/** Upcoming events with tickets on sale now (the member pass page lists them) */
-export async function listEventsOnSale(limit = 6): Promise<EventOnSale[]> {
+/**
+ * Upcoming events with tickets on sale now (the member pass page lists them).
+ * For an active Founding member, also events in their early-access window.
+ */
+export async function listEventsOnSale(limit = 6, memberId?: string | null): Promise<EventOnSale[]> {
+  const [settings, member] = await Promise.all([getFoundingSettings(), findCardMember(memberId)]);
+  const earlyHours = member?.founding ? settings.founding_presale_hours : 0;
   const rows = await sql`
-    SELECT e.id, e.title, e.start_time,
-      NULLIF(concat_ws(', ', NULLIF(e.venue->>'name', ''), NULLIF(e.venue->>'city', '')), '') AS venue
-    FROM events e
-    WHERE e.is_published IS NOT FALSE AND e.status NOT IN ('cancelled', 'completed')
-      AND EXISTS (
-        SELECT 1 FROM ticket_types t WHERE t.event_id = e.id AND t.is_active
-          AND (t.sales_start IS NULL OR t.sales_start <= NOW())
-          AND COALESCE(t.sales_end, e.end_time, e.start_time) > NOW()
-      )
-    ORDER BY e.start_time LIMIT ${limit}
+    SELECT * FROM (
+      SELECT e.id, e.title, e.start_time,
+        NULLIF(concat_ws(', ', NULLIF(e.venue->>'name', ''), NULLIF(e.venue->>'city', '')), '') AS venue,
+        EXISTS (
+          SELECT 1 FROM ticket_types t WHERE t.event_id = e.id AND t.is_active
+            AND (t.sales_start IS NULL OR t.sales_start <= NOW())
+            AND COALESCE(t.sales_end, e.end_time, e.start_time) > NOW()
+        ) AS general,
+        ${earlyHours} > 0 AND EXISTS (
+          SELECT 1 FROM ticket_types t WHERE t.event_id = e.id AND t.is_active
+            AND t.sales_start > NOW() AND t.sales_start - make_interval(hours => ${earlyHours}::int) <= NOW()
+            AND COALESCE(t.sales_end, e.end_time, e.start_time) > NOW()
+        ) AS early
+      FROM events e
+      WHERE e.is_published IS NOT FALSE AND e.status NOT IN ('cancelled', 'completed')
+    ) x
+    WHERE x.general OR x.early
+    ORDER BY x.start_time LIMIT ${limit}
   `;
-  return rows.map((r: any) => ({ id: r.id, title: r.title, starts_at: iso(r.start_time)!, venue: r.venue ?? null }));
+  return rows.map((r: any) => ({ id: r.id, title: r.title, starts_at: iso(r.start_time)!, venue: r.venue ?? null, early: !r.general && r.early }));
 }
 
 /**
@@ -96,11 +156,18 @@ export async function listEventsOnSale(limit = 6): Promise<EventOnSale[]> {
 export async function findCardMember(memberId: string | null | undefined): Promise<CardMember | null> {
   if (!memberId || !/^[0-9a-f-]{36}$/i.test(memberId)) return null;
   const rows = await sql`
-    SELECT u.id, u.name, m.tier FROM users u LEFT JOIN vip_memberships m ON m.user_id = u.id
+    SELECT u.id, u.name, m.tier,
+      EXISTS (
+        SELECT 1 FROM paid_memberships p
+        WHERE p.user_id = u.id AND p.status = 'active' AND p.starts_at <= NOW() AND p.ends_at > NOW()
+      ) AS founding
+    FROM users u LEFT JOIN vip_memberships m ON m.user_id = u.id
     WHERE u.id = ${memberId}::uuid AND u.role IN ('vip', 'artist') AND u.is_active LIMIT 1
   `;
   const r = rows[0];
-  return r ? { id: r.id, first_name: String(r.name ?? '').trim().split(/\s+/)[0] || 'Member', tier: r.tier ?? null } : null;
+  return r
+    ? { id: r.id, first_name: String(r.name ?? '').trim().split(/\s+/)[0] || 'Member', tier: r.tier ?? null, founding: r.founding === true }
+    : null;
 }
 
 function newReference(): string {
@@ -131,18 +198,23 @@ export async function createTicketOrder(input: OrderInput): Promise<{ id: string
     referrer: input.referrer ?? null,
   };
 
+  // A card tap or member pass link: Founding members get early access
+  const [cardMember, settings] = await Promise.all([findCardMember(input.member), getFoundingSettings()]);
+  const presaleHours = cardMember?.founding ? settings.founding_presale_hours : 0;
+
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const rows = await sql`
         SELECT ticket_order_create(
           ${input.event_id}::uuid, ${JSON.stringify(input.items)}::jsonb, ${JSON.stringify(buyer)}::jsonb,
-          ${newReference()}, ${token}, ${HOLD_MINUTES}
+          ${newReference()}, ${token}, ${HOLD_MINUTES},
+          ${cardMember?.id ?? null}::uuid, ${presaleHours}::int, ${settings.founding_presale_limit}::int
         ) AS id
       `;
       const id = rows[0].id as string;
       // Bought with a membership card (tapped), or with a membership email given on the form:
       // points go to that member, whatever email the order uses
-      const memberId = input.member ?? (input.member_email ? await findMemberByEmail(input.member_email) : null);
+      const memberId = cardMember?.id ?? (input.member_email ? await findMemberByEmail(input.member_email) : null);
       if (memberId) {
         await sql`
           UPDATE ticket_orders SET member_user_id = u.id FROM users u
@@ -263,11 +335,26 @@ export async function setTicketCheckoutOutcome(checkoutId: string, outcome: 'pai
   `;
 }
 
-/** True only for the call that moved the order to paid (so points are awarded once) */
+/**
+ * True only for the call that moved the order to paid (so points are awarded
+ * once). An order the buyer cancelled still becomes paid if a payment arrives
+ * for it after all: they keep the tickets they paid for.
+ */
 export async function markTicketOrderPaid(orderId: string, checkoutId: string | null, transactionCode: string | null): Promise<boolean> {
   const rows = await sql`
     UPDATE ticket_orders SET status = 'paid', paid_at = NOW(), transaction_code = ${transactionCode},
-      sumup_checkout_id = COALESCE(${checkoutId}, sumup_checkout_id), updated_at = NOW()
+      sumup_checkout_id = COALESCE(${checkoutId}, sumup_checkout_id), cancelled_at = NULL, updated_at = NOW()
+    WHERE id = ${orderId}
+      AND (status IN ('pending', 'payment_failed', 'expired') OR (status = 'cancelled' AND cancelled_at IS NOT NULL))
+    RETURNING id
+  `;
+  return rows.length > 0;
+}
+
+/** The buyer left without paying: release the order's tickets. False if it's no longer unpaid. */
+export async function cancelUnpaidOrder(orderId: string): Promise<boolean> {
+  const rows = await sql`
+    UPDATE ticket_orders SET status = 'cancelled', cancelled_at = NOW(), hold_until = NOW(), updated_at = NOW()
     WHERE id = ${orderId} AND status IN ('pending', 'payment_failed', 'expired')
     RETURNING id
   `;
@@ -337,6 +424,8 @@ export interface AdminTicketType {
   price_cents: number;
   currency: string;
   capacity: number | null;
+  /** Founding early-access allocation (null = no separate limit) */
+  presale_capacity: number | null;
   max_per_order: number;
   sales_start: string | null;
   sales_end: string | null;
@@ -344,6 +433,8 @@ export interface AdminTicketType {
   sort_order: number;
   sold: number;
   held: number;
+  /** Paid early-access tickets */
+  presale_sold: number;
 }
 
 export async function listTicketTypes(eventId: string): Promise<AdminTicketType[]> {
@@ -352,7 +443,9 @@ export async function listTicketTypes(eventId: string): Promise<AdminTicketType[
       (SELECT COALESCE(SUM(i.quantity), 0) FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
         WHERE i.ticket_type_id = t.id AND o.status = 'paid')::int AS sold,
       (SELECT COALESCE(SUM(i.quantity), 0) FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
-        WHERE i.ticket_type_id = t.id AND o.status IN ('pending', 'payment_failed') AND o.hold_until > NOW())::int AS held
+        WHERE i.ticket_type_id = t.id AND o.status IN ('pending', 'payment_failed') AND o.hold_until > NOW())::int AS held,
+      (SELECT COALESCE(SUM(i.quantity), 0) FROM ticket_order_items i JOIN ticket_orders o ON o.id = i.order_id
+        WHERE i.ticket_type_id = t.id AND i.presale AND o.status = 'paid')::int AS presale_sold
     FROM ticket_types t WHERE t.event_id = ${eventId} ORDER BY t.sort_order, t.price_cents, t.name
   `;
   return rows.map((t: any) => ({
@@ -363,6 +456,7 @@ export async function listTicketTypes(eventId: string): Promise<AdminTicketType[
     price_cents: t.price_cents,
     currency: t.currency,
     capacity: t.capacity,
+    presale_capacity: t.presale_capacity,
     max_per_order: t.max_per_order,
     sales_start: iso(t.sales_start),
     sales_end: iso(t.sales_end),
@@ -370,6 +464,7 @@ export async function listTicketTypes(eventId: string): Promise<AdminTicketType[
     sort_order: t.sort_order,
     sold: t.sold,
     held: t.held,
+    presale_sold: t.presale_sold,
   }));
 }
 
@@ -377,8 +472,8 @@ export type TicketTypeInput = z.infer<typeof ticketTypeSchema>;
 
 export async function createTicketType(input: TicketTypeInput): Promise<string> {
   const rows = await sql`
-    INSERT INTO ticket_types (event_id, name, description, price_cents, capacity, max_per_order, sales_start, sales_end, is_active, sort_order)
-    VALUES (${input.event_id}, ${input.name}, ${input.description ?? null}, ${input.price_cents}, ${input.capacity ?? null},
+    INSERT INTO ticket_types (event_id, name, description, price_cents, capacity, presale_capacity, max_per_order, sales_start, sales_end, is_active, sort_order)
+    VALUES (${input.event_id}, ${input.name}, ${input.description ?? null}, ${input.price_cents}, ${input.capacity ?? null}, ${input.presale_capacity ?? null},
       ${input.max_per_order ?? 6}, ${input.sales_start ?? null}, ${input.sales_end ?? null}, ${input.is_active ?? true}, ${input.sort_order ?? 0})
     RETURNING id
   `;
@@ -389,7 +484,7 @@ export async function createTicketType(input: TicketTypeInput): Promise<string> 
 export async function updateTicketType(id: string, input: TicketTypeInput): Promise<boolean> {
   const rows = await sql`
     UPDATE ticket_types SET name = ${input.name}, description = ${input.description ?? null}, price_cents = ${input.price_cents},
-      capacity = ${input.capacity ?? null}, max_per_order = ${input.max_per_order ?? 6}, sales_start = ${input.sales_start ?? null},
+      capacity = ${input.capacity ?? null}, presale_capacity = ${input.presale_capacity ?? null}, max_per_order = ${input.max_per_order ?? 6}, sales_start = ${input.sales_start ?? null},
       sales_end = ${input.sales_end ?? null}, is_active = ${input.is_active ?? true}, sort_order = ${input.sort_order ?? 0}, updated_at = NOW()
     WHERE id = ${id} AND event_id = ${input.event_id}
     RETURNING id

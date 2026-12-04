@@ -26,13 +26,16 @@ export async function createEvent(opts: { title?: string; startsInDays?: number;
   return { id, title };
 }
 
-export async function createTicketType(eventId: string, opts: { name?: string; priceCents?: number; capacity?: number | null; maxPerOrder?: number; salesStartInDays?: number } = {}) {
+export async function createTicketType(
+  eventId: string,
+  opts: { name?: string; priceCents?: number; capacity?: number | null; maxPerOrder?: number; salesStartInDays?: number; presaleCapacity?: number | null } = {}
+) {
   const id = randomUUID();
   await sql`
-    INSERT INTO ticket_types (id, event_id, name, price_cents, capacity, max_per_order, sales_start)
+    INSERT INTO ticket_types (id, event_id, name, price_cents, capacity, max_per_order, sales_start, presale_capacity)
     VALUES (${id}, ${eventId}, ${opts.name ?? 'General admission'}, ${opts.priceCents ?? 1500},
       ${opts.capacity === undefined ? null : opts.capacity}, ${opts.maxPerOrder ?? 6},
-      ${opts.salesStartInDays === undefined ? null : daysFromNow(opts.salesStartInDays)})
+      ${opts.salesStartInDays === undefined ? null : daysFromNow(opts.salesStartInDays)}, ${opts.presaleCapacity ?? null})
   `;
   return { id };
 }
@@ -47,6 +50,16 @@ export async function createMember(opts: { tier?: 'silver' | 'gold' | 'black' } 
     ON CONFLICT (user_id) DO NOTHING
   `;
   return { id, email };
+}
+
+/** A member with an active V•PRIVILEGE Founding Membership (12 months from yesterday) */
+export async function createFoundingMember() {
+  const member = await createMember();
+  await sql`
+    INSERT INTO paid_memberships (user_id, status, price_cents, starts_at, ends_at, paid_at, source, payment_method)
+    VALUES (${member.id}, 'active', 2999, NOW() - interval '1 day', NOW() + interval '364 days', NOW() - interval '1 day', 'in_person', 'cash')
+  `;
+  return member;
 }
 
 /** A team login (manager, road manager or till staff) with a known password */

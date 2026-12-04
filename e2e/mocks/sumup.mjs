@@ -5,6 +5,7 @@
  *
  *   POST /v0.1/checkouts        create a checkout (returns a payment page link)
  *   GET  /v0.1/checkouts/:id    read it back
+ *   DELETE /v0.1/checkouts/:id  close an unpaid checkout (refused once paid)
  *   GET  /pay/:id               the payment page; ?result=paid|failed|expired settles it
  *   GET  /__checkouts           every checkout, for tests to inspect
  */
@@ -50,6 +51,13 @@ http
       }
 
       let match = url.pathname.match(/^\/v0\.1\/checkouts\/([^/]+)$/);
+      if (req.method === 'DELETE' && match) {
+        const checkout = checkouts.get(decodeURIComponent(match[1]));
+        if (!checkout) return json(res, 404, { message: 'Not found' });
+        if (checkout.status !== 'PENDING') return json(res, 409, { message: `Checkout is ${checkout.status}` });
+        checkout.status = 'EXPIRED';
+        return json(res, 200, { id: checkout.id, status: checkout.status });
+      }
       if (req.method === 'GET' && match) {
         const checkout = checkouts.get(decodeURIComponent(match[1]));
         if (!checkout) return json(res, 404, { message: 'Not found' });

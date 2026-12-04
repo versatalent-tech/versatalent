@@ -43,7 +43,8 @@ export default function TicketTermsPage() {
       <h2>4. Points for members</h2>
       <ul>
         <li>
-          V•PRIVILEGE members earn points on tickets bought with the email on their membership, as set out in the{' '}
+          VIP members (V•PRIVILEGE Founding members included) earn points on tickets bought with their membership card, their member
+          pass or the email on their membership, as set out in the{' '}
           <Link href="/membership/terms" className="text-gold underline">
             membership terms
           </Link>

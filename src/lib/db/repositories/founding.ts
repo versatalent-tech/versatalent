@@ -32,11 +32,17 @@ function iso(value: unknown): string | null {
 // Settings
 // ---------------------------------------------------------------------------
 
-const DEFAULTS: FoundingSettings = { founding_on_sale: false, founding_price_cents: 2999, founding_cap: 500 };
+const DEFAULTS: FoundingSettings = {
+  founding_on_sale: false,
+  founding_price_cents: 2999,
+  founding_cap: 500,
+  founding_presale_hours: 48,
+  founding_presale_limit: 2,
+};
 
 export async function getFoundingSettings(): Promise<FoundingSettings> {
   const rows = await sql`
-    SELECT key, value FROM programme_settings WHERE key IN ('founding_on_sale', 'founding_price_cents', 'founding_cap')
+    SELECT key, value FROM programme_settings WHERE key IN ('founding_on_sale', 'founding_price_cents', 'founding_cap', 'founding_presale_hours', 'founding_presale_limit')
   `;
   const values = Object.fromEntries(rows.map((r: any) => [r.key, r.value]));
   const int = (v: unknown, fallback: number) => (Number.isInteger(v) ? (v as number) : fallback);
@@ -44,6 +50,8 @@ export async function getFoundingSettings(): Promise<FoundingSettings> {
     founding_on_sale: values.founding_on_sale === true,
     founding_price_cents: int(values.founding_price_cents, DEFAULTS.founding_price_cents),
     founding_cap: int(values.founding_cap, DEFAULTS.founding_cap),
+    founding_presale_hours: int(values.founding_presale_hours, DEFAULTS.founding_presale_hours),
+    founding_presale_limit: int(values.founding_presale_limit, DEFAULTS.founding_presale_limit),
   };
 }
 

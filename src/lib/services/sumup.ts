@@ -392,6 +392,14 @@ export async function getCheckout(checkoutId: string): Promise<OnlineCheckout | 
   }
 }
 
+/**
+ * Close a payment page that hasn't been paid, so it can't take a payment
+ * later. SumUp refuses for a page that's already been paid.
+ */
+export async function deactivateCheckout(checkoutId: string): Promise<void> {
+  await sumupRequest<unknown>(`/v0.1/checkouts/${encodeURIComponent(checkoutId)}`, { method: 'DELETE' });
+}
+
 export type OnlinePaymentOutcome =
   | { state: 'paid'; transactionCode: string | null }
   | { state: 'pending' }

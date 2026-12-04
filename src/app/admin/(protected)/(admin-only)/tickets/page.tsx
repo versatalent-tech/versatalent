@@ -45,6 +45,7 @@ function TicketTypeForm({ eventId, type, onDone }: { eventId: string; type: Admi
     description: type?.description ?? "",
     price: type ? (type.price_cents / 100).toFixed(2) : "",
     capacity: type?.capacity === null || type?.capacity === undefined ? "" : String(type.capacity),
+    presale_capacity: type?.presale_capacity === null || type?.presale_capacity === undefined ? "" : String(type.presale_capacity),
     max_per_order: String(type?.max_per_order ?? 6),
     sales_start: toLocalInput(type?.sales_start ?? null),
     sales_end: toLocalInput(type?.sales_end ?? null),
@@ -68,6 +69,7 @@ function TicketTypeForm({ eventId, type, onDone }: { eventId: string; type: Admi
         description: form.description,
         price_cents: price,
         capacity: form.capacity.trim() === "" ? null : Number(form.capacity),
+        presale_capacity: form.presale_capacity.trim() === "" ? null : Number(form.presale_capacity),
         max_per_order: Number(form.max_per_order) || 6,
         sales_start: fromLocalInput(form.sales_start),
         sales_end: fromLocalInput(form.sales_end),
@@ -99,13 +101,17 @@ function TicketTypeForm({ eventId, type, onDone }: { eventId: string; type: Admi
         <div className="sm:col-span-2">{field("description", "Description (optional)", { placeholder: "e.g. Entry before 11pm" })}</div>
         {field("sales_start", "Sales start (blank = now)", { type: "datetime-local" })}
         {field("sales_end", "Sales end (blank = when the event ends)", { type: "datetime-local" })}
+        {field("presale_capacity", "Founding early tickets (blank = no separate limit)", { inputMode: "numeric" })}
         {field("sort_order", "Order on the page", { inputMode: "numeric" })}
         <label className="flex items-center gap-2 self-end pb-2 text-sm">
           <input type="checkbox" checked={form.is_active} onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))} className="h-4 w-4 accent-[#D4AF37]" />
           On sale
         </label>
       </div>
-      <p className="text-xs text-gray-500">A new price applies to new orders only. Times are in your computer&apos;s time zone.</p>
+      <p className="text-xs text-gray-500">
+        A new price applies to new orders only. Times are in your computer&apos;s time zone. With a sales start date, active Founding members can
+        buy early (set the hours and how many per member on the Founding Members page); early tickets come out of the total.
+      </p>
       {error && <p className="text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={saving} className="bg-gold text-black hover:bg-gold/90">
@@ -220,6 +226,9 @@ function TicketTypes({ event, onChanged }: { event: TicketEvent; onChanged: () =
                     {t.sold} sold{t.held > 0 ? ` · ${t.held} awaiting payment` : ""}
                     {t.capacity !== null ? ` · ${Math.max(0, t.capacity - t.sold - t.held)} of ${t.capacity} left` : " · no limit"}
                     {t.sales_start ? ` · from ${format(new Date(t.sales_start), "d MMM HH:mm")}` : ""}
+                    {t.presale_sold > 0 || t.presale_capacity !== null
+                      ? ` · Founding early: ${t.presale_sold} sold${t.presale_capacity !== null ? ` of ${t.presale_capacity}` : ""}`
+                      : ""}
                     {t.sales_end ? ` · until ${format(new Date(t.sales_end), "d MMM HH:mm")}` : ""}
                   </p>
                 </div>
