@@ -52,6 +52,7 @@ passed and failed tests. Run a failing test on your computer to see why.
 | `talent-profile-stats.spec.ts` | Profile figures count only finished work; admin additions and hiding; access |
 | `permissions.spec.ts` | Signed-out visitors and managers can't reach admin-only APIs and pages |
 | `loyalty-ledger.spec.ts` | The points ledger: duplicates applied once, no negative balances, balances equal their entries |
+| `sellbird-sync.spec.ts` | Sellbird outreach into the CRM: signatures checked, approved emails become a client, contact and Lead deal once, a yes moves it to Qualified, opt-outs, booked calls become meetings |
 
 ## Writing tests
 
