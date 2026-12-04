@@ -454,8 +454,8 @@ export function TicketPurchase({
               <Star className="mt-0.5 h-4 w-4 flex-shrink-0 text-gold" />
               <span>
                 {poundsPerPoint
-                  ? `V•PRIVILEGE members earn 1 point for every £${poundsPerPoint} spent on tickets. `
-                  : "V•PRIVILEGE members collect points on tickets. "}
+                  ? `Every VIP member earns 1 point for every £${poundsPerPoint} spent on tickets, V•PRIVILEGE Founding members included. `
+                  : "Every VIP member collects points on tickets, V•PRIVILEGE Founding members included. "}
                 Buying with the email on your membership collects them; otherwise add your membership below.{" "}
                 <Link href="/membership" className="text-gold underline" target="_blank">
                   Not a member yet?
@@ -470,7 +470,7 @@ export function TicketPurchase({
                 autoComplete="off"
                 value={memberEmail}
                 onChange={(e) => setMemberEmail(e.target.value)}
-                placeholder="The email on your V•PRIVILEGE membership"
+                placeholder="The email on your VIP membership"
                 className="bg-white"
               />
             </div>

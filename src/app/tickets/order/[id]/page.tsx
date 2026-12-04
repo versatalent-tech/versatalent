@@ -128,7 +128,7 @@ function OrderContent() {
         {summary}
         {order.points_awarded > 0 && (
           <p className="flex items-center justify-center gap-2 rounded-lg bg-gold/10 p-3 text-sm">
-            <Star className="h-4 w-4 text-gold" /> {order.points_awarded} V•PRIVILEGE points added to{" "}
+            <Star className="h-4 w-4 text-gold" /> {order.points_awarded} VIP points added to{" "}
             {order.member ? `${order.member.first_name}’s membership` : "your membership"}.
           </p>
         )}
@@ -296,7 +296,7 @@ function AddMembership({ orderId, token, onAdded }: { orderId: string; token: st
       <p className="flex items-center gap-2 font-medium">
         <Star className="h-4 w-4 text-gold" /> Forgot to add your membership?
       </p>
-      <p className="text-sm text-gray-600">V•PRIVILEGE members: enter the email on your membership to collect this order&apos;s points.</p>
+      <p className="text-sm text-gray-600">VIP members: enter the email on your membership to collect this order&apos;s points.</p>
       <label htmlFor="membership-email" className="sr-only">
         Your membership email
       </label>

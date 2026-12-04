@@ -6,7 +6,7 @@ import { fakeIp, orderStatus, startOrder } from '../support/tickets';
 import { pretendPhone } from '../support/phone';
 
 /**
- * A buyer who's a V•PRIVILEGE member can add their membership while buying
+ * A buyer who's a VIP member can add their membership while buying
  * (membership email, or tapping their card on an Android phone) or after
  * buying (on the order page), so the order earns their points.
  */
@@ -115,7 +115,7 @@ test.describe('Tapping a card on the form', () => {
     await expect(page).toHaveURL(/127\.0\.0\.1:4010\/pay\//);
     await page.getByRole('link', { name: 'Pay' }).click();
     await expect(page.getByRole('heading', { name: /You're going, Tap!/ })).toBeVisible();
-    await expect(page.getByText(/V•PRIVILEGE points added to E2E’s membership/)).toBeVisible();
+    await expect(page.getByText(/VIP points added to E2E’s membership/)).toBeVisible();
 
     const orderId = page.url().match(/order\/([0-9a-f-]{36})/)![1];
     const order = await ticketOrder(orderId);
@@ -181,6 +181,6 @@ test.describe('Adding the membership after buying', () => {
     await expect(page.getByText('Forgot to add your membership?')).toBeVisible();
     await page.getByLabel('Your membership email').fill(member.email);
     await page.getByRole('button', { name: 'Add my membership' }).click();
-    await expect(page.getByText(/V•PRIVILEGE points added/)).toBeVisible();
+    await expect(page.getByText(/VIP points added/)).toBeVisible();
   });
 });

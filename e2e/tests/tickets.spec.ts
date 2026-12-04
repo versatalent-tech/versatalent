@@ -44,7 +44,7 @@ test.describe('Buying tickets on the website', () => {
 
     await expect(page.getByRole('heading', { name: /You're going, Ada!/ })).toBeVisible();
     await expect(page.getByText(/VT-[A-Z0-9]{6}/)).toBeVisible();
-    await expect(page.getByText('10 V•PRIVILEGE points added')).toBeVisible();
+    await expect(page.getByText('10 VIP points added')).toBeVisible();
 
     const orderId = page.url().match(/order\/([0-9a-f-]{36})/)![1];
     const order = await ticketOrder(orderId);
