@@ -3,6 +3,9 @@
  * before, in UK time, and clean-up of old notifications.
  * - 10:00: shared, confirmed bookings starting tomorrow
  * - 09:00: open tasks due tomorrow, for talents and team members
+ * - Every hour: expired schedule holds are released, and schedule
+ *   conflicts nobody has been told about are announced (a backstop for
+ *   changes that don't announce their own, such as bookings saved anyway)
  * The hour after is a catch-up (a run that failed or timed out); each
  * reminder has a dedupe key, so later runs only send what's missing.
  * Relative imports only.
@@ -13,6 +16,7 @@ import { AGENCY_TIME_ZONE } from '../bookings/types';
 import { bookingReminder, taskDue } from './messages';
 import { teamTaskDue } from './team-messages';
 import { notify, notifyTalent, teamTaskLink } from './notify';
+import { announceNewConflicts } from './schedule-notify';
 
 const BOOKING_HOURS = [10, 11];
 const TASK_HOURS = [9, 10];
@@ -43,7 +47,9 @@ function ukTomorrow(now: Date): string {
   return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
 }
 
-export async function runReminders(now = new Date()): Promise<{ bookings: number; tasks: number; deleted: number }> {
+export async function runReminders(
+  now = new Date()
+): Promise<{ bookings: number; tasks: number; deleted: number; holdsReleased: number; conflicts: number }> {
   const { hour } = ukParts(now);
   const tomorrow = ukTomorrow(now);
   let bookings = 0;
@@ -52,6 +58,15 @@ export async function runReminders(now = new Date()): Promise<{ bookings: number
     console.error('Deleting old notifications failed:', error);
     return 0;
   });
+
+  // Central schedule (migration 049/050). Skipped quietly before it's applied.
+  const holdsReleased = await sql`SELECT schedule_release_expired_holds() AS n`
+    .then((rows: any[]) => Number(rows[0]?.n ?? 0))
+    .catch((error) => {
+      if (!/does not exist/.test(String(error?.message))) console.error('Releasing expired holds failed:', error);
+      return 0;
+    });
+  const conflicts = await announceNewConflicts();
 
   if (BOOKING_HOURS.includes(hour)) {
     const rows = await sql`
@@ -77,5 +92,5 @@ export async function runReminders(now = new Date()): Promise<{ bookings: number
     tasks = rows.length;
   }
 
-  return { bookings, tasks, deleted };
+  return { bookings, tasks, deleted, holdsReleased, conflicts };
 }

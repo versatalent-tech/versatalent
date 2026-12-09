@@ -1,0 +1,25 @@
+name: Unit tests
+
+# Pure logic (times, money, availability, profitability): no database and no
+# dependencies to install. Node 22 runs the TypeScript test files directly.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run the unit tests
+        run: npm run test:unit

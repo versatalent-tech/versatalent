@@ -30,7 +30,9 @@ export type Permission =
   | 'bookings.fees'
   | 'bookings.client_visibility'
   | 'bookings.logistics' // call time and logistics notes only
+  | 'availability.view' // see talents' schedules (central availability)
   | 'availability.edit'
+  | 'availability.manage' // admins only: buffers, holds, suspensions, approving models' requests
   | 'payouts.manage' // see and record what's been paid to talents
   | 'rates.manage' // admins only: talents' commission rates
   | 'payouts.team' // admins only: see and record managers' and road managers' shares
@@ -41,7 +43,13 @@ export type Permission =
   | 'enquiries.view' // website enquiries aren't tied to a talent, so managers see them all
   | 'team.manage'
   | 'portal.manage' // admins only: talent logins, artist perks, profile approvals
-  | 'venue.manage'; // POS, NFC, VIP, content: the existing admin sections
+  | 'venue.manage' // POS, NFC, VIP, content: the existing admin sections
+  | 'settings.manage' // admins only: platform settings and feature flags
+  // VersaTalent Creative: admins only until Finance and Production Staff roles are added
+  | 'creative.view'
+  | 'creative.manage' // packages, production days, bookings, quotations
+  | 'creative.finance' // payments, refunds, costs, model and supplier pay, reports
+  | 'creative.production'; // assigned productions, briefs, media uploads
 
 const ROLE_PERMISSIONS: Record<TeamRole, readonly Permission[] | '*'> = {
   admin: '*',
@@ -54,13 +62,14 @@ const ROLE_PERMISSIONS: Record<TeamRole, readonly Permission[] | '*'> = {
     'bookings.fees',
     'bookings.client_visibility',
     'bookings.logistics',
+    'availability.view',
     'availability.edit',
     'payouts.manage',
     'crm.view',
     'crm.edit',
     'enquiries.view',
   ],
-  road_manager: ['dashboard.view', 'talents.view', 'events.view', 'bookings.view', 'bookings.logistics', 'availability.edit'],
+  road_manager: ['dashboard.view', 'talents.view', 'events.view', 'bookings.view', 'bookings.logistics', 'availability.view', 'availability.edit'],
 };
 
 export function isTeamRole(role: string | undefined | null): role is TeamRole {

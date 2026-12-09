@@ -34,6 +34,8 @@ import {
   Crown,
   Ticket,
   MessageSquare,
+  CalendarClock,
+  SlidersHorizontal,
 } from "lucide-react";
 import { AdminAuthGuard } from "@/components/auth/AdminAuthGuard";
 import { MyTasks } from "@/components/tasks/MyTasks";
@@ -56,6 +58,7 @@ const SECTIONS = [
     title: "Bookings & sales",
     links: [
       { title: "Bookings calendar", description: "Holds, confirmed jobs, availability", icon: Calendar, href: "/admin/bookings" },
+      { title: "Talent availability", description: "Everyone's schedule, conflicts and holidays", icon: CalendarClock, href: "/admin/availability" },
       { title: "Pipeline", description: "Deals from lead to won", icon: KanbanSquare, href: "/admin/crm" },
       { title: "Enquiries", description: "Website form messages", icon: Inbox, href: "/admin/crm/enquiries" },
       { title: "Clients", description: "Brands, venues and contacts", icon: Building2, href: "/admin/crm/clients" },
@@ -100,6 +103,7 @@ const SECTIONS = [
       { title: "Notifications", description: "Yours, and phone notifications", icon: Bell, href: "/admin/notifications" },
       { title: "Team & access", description: "Logins, roles and assigned talents", icon: UserCog, href: "/admin/team" },
       { title: "Talent portal", description: "Talent logins, artist perks, profile edits", icon: Gift, href: "/admin/talent-portal" },
+      { title: "Platform settings", description: "Feature switches and business settings", icon: SlidersHorizontal, href: "/admin/platform-settings" },
       { title: "System architecture", description: "Printable technical overview", icon: Layers, href: "/admin/architecture" },
     ],
   },
@@ -278,7 +282,7 @@ function ScopedView({
         <h2 className="mb-3 text-lg font-semibold">{canUseCrm ? "Bookings & sales" : "Bookings"}</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           {SECTIONS[0].links
-            .filter((link) => canUseCrm || link.href === "/admin/bookings")
+            .filter((link) => canUseCrm || link.href === "/admin/bookings" || link.href === "/admin/availability")
             .map((link) => {
               const Icon = link.icon;
               return (

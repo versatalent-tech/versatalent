@@ -1,0 +1,212 @@
+# VersaTalent Creative + Central Talent Availability — assessment and roadmap
+
+Date: 9 December 2026. Repository: `versatalent-tech/versatalent` (`main` @ 0634411, clean).
+
+Two specifications, treated as one project:
+
+- **Spec A — VersaTalent Creative:** packages, production days, booking, payments, dashboards, finance, proofing, partnerships.
+- **Spec B — Central talent availability:** a single schedule for every model across the whole platform. It is the scheduling foundation for Spec A and for existing gigs and events.
+
+No code has been written yet. This document is the assessment and plan that both specs ask for before any structural change.
+
+---
+
+## 1. What exists today
+
+| Area | Current state |
+| --- | --- |
+| Framework | Next.js 15 App Router, React 18, TypeScript, Tailwind 3 + shadcn/Radix, zod, react-hook-form, date-fns, recharts |
+| Hosting | Netlify (`@netlify/plugin-nextjs` v5), built with bun |
+| Database | Neon Postgres. Raw SQL through `@neondatabase/serverless`: the `sql` tagged template, `sql.transaction([...])` over HTTP, and a `Pool`. No ORM. Numbered migrations in `migrations/`, the latest being `047_founding_presale.sql` |
+| Auth | Our own HMAC-signed cookies (`src/lib/auth/session.ts`) for admin, staff, team (`manager`, `road_manager`) and talent (`artist`, in `/portal`). There are login throttling, `auth_tokens` and `audit_log` tables |
+| Permissions | `src/lib/auth/permissions.ts`: a map from role to permission, checked on the server in route handlers. A manager's data is scoped to the talents assigned to them |
+| Payments | SumUp Hosted Checkout for memberships and tickets, and the SumUp Cloud API for the POS. SumUp webhooks are **not signed**, so a payment counts only after we read the checkout back from SumUp and check its status, merchant, amount, currency and reference. The tests use a mock SumUp |
+| Holds | Ticket orders hold stock with `hold_until`. The capacity check and the hold happen in one atomic SQL statement (`renewHold`) |
+| **Talent gigs** | `bookings` (026) has one row per talent: `talent_id`, `event_id`, `starts_at`/`ends_at` (timestamptz), `status` (hold, confirmed, completed, cancelled), `talent_response`, `location`, `call_time`, fee and commission snapshots |
+| **Talent unavailability** | `talent_availability` (026) stores **dates only** (`starts_on`/`ends_on`), with `kind` set to unavailable or tentative. It has no times, buffers, recurrence or approval |
+| **Events** | `events` has `start_time` and a nullable `end_time`, and records who takes part as `talent_ids TEXT[]`. That is a real assignment list, but it has no per-talent times and no foreign keys |
+| Talent portal | Sign-in, profile changes waiting for approval, bookings with accept/decline, iCal feeds, notifications |
+| Notifications | In-app bell (portal and team) and Web Push. **The site does not send email at all** |
+| Files | Netlify Blobs for admin images, and a private store for documents |
+| Tests | A Playwright end-to-end suite that runs against a throwaway Neon branch and the mock SumUp. No unit-test runner |
+| Brand | Gold `#D4AF37` is set up in Tailwind. The master logo is `public/versatalent-new-logo.png`. The site font is Inter, not Bebas Neue or Montserrat |
+
+## 2. How the two specs fit together (overlaps and conflicts resolved)
+
+| Topic | Spec A says | Spec B says | Resolution |
+| --- | --- | --- | --- |
+| Model availability | Per Creative production, plus model blackout dates | One central calendar for the whole platform; Creative must not get its own | **One central schedule** (§3). Creative never stores availability of its own; it writes entries into the schedule and reads from it |
+| Overlap prevention | "Prevent overlapping model assignments" | The same, platform-wide, with buffers and shared-day sessions | A Postgres exclusion constraint on work commitments, plus a check for buffers and personal blocks before anything is saved |
+| Checkout holds | Configurable expiry | 15 minutes by default, released automatically, reconciled if payment is late | One hold mechanism (`creative_holds`). It writes `hold` entries to the schedule and has a sweeper that releases expired ones |
+| Model profile data | Creative eligibility, measurements and rates | Profile status, suspension, buffers | One `talent_creative_profiles` row per talent (Creative fields), plus scheduling fields (buffers, suspended, approval policy) on a new `talent_schedule_settings` table |
+| Model portal | Phase 4 "model portals" | Availability self-service now | Build on the **existing** `/portal`. Availability self-service comes in Phase 2 of the roadmap; Creative call sheets come later |
+| Notifications | Email templates | Bell + push + email | Bell and push already exist. Add email (a new integration) and one template table for both specs |
+| Waiting list | Availability requests | Interest in a model or date | One `creative_interest_requests` table with an optional model and date |
+
+## 3. The central schedule (Spec B core)
+
+### 3.1 Data model
+
+New table `talent_schedule_entries`, the single source of truth:
+
+| Column | Notes |
+| --- | --- |
+| `id`, `talent_id` (FK `talents`) | |
+| `starts_at`, `ends_at` (timestamptz), `all_day` | All-day and multi-day entries are stored as Europe/London midnight-to-midnight instants |
+| `prep_minutes`, `travel_before_minutes`, `travel_after_minutes` | Defaults come from global settings, then the talent's own settings |
+| `blocked_range` | Generated `tstzrange(starts_at − prep − travel_before, ends_at + travel_after)` |
+| `category` | `creative_production`, `creative_session`, `external_booking`, `event`, `fashion_show`, `rehearsal_fitting`, `holiday`, `personal`, `unavailable`, `admin_block`, `travel`, `hold` |
+| `status` | `provisional`, `confirmed`, `hold`, `pending_approval`, `rejected`, `released`, `cancelled` |
+| `source_type`, `source_id` | e.g. `booking` / `bookings.id`, `event` / `events.id`, `creative_assignment`, `creative_hold`, `manual`, `portal_request`, `external_calendar`. **Unique** on (`source_type`, `source_id`, `talent_id`), so updates never create duplicates |
+| `parent_entry_id` | A Creative customer session points to the model's production-day entry (Spec B §7) |
+| `recurrence_rule_id` | FK to `talent_schedule_rules` (weekly patterns, expanded on the server for the requested window) |
+| `location`, `internal_note`, `private_reason` | Never returned by public APIs |
+| `approval_status`, `created_by`, `approved_by`, timestamps | |
+| `needs_review`, `review_reason` | Set when an event has no end time or no clear assignment |
+
+Supporting tables: `talent_schedule_rules` (recurring patterns), `talent_schedule_settings` (buffers, suspension, whether a talent's changes need approval), `talent_schedule_conflicts` (affected entries, bookings, customers, financial impact, suggested replacements, resolution, audit trail) and `talent_schedule_history` (before and after of every change, alongside `audit_log`).
+
+### 3.2 Integrity rules (enforced in Postgres, not only in code)
+
+1. **No overlapping work.** An exclusion constraint (`btree_gist`) on `talent_id` with `blocked_range &&`, applied to work categories whose status is `confirmed`, `provisional` or `hold`, **excluding** entries that have a `parent_entry_id`. A production-day entry blocks external work. Customer sessions inside it are checked against each other by a second exclusion constraint scoped to the parent entry. This is how several customers can book the same model in separate sessions of one shared day (Spec B §7, tests 10–12).
+2. **Personal blocks** (holiday, personal, unavailable) are *not* under the hard constraint, because a model must always be able to report emergency unavailability. Saving one that overlaps work creates a `talent_schedule_conflicts` row instead (Spec B §10–11, test 19).
+3. **Unknown means unavailable to customers.** A talent with no `talent_creative_profiles` row, a suspended talent, or a talent not on the production's roster is never selectable.
+
+### 3.3 Keeping existing data in sync (backward compatible)
+
+- **`bookings`**: Postgres triggers on insert, update and delete upsert or release the matching schedule entry (`source_type = 'booking'`). Because it's a trigger, every existing code path, including the portal and the CRM, stays in sync without being edited. `hold` maps to provisional, `confirmed` to confirmed, and `cancelled` releases the entry.
+- **`events`**: a trigger expands `talent_ids` into one entry per talent, using `start_time`–`end_time`. When `end_time` is null, it uses a configurable default duration and sets `needs_review`. Rescheduling updates the entries and runs conflict detection. A talent removed from the event has their entry released.
+- **`talent_availability`**: a one-off backfill copies existing rows into the schedule as all-day entries, and a trigger keeps the two in step. The existing screens and API keep working unchanged and can be moved onto the new tables later.
+- Before any constraint is switched on, a **pre-flight report** lists overlaps that already exist in today's bookings and events. They become conflict records for an admin to resolve, rather than the migration failing on live data.
+
+### 3.4 Availability API
+
+`src/lib/availability/` holds `isAvailable(talentIds, interval)`, `availableTalentsFor(productionSlot)`, `compatibleDates(talentIds, package)` and `detectConflicts(entry)`. All of it runs on the server and uses Europe/London for display.
+Public responses contain only `{ talentId, status: 'available' | 'unavailable' }`, never a reason, location or another customer's booking (Spec B §14, test 21).
+
+## 4. Creative on top of the schedule (Spec A)
+
+Unchanged from the first assessment, except that every model reservation goes through §3.
+
+- **Catalogue:** `creative_packages` and `creative_package_versions` (an immutable snapshot that each booking references), `creative_addons`, `creative_locations`, `creative_suppliers` and their rates.
+- **Production days:** `creative_production_days`, `creative_time_slots`, and `creative_production_roster`, the models assigned to the day under a casting policy: fixed, guaranteed or admin-led. Each roster row owns one `creative_production` schedule entry, and each customer session is a child `creative_session` entry.
+- **Bookings:** `creative_bookings`, with separate payment, production, editing and shipping statuses; `creative_booking_items` (snapshots in pence); `creative_booking_amendments`; `creative_holds` (15 minutes by default, configurable); `creative_payments` (unique reference, so a duplicate webhook does nothing); `creative_refunds`; `creative_credits`.
+- **Finance:** a profitability library in pence that implements the spec's formulas exactly, so model commission is never counted twice. Default target margin 25%, warning at 20%.
+- **Later phases:** briefs, garments, quotations, galleries, licences, partnerships.
+
+**Late payment** (Spec B §8, test 16): when a verified payment arrives after its hold has expired, the system tries to put the hold back atomically. If that succeeds, the booking goes ahead. If the slot or model has gone, the booking is set to `payment_received_needs_resolution`, an admin conflict record is raised, and the customer is offered another slot or a refund. A conflicting assignment is never created.
+
+## 5. Gaps and architectural concerns
+
+1. **No customer accounts.** Recommendation: passwordless email sign-in creating a `customer` user. Booking and quotation links also carry a signed token, as ticket orders already do.
+2. **No email.** Recommendation: Resend, with a verified sending domain. Until it's set up, emails are logged as `not_sent` rather than dropped silently.
+3. **Large media.** Netlify Functions limit request and response bodies to about 6 MB, and Netlify Blobs has no signed public URLs. Recommendation: Cloudflare R2 with presigned upload and download URLs for proof galleries and finals (Phase 5). Small images can stay on Blobs.
+4. **Transactions.** `sql.transaction` over HTTP can't read and then decide, so holds use single conditional statements, the existing `Pool` (`BEGIN … FOR UPDATE`), and the exclusion constraints as the final backstop. The concurrency tests (Spec A test 6, Spec B test 13) fire parallel requests at the real database.
+5. **`events.talent_ids` is an untyped array.** Keep it for compatibility and mirror it into the schedule with a trigger. A proper `event_talents` join table can follow later without breaking anything.
+6. **Existing overlaps** may already be in live data, so the pre-flight report in §3.3 runs before any constraint goes on.
+7. **Fonts.** Bebas Neue and Montserrat are scoped to `/creative` and Creative documents, so existing pages don't change.
+8. **VAT** status is unconfirmed. It is stored per package; the default is "not VAT-registered" and flagged in the admin until someone confirms it.
+9. **Unit tests.** The finance and interval logic needs fast unit tests. Recommendation: Node's built-in `node:test`, or Vitest at the cost of one dev dependency.
+10. **External calendars** (Spec B §13): the schema allows for `source_type = 'external_calendar'` busy blocks with no titles. The Google and Outlook sync itself is deferred to Phase 6.
+11. **Migrations** are run on a Neon branch first, then on production (`snowy-tooth` / `production` / `neondb`), checking afterwards that the tables exist.
+
+## 6. Consolidated roadmap
+
+Each step is a separate PR behind a feature flag. Each passes its Playwright and unit tests on a Neon branch before it merges, and **nothing reaches the live site until that phase's acceptance tests pass**. All existing e2e specs (events, tickets, membership, portal, bookings) run on every PR as the regression gate (Spec A test 35, Spec B test 25).
+
+**Phase 0 — Foundations (no visible change)**
+- 0.1 Pre-flight overlap report against a copy of live data, read-only.
+- 0.2 Unit-test runner. `src/lib/time/` (Europe/London, DST) and `src/lib/money/` (pence).
+- 0.3 Settings and feature-flag tables. New permissions: `availability.view`, `availability.edit`, `creative.manage`, `creative.finance`, `creative.production`.
+
+*Phase 0 as built (branch `feat/creative-phase-0`):*
+- Pre-flight: no clashes in live data; 27 events need review flags, only 1 of them upcoming ([results](2026-12-09-availability-preflight-results.md)).
+- Unit tests: `npm run test:unit` uses Node's built-in runner with TypeScript stripping, so nothing new is installed and `bun.lock` is unchanged. It needs Node 22 or later. CI runs it in `.github/workflows/unit.yml`. Unit-tested modules have no imports outside their folder and import with explicit `.ts` paths.
+- `src/lib/time/` (Europe/London conversion, clock changes, half-open intervals, buffers), `src/lib/money/` (pence, basis points, deposits, allocation, VAT, margin).
+- Migration `048_platform_settings_and_flags.sql`, `src/lib/platform/settings-catalog.ts`, `src/lib/db/repositories/platform-settings.ts`. All flags start off.
+- Permissions: `availability.view` (admin, manager, road manager); `availability.manage`, `settings.manage` and `creative.*` (admin only, until the Finance and Production Staff roles are added in Phase 3).
+
+**Phase 1 — Central availability (Spec B core)**
+- 1.1 Migration: schedule tables, constraints, backfill, triggers on `bookings`, `events` and `talent_availability`. Conflict records for anything the pre-flight report found.
+- 1.2 Availability library and conflict detection, with unit tests (Spec B tests 3–6, 17–18, 23–24).
+- 1.3 Admin **Talent Availability**: day, week and month views, per-model calendar, roster matrix, conflicts list, bulk updates, buffers, suspension, history, export. A warning lists the affected bookings before any change is saved.
+
+*Phase 1 as built:*
+- Migration `049_talent_schedule.sql`:
+  - Tables: schedule entries, rules, per-talent settings, conflicts and history.
+  - Database protections: `btree_gist` exclusion constraints, a per-talent advisory lock, and a trigger that works out each entry's blocked time including buffers.
+  - Sync triggers on `bookings`, `events` and `talent_availability`. Existing screens keep working unchanged.
+  - Backfill: it runs again safely. Tested on a branch copy: 5 bookings, 44 event placements and 4 unavailable periods loaded, with 0 conflicts.
+- Manager override is kept. A booking a manager saves anyway over a clash is mirrored, not refused, and it shows as a conflict to resolve. Only new work reserved through the schedule (`schedule_reserve`) is refused outright. Holidays and blocks are always saved, and they flag the work they overlap.
+- `src/lib/availability/model.ts`: availability checks, rule expansion, day states and public redaction. Unit-tested; 62 unit tests pass in total.
+- `scripts/sql/test-talent-schedule.sql`: 16 database behaviour checks, run by the e2e suite on its copy.
+- API under `/api/admin/availability/*`:
+  - Returns 404 `FEATURE_OFF` until `availability_central` is on.
+  - Managers are scoped to their talents.
+  - Private reasons are returned only to admins.
+- Pages:
+  - `/admin/availability`: roster (day, week and month), model calendar, conflicts, a review list, add with a clash check first, entry detail with history, buffers and suspension, recurring restrictions, CSV export.
+  - `/admin/platform-settings` (admin only).
+- E2E: `e2e/tests/availability.spec.ts` covers the feature switch, permissions, privacy, a three-way concurrent booking race, buffers, holiday-over-work conflicts, CSV formula safety, the page itself and the SQL checks.
+- Known limits, to be handled in Phase 2:
+  - Clashes with recurring restrictions are checked when work is reserved, not recorded as conflicts afterwards.
+  - Conflict notifications are not built yet.
+  - Holds have no cleanup job; they are released when the schedule is read and ignored once expired.
+
+**Phase 2 — Portal self-service**
+- Holidays and unavailability, recurring preferences, emergency reports, accepting or declining provisional entries, and per-talent "needs approval" settings. Conflicts are flagged and notified (Spec B §10, §12).
+
+*Phase 2 as built:*
+- Migration `050_talent_schedule_portal.sql`:
+  - Per-talent `request_approval` setting: platform default, always, when it conflicts, or never.
+  - Talent replies on entries, an emergency flag, and `notified_at` on conflicts.
+  - `schedule_portal_time_off`: takes the talent's lock and decides approval in the same step.
+  - `schedule_rule_affected_work`: the bookings in the next 12 months that a recurring restriction would cover.
+  - `schedule_claim_unnotified_conflicts`: hands out each conflict for announcing exactly once.
+- Portal `/portal/availability`, behind `availability_portal` (which also needs `availability_central`). With either switch off, the old "Days off" page is shown unchanged.
+  - Talents can add time off, all day or timed. They see a check first, saying how many bookings it overlaps and whether it will need approval.
+  - Talents can withdraw time off, reply yes or no to provisional work, report "I can't make it" on upcoming work, and add, stop or withdraw regular restrictions.
+  - Talents see when they're busy, but never the team's titles, locations or notes for work. Their own notes are stored as private reasons, which only admins see.
+- Approval follows the decision on 9 Dec 2026: time off waits for approval only when it overlaps work. An emergency report is always saved straight away. A regular restriction waits only if it covers bookings in the next 12 months.
+- Notifications (bell and push), in `src/lib/notifications/schedule-*.ts`:
+  - Requests, emergencies (marked urgent) and replies go to admins and the talent's managers and road managers.
+  - Decisions and provisional work go to the talent. Provisional work is only announced while the portal part is switched on.
+  - Each new conflict is announced once, straight after the change that caused it. A booking saved anyway counts too.
+- The hourly job now releases expired holds and announces any conflict that wasn't announced yet. While Talent Availability is switched off, conflicts are marked as seen without being announced, so switching it on doesn't send a backlog.
+- Admin:
+  - Regular restrictions waiting for approval appear under To review, with the number of bookings they affect and Approve/Reject.
+  - Talent replies and emergencies show on entries.
+  - "Time off they add in the portal" is set in each talent's settings.
+  - Notification links open the right tab.
+- Tests:
+  - `scripts/sql/test-talent-schedule-portal.sql` (9 database checks).
+  - 9 portal end-to-end tests in `e2e/tests/availability.spec.ts`. They cover approval both ways, manager limits, withdrawal clearing the clash, privacy, emergencies, replies, restrictions, the per-talent setting and the switch.
+  - Message unit tests.
+
+**Phase 3 — Creative MVP (Spec A Phase 1, built on Phase 1)**
+- 3.1 Catalogue: packages with versions, add-ons, locations, model Creative profiles, seeds.
+- 3.2 Production calendar: days, slots, roster and casting policy, confirmation rules, per-day profitability.
+- 3.3 Public pages: landing, packages, calendar, models, how it works, private production, interest requests. Real content only, with honest empty states.
+- 3.4 Booking wizard, date-first **and** model-first, with live availability, greyed-out unavailable cards, and checks repeated at every critical step.
+- 3.5 Holds, SumUp deposit and full payments, late-payment reconciliation, customer sign-in, email confirmations.
+- 3.6 Customer dashboard. Admin confirm, postpone, cancel and refund, with notifications.
+
+**Phase 4 — Production operations (Spec A Phase 2)**
+- Briefs, garments, suppliers and expenses, quotations with versions, call sheets, balance payments, substitution workflow (Spec B §11).
+
+**Phase 5 — Content delivery (Spec A Phase 3)**
+- R2 storage, proof galleries, selection allowances, paid extra edits, secure downloads, licences.
+
+**Phase 6 — Growth (Spec A Phase 4 + Spec B §13)**
+- Partnerships, matching suggestions, advanced analytics, supplier portal, external calendar sync.
+
+## 7. Decisions (answered 9 Dec 2026)
+
+1. **Customer sign-in: email and password.** Passwords are hashed with bcrypt, as for team and portal logins, with rate-limited sign-in. With no automated email (decision 2), a forgotten password can't be reset by an emailed link; see the open question below.
+2. **Email: no new provider.** Email stays as it is today: staff send it from their own mail app via `mailto:` links. There is no automated email. Customers get confirmations on screen, with a printable confirmation and a calendar file. The team is told through the in-app bell and web push. Any later move to automated email would be a separate decision.
+3. **VAT: not registered.** Services are provided by **VersaTalent Management Ltd**, whose name goes on quotations, invoices, receipts and terms. Prices are shown without VAT. The `creative.vat_registered` setting is off and confirmed; switching it on later adds VAT to new quotes only.
+4. **Media storage: Cloudflare R2 (confirmed).** Private bucket. Downloads use expiring signed links, so egress is free. The Cloudflare account and API keys are needed at the start of Phase 5.
+5. **Holiday approval: only when it overlaps work.** `availability.holiday_approval = when_conflicting`.
+6. **Events with no end time: 4 hours, flagged for review.** `availability.default_event_minutes = 240`.
+
+**Password resets (decided):** an admin creates a one-time reset link from the customer's record and sends it by hand. The link expires after 24 hours and works once. Only a hash of the token is stored. Using the link signs out the customer's other sessions, and every reset is recorded in the audit log. Built in Phase 3 alongside customer accounts.

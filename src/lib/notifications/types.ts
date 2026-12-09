@@ -17,7 +17,14 @@ export type NotificationKind =
   | 'fee_request_decided'
   | 'enquiry_received'
   | 'member_joined'
-  | 'founding_joined';
+  | 'founding_joined'
+  // Central schedule (talents and team)
+  | 'schedule_request'
+  | 'schedule_emergency'
+  | 'schedule_reply'
+  | 'schedule_conflict'
+  | 'schedule_decided'
+  | 'schedule_provisional';
 
 /** What to tell someone; dedupeKey stops the same one being saved twice */
 export interface NotificationMessage {
