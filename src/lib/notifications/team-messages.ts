@@ -254,3 +254,37 @@ export function creativeOfferEnded(o: {
     dedupeKey: `creative_offer:${o.offerId}:${o.outcome}`,
   });
 }
+
+/** A customer sent their creative brief (once per version) */
+export function creativeBriefSubmitted(b: { bookingId: string; reference: string; customer: string; version: number }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: b.version > 1 ? `Creative brief updated (version ${b.version})` : 'Creative brief to review',
+    body: [b.reference, b.customer].join(' · '),
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_brief:${b.bookingId}:${b.version}`,
+  });
+}
+
+/** A customer asked to change a locked brief */
+export function creativeBriefChangeRequested(b: { bookingId: string; reference: string; customer: string; at: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Brief change requested',
+    body: [b.reference, b.customer].join(' · '),
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_brief_change:${b.bookingId}:${b.at}`,
+  });
+}
+
+/** Briefs not sent 3 days before they're due (once per booking) */
+export function creativeBriefMissing(b: { bookingId: string; reference: string; customer: string; dueAt: string }): NotificationMessage {
+  const due = new Date(b.dueAt).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return message({
+    kind: 'creative_booking',
+    title: 'Creative brief not sent yet',
+    body: `${[b.reference, b.customer].join(' · ')} · due ${due}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_brief_missing:${b.bookingId}`,
+  });
+}

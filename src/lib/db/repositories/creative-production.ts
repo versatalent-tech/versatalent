@@ -11,6 +11,7 @@ import { sql } from '../client';
 import { logAudit, type AuditActor } from './audit-log';
 import { BookingError, bookingRethrow } from './creative-bookings';
 import { getDayDetail } from './creative-days';
+import { checkMissingBriefs } from './creative-briefs';
 import { notifyCreativeAdmins } from '../../notifications/notify';
 import { creativeDayMinimumReached, creativeDayShort, creativeOfferEnded } from '../../notifications/team-messages';
 
@@ -60,12 +61,12 @@ export async function checkDayMinimumForBooking(bookingId: string): Promise<void
  * about offers that ended without an answer, and about open days whose
  * booking deadline passed short of their minimum. Quiet before migration 054.
  */
-export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnounced: number; daysShort: number }> {
+export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnounced: number; daysShort: number; briefsMissing: number }> {
   let lapsed = 0;
   try {
     lapsed = Number((await sql`SELECT creative_offers_lapse() AS n`)[0].n);
   } catch (error: any) {
-    if (/does not exist/.test(String(error?.message))) return { lapsed: 0, offersAnnounced: 0, daysShort: 0 };
+    if (/does not exist/.test(String(error?.message))) return { lapsed: 0, offersAnnounced: 0, daysShort: 0, briefsMissing: 0 };
     throw error;
   }
 
@@ -105,7 +106,14 @@ export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnou
       daysShort++;
     }
   }
-  return { lapsed, offersAnnounced: ended.length, daysShort };
+  // Briefs (migration 055) not sent within 3 days of their deadline
+  let briefsMissing = 0;
+  try {
+    briefsMissing = await checkMissingBriefs();
+  } catch (error: any) {
+    if (!/does not exist/.test(String(error?.message))) throw error;
+  }
+  return { lapsed, offersAnnounced: ended.length, daysShort, briefsMissing };
 }
 
 // ---------------------------------------------------------------------------

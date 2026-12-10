@@ -293,6 +293,34 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
 
 **Phase 4 — Production operations (Spec A Phase 2)**
 - Briefs, garments, suppliers and expenses, quotations with versions, call sheets, balance payments, substitution workflow (Spec B §11).
+- Plan and decisions: `docs/superpowers/plans/2026-12-10-creative-phase-4-production-operations.md`.
+  - *4a as built (10 Dec 2026), plan in `docs/superpowers/plans/2026-12-10-creative-4a-briefs.md`:*
+    - Migration `055_creative_briefs.sql`:
+      - `creative_briefs` holds the working copy, its status, the staff comment, `unlocked_until` and the change request.
+      - `creative_brief_versions` holds each submission, numbered and never edited, with its decision.
+      - `creative_brief_files` records the reference files.
+      - `creative_production_days.brief_deadline` is new.
+      - `creative_brief_due()` returns the day's deadline, or 7 days before the day at the same UK clock time.
+    - Briefs exist for reserved and postponed bookings. They start from the answers given at booking. Customers save drafts and send versions; staff approve or ask for changes, and a comment is required to ask for changes. A later change becomes a draft, and the approved version stays what the team works from.
+    - The brief locks at its deadline. Customers can then send a change request; staff can reopen it until a chosen time, and lock it again.
+    - Files:
+      - up to 10 per booking, 5 MB each;
+      - JPEG, PNG, WebP or PDF, judged by their content, so an HTML or SVG file renamed as an image is refused;
+      - stored in the private document store;
+      - downloaded only, never shown inline, and only by the booking's customer or Creative staff.
+    - Customer pages:
+      - a brief card on the booking;
+      - `/creative/bookings/VTC-…/brief` (the form, files, history, and a change request once locked);
+      - a progress bar that now includes "Creative brief approved".
+    - Admin:
+      - a brief section in the booking panel (content, what changed, files, approve or send back, reopen or lock);
+      - "Brief to review" and "Brief not sent" filters;
+      - "Creative briefs due" on the day form;
+      - brief counts on the day page.
+    - Team alerts: a brief sent (once per version); a change request; and, from the hourly job, a brief not sent within 3 days of its deadline (once per booking).
+    - Tests:
+      - 3 end-to-end tests in "Creative briefs": the version flow, deadline and reopening, and files and privacy;
+      - 4 unit tests (`src/lib/creative/brief.test.ts`).
 
 **Phase 5 — Content delivery (Spec A Phase 3)**
 - R2 storage, proof galleries, selection allowances, paid extra edits, secure downloads, licences.

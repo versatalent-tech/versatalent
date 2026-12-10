@@ -42,7 +42,14 @@ export type BookingErrorCode =
   | 'REFUND_TOO_MUCH'
   | 'REFUND_DUPLICATE'
   | 'PAYMENT_TOO_MUCH'
-  | 'PAYMENT_DUPLICATE';
+  | 'PAYMENT_DUPLICATE'
+  | 'BRIEF_UNAVAILABLE'
+  | 'BRIEF_LOCKED'
+  | 'BRIEF_NOTHING_TO_REVIEW'
+  | 'BRIEF_EMPTY'
+  | 'FILE_LIMIT'
+  | 'FILE_TYPE'
+  | 'FILE_TOO_BIG';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -65,6 +72,13 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   REFUND_DUPLICATE: ['That SumUp refund reference is already recorded', 409],
   PAYMENT_TOO_MUCH: ['That would be more than the booking total', 400],
   PAYMENT_DUPLICATE: ['That payment reference is already recorded', 409],
+  BRIEF_UNAVAILABLE: ['The creative brief opens once your session is reserved', 409],
+  BRIEF_LOCKED: ['The deadline for this brief has passed. Send us a change request instead.', 409],
+  BRIEF_NOTHING_TO_REVIEW: ['There is no submitted brief waiting for a decision', 409],
+  BRIEF_EMPTY: ['Fill in at least your objectives and shot list before you submit', 400],
+  FILE_LIMIT: ['You can add up to 10 files to a brief. Remove one first.', 409],
+  FILE_TYPE: ['Upload a JPEG, PNG or WebP image, or a PDF', 400],
+  FILE_TOO_BIG: ['Files can be up to 5 MB', 400],
 };
 
 export class BookingError extends Error {
@@ -900,6 +914,9 @@ export async function listAdminBookings(filter: { status?: string; dayId?: strin
             WHEN 'refund_due' THEN b.reservation_status IN ('cancelled', 'needs_resolution') AND b.paid_pence > b.refunded_pence
             WHEN 'awaiting_reply' THEN o.id IS NOT NULL
             WHEN 'balance_due' THEN b.reservation_status = 'reserved' AND b.total_pence > b.paid_pence
+            WHEN 'brief_review' THEN EXISTS (SELECT 1 FROM creative_briefs br WHERE br.booking_id = b.id AND br.status = 'submitted')
+            WHEN 'brief_missing' THEN b.reservation_status = 'reserved'
+                                      AND NOT EXISTS (SELECT 1 FROM creative_brief_versions bv WHERE bv.booking_id = b.id)
             ELSE b.reservation_status = ${status}
           END
     ORDER BY (b.reservation_status = 'needs_resolution') DESC,

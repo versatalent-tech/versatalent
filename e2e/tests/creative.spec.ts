@@ -1356,3 +1356,167 @@ test.describe('Creative production control', () => {
 function day0() {
   return `${testDate()}T12:00:00Z`;
 }
+
+// ---------------------------------------------------------------------------
+// Step 4a: creative briefs and reference files
+// ---------------------------------------------------------------------------
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+const briefOf = async (api: APIRequestContext, ref: string) => (await (await api.get(`/api/creative/bookings/${ref}/brief`)).json()).data;
+const adminBrief = async (admin: APIRequestContext, id: string) => (await (await admin.get(`/api/admin/creative/bookings/${id}/brief`)).json()).data;
+const upload = (api: APIRequestContext, url: string, name: string, buffer: Buffer, mimeType = 'image/png') =>
+  api.post(url, { multipart: { file: { name, mimeType, buffer }, caption: 'E2E reference' } });
+
+test.describe('Creative briefs', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('a brief starts from the booking, is sent, sent back, approved, and later changes keep the approved version (Spec A 22)', async () => {
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { slug, day, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0], { details: { brand: 'E2E Brand', outfits: 2, objectives: 'Spring launch', usage: 'Website' } });
+    const url = `/api/creative/bookings/${b.reference}/brief`;
+
+    let brief = await briefOf(owner.api, b.reference);
+    expect(brief.status).toBe('missing');
+    expect(brief.open).toBe(true);
+    expect(brief.content.objectives).toBe('Spring launch');
+    expect(brief.content.usage).toBe('Website');
+    // Due 7 days before the day, same UK time
+    const start = (await sql`SELECT starts_at FROM creative_production_days WHERE id = ${day.id}`)[0].starts_at;
+    expect(new Date(brief.dueAt).getTime()).toBe(new Date(start).getTime() - 7 * 86_400_000);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('Fill in your brief');
+
+    // Objectives and a shot list are needed to send it
+    expect((await owner.api.post(`${url}/submit`, { data: { content: brief.content } })).status()).toBe(400);
+    const content = { ...brief.content, shot_list: 'Full length\nDetail', style: 'Bright and clean' };
+    expect((await owner.api.put(url, { data: { content } })).ok()).toBeTruthy();
+    expect((await briefOf(owner.api, b.reference)).status).toBe('draft');
+    expect((await owner.api.post(`${url}/submit`, { data: { content } })).ok()).toBeTruthy();
+    expect(await notificationsFor(watcher.id, `creative_brief:${b.id}:1`)).toBe(1);
+    const review = (await (await admin.get('/api/admin/creative/bookings?status=brief_review')).json()).data;
+    expect(review.map((x: any) => x.reference)).toContain(b.reference);
+    // Sending it again unchanged does nothing
+    expect((await owner.api.post(`${url}/submit`, { data: { content } })).status()).toBe(409);
+
+    // Sent back with a comment (a comment is required), then approved
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/brief/decision`, { data: { approve: false } })).status()).toBe(400);
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/brief/decision`, { data: { approve: false, comment: 'Add flat lays please' } })).ok()).toBeTruthy();
+    brief = await briefOf(owner.api, b.reference);
+    expect(brief.status).toBe('changes_requested');
+    expect(brief.staffComment).toBe('Add flat lays please');
+    expect(brief.versions[0].decidedBy).toBeNull();
+    const v2 = { ...content, shot_list: 'Full length\nDetail\nFlat lay' };
+    expect((await owner.api.post(`${url}/submit`, { data: { content: v2 } })).ok()).toBeTruthy();
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/brief/decision`, { data: { approve: true } })).ok()).toBeTruthy();
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/brief/decision`, { data: { approve: true } })).status()).toBe(409);
+    brief = await briefOf(owner.api, b.reference);
+    expect(brief.status).toBe('approved');
+    expect(brief.versions.map((v: any) => v.decision)).toEqual(['approved', 'changes_requested']);
+    expect((await adminBrief(admin, b.id)).versions[0].decidedBy).toBeTruthy();
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('The team will plan your session from it');
+    expect((await detail(admin, day.id)).briefSummary.approved).toBe(1);
+
+    // A change after approval is a draft; the approved version stays
+    expect((await owner.api.put(url, { data: { content: { ...v2, style: 'Moody' } } })).ok()).toBeTruthy();
+    brief = await briefOf(owner.api, b.reference);
+    expect(brief.status).toBe('draft');
+    expect(brief.approved.version).toBe(2);
+    expect(brief.changedSinceApproved).toEqual(['style']);
+
+    // Nobody else sees it
+    const stranger = await customer();
+    expect((await stranger.api.get(url)).status()).toBe(404);
+    expect((await stranger.api.put(url, { data: { content } })).status()).toBe(404);
+    expect((await (await anonymousApi()).get(url)).status()).toBe(401);
+  });
+
+  test('briefs lock at their deadline; change requests, reopening and the missing-brief alert (Spec A 23)', async () => {
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { slug, day, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0]);
+    const url = `/api/creative/bookings/${b.reference}/brief`;
+    const content = { ...(await briefOf(owner.api, b.reference)).content, objectives: 'Launch', shot_list: 'Detail' };
+
+    // Not sent 2 days before the deadline: the team hears once
+    await sql`UPDATE creative_production_days SET brief_deadline = now() + interval '2 days' WHERE id = ${day.id}`;
+    await runCreativeChecks();
+    await runCreativeChecks();
+    expect(await notificationsFor(watcher.id, `creative_brief_missing:${b.id}`)).toBe(1);
+    const missing = (await (await admin.get(`/api/admin/creative/bookings?status=brief_missing&day=${day.id}`)).json()).data;
+    expect(missing.map((x: any) => x.reference)).toEqual([b.reference]);
+
+    // Past the deadline: locked, but a change can be requested
+    await sql`UPDATE creative_production_days SET brief_deadline = now() - interval '1 minute' WHERE id = ${day.id}`;
+    expect((await owner.api.put(url, { data: { content } })).status()).toBe(409);
+    expect((await owner.api.post(`${url}/submit`, { data: { content } })).status()).toBe(409);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}/brief`)).toContain('Need to change something?');
+    expect((await owner.api.post(`${url}/change-request`, { data: { message: 'Can we add a jacket?' } })).ok()).toBeTruthy();
+    expect((await adminBrief(admin, b.id)).changeRequest).toBe('Can we add a jacket?');
+    expect(await notificationsFor(watcher.id, `creative_brief_change:${b.id}:`)).toBe(1);
+
+    // Staff reopen it (never into the past), the customer sends it, staff lock it again
+    const unlock = `/api/admin/creative/bookings/${b.id}/brief/unlock`;
+    expect((await admin.post(unlock, { data: { until_date: '2020-01-01', until_time: '12:00' } })).status()).toBe(409);
+    expect((await admin.post(unlock, { data: { until_date: londonDay(2 * 86_400_000), until_time: '18:00' } })).ok()).toBeTruthy();
+    let brief = await briefOf(owner.api, b.reference);
+    expect(brief.open).toBe(true);
+    expect(brief.changeRequest).toBeNull();
+    expect((await owner.api.post(`${url}/submit`, { data: { content } })).ok()).toBeTruthy();
+    expect((await admin.post(unlock, { data: { lock: true } })).ok()).toBeTruthy();
+    brief = await briefOf(owner.api, b.reference);
+    expect(brief.open).toBe(false);
+    expect(brief.status).toBe('submitted');
+  });
+
+  test('reference files are checked by content, limited, private, and closed with the booking (Spec A 24, 34)', async () => {
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const stranger = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0]);
+    const files = `/api/creative/bookings/${b.reference}/brief/files`;
+
+    expect((await upload(owner.api, files, 'look.png', PNG)).status()).toBe(201);
+    // A web page or SVG named .png is refused; so is anything over 5 MB
+    expect((await upload(owner.api, files, 'trick.png', Buffer.from('<html><script>alert(1)</script></html>'))).status()).toBe(400);
+    expect((await upload(owner.api, files, 'x.svg', Buffer.from('<svg onload="alert(1)"/>'), 'image/svg+xml')).status()).toBe(400);
+    expect((await upload(owner.api, files, 'big.png', Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]))).status()).toBe(400);
+    // Someone else can't add to it
+    expect((await upload(stranger.api, files, 'mine.png', PNG)).status()).toBe(404);
+
+    const brief = await briefOf(owner.api, b.reference);
+    expect(brief.files).toHaveLength(1);
+    const fileUrl = `/api/creative/brief-files/${brief.files[0].id}`;
+    const download = await owner.api.get(fileUrl);
+    expect(download.status()).toBe(200);
+    expect(download.headers()['content-disposition']).toContain('attachment');
+    expect(download.headers()['x-content-type-options']).toBe('nosniff');
+    expect(download.headers()['content-type']).toBe('image/png');
+    expect((await admin.get(fileUrl)).status()).toBe(200);
+    expect((await stranger.api.get(fileUrl)).status()).toBe(404);
+    expect((await (await anonymousApi()).get(fileUrl)).status()).toBe(404);
+
+    // Ten at most
+    for (let i = 0; i < 9; i++) expect((await upload(owner.api, files, `ref-${i}.png`, PNG)).status()).toBe(201);
+    expect((await upload(owner.api, files, 'eleven.png', PNG)).status()).toBe(409);
+    expect((await owner.api.delete(`${files}/${brief.files[0].id}`)).ok()).toBeTruthy();
+    expect((await briefOf(owner.api, b.reference)).files).toHaveLength(9);
+
+    // A cancelled booking's brief can't be changed
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/cancel`, { data: { reason: 'E2E cancel' } })).ok()).toBeTruthy();
+    expect((await briefOf(owner.api, b.reference)).available).toBe(false);
+    expect((await owner.api.put(`/api/creative/bookings/${b.reference}/brief`, { data: { content: {} } })).status()).toBe(409);
+    expect((await upload(owner.api, files, 'late.png', PNG)).status()).toBe(409);
+  });
+});

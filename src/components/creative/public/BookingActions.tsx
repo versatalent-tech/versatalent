@@ -105,22 +105,24 @@ export function OfferAnswer({ reference, refund }: { reference: string; refund: 
   );
 }
 
-const STAGES = ["Reservation submitted", "Awaiting confirmation", "Production confirmed", "Production day", "Content delivered"];
+const STAGES = ["Reservation submitted", "Awaiting confirmation", "Production confirmed", "Creative brief approved", "Production day", "Content delivered"];
 
-/** Where the booking is (later stages arrive with creative briefs and galleries) */
-export function BookingProgress({ reservationStatus, dayStatus }: { reservationStatus: string; dayStatus: string }) {
-  if (!["reserved"].includes(reservationStatus)) return null;
-  const current = dayStatus === "completed" ? 3 : dayStatus === "confirmed" ? 2 : 1;
+/** Where the booking is. Stages are ticked as they're done (a brief can be approved before the day is confirmed). */
+export function BookingProgress({ reservationStatus, dayStatus, briefApproved = false }: { reservationStatus: string; dayStatus: string; briefApproved?: boolean }) {
+  if (reservationStatus !== "reserved") return null;
+  const confirmed = dayStatus === "confirmed" || dayStatus === "completed";
+  const done = [true, confirmed, confirmed, briefApproved, dayStatus === "completed", false];
+  const current = done.findIndex((d) => !d);
   return (
     <nav aria-label="Booking progress">
-      <ol className="grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] sm:grid-cols-5">
+      <ol className="grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] sm:grid-cols-6">
         {STAGES.map((label, i) => (
           <li
             key={label}
             aria-current={i === current ? "step" : undefined}
-            className={`border-t-2 pt-2 ${i < current ? "border-gold text-gray-300" : i === current ? "border-gold font-semibold text-gold" : "border-white/15 text-gray-500"}`}
+            className={`border-t-2 pt-2 ${done[i] ? "border-gold text-gray-300" : i === current ? "border-gold font-semibold text-gold" : "border-white/15 text-gray-500"}`}
           >
-            <span className="sr-only">{i < current ? "Done: " : i === current ? "Now: " : "Next: "}</span>
+            <span className="sr-only">{done[i] ? "Done: " : i === current ? "Now: " : "Next: "}</span>
             {label}
           </li>
         ))}

@@ -9,6 +9,7 @@
  */
 import type { z } from 'zod';
 import { sql } from '../client';
+import { dayBriefSummary } from './creative-briefs';
 import { logAudit, type AuditActor } from './audit-log';
 import { CreativeError, creativeRethrow, mapVersion, type PackageVersion } from './creative-catalogue';
 import { getPlatformSettings } from './platform-settings';
@@ -53,6 +54,8 @@ export interface ProductionDay {
   bookingDeadline: string | null;
   paymentDeadline: string | null;
   garmentDeadline: string | null;
+  /** Null: 7 days before the day */
+  briefDeadline: string | null;
   depositBp: number | null;
   photographerRateId: string | null;
   videographerRateId: string | null;
@@ -111,6 +114,8 @@ export interface DayDetail {
   studioCostSource: 'day' | 'location' | 'missing';
   /** Customers' bookings on the day */
   bookingSummary: { reserved: number; held: number; postponed: number; needsResolution: number; paidPence: number };
+  /** Creative briefs of the paid bookings */
+  briefSummary: { approved: number; toReview: number; missing: number; changes: number };
 }
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
@@ -143,6 +148,7 @@ function mapDay(r: any): ProductionDay {
     bookingDeadline: iso(r.booking_deadline),
     paymentDeadline: iso(r.payment_deadline),
     garmentDeadline: iso(r.garment_deadline),
+    briefDeadline: iso(r.brief_deadline),
     depositBp: r.deposit_bp,
     photographerRateId: r.photographer_rate_id,
     videographerRateId: r.videographer_rate_id,
@@ -209,7 +215,7 @@ export async function createDay(d: DayDetailsInput, when: { start: Date; end: Da
       INSERT INTO creative_production_days (
         title, theme, public_description, internal_notes, location_id, starts_at, ends_at, format, setup_minutes,
         changeover_minutes, pack_down_minutes, package_ids, methods, casting_policy, capacity, min_bookings, min_revenue_pence,
-        min_margin_bp, auto_confirm, booking_deadline, payment_deadline, garment_deadline, deposit_bp, photographer_rate_id,
+        min_margin_bp, auto_confirm, booking_deadline, payment_deadline, garment_deadline, brief_deadline, deposit_bp, photographer_rate_id,
         videographer_rate_id, studio_pence, equipment_pence, management_pence, shipping_pence, other_pence,
         margin_override_reason, created_by
       ) VALUES (
@@ -217,7 +223,7 @@ export async function createDay(d: DayDetailsInput, when: { start: Date; end: Da
         ${when.end.toISOString()}, ${d.format}, ${d.setup_minutes}, ${d.changeover_minutes}, ${d.pack_down_minutes},
         ${d.package_ids}::uuid[], ${d.methods}::text[], ${d.casting_policy}, ${v.capacity}, ${v.minBookings}, ${v.minRevenue},
         ${v.minMargin}, ${d.auto_confirm}, ${d.booking_deadline ?? null}, ${d.payment_deadline ?? null}, ${d.garment_deadline ?? null},
-        ${v.deposit}, ${v.photographer}, ${v.videographer}, ${v.studio}, ${d.equipment_pence}, ${d.management_pence},
+        ${d.brief_deadline ?? null}, ${v.deposit}, ${v.photographer}, ${v.videographer}, ${v.studio}, ${d.equipment_pence}, ${d.management_pence},
         ${d.shipping_pence}, ${d.other_pence}, ${v.override}, ${actor.userId ?? null}
       ) RETURNING id
     `;
@@ -243,7 +249,7 @@ export async function updateDay(id: string, d: DayDetailsInput, when: { start: D
       methods = ${d.methods}::text[], casting_policy = ${d.casting_policy}, capacity = ${v.capacity}, min_bookings = ${v.minBookings},
       min_revenue_pence = ${v.minRevenue}, min_margin_bp = ${v.minMargin}, auto_confirm = ${d.auto_confirm},
       booking_deadline = ${d.booking_deadline ?? null}, payment_deadline = ${d.payment_deadline ?? null},
-      garment_deadline = ${d.garment_deadline ?? null}, deposit_bp = ${v.deposit}, photographer_rate_id = ${v.photographer},
+      garment_deadline = ${d.garment_deadline ?? null}, brief_deadline = ${d.brief_deadline ?? null}, deposit_bp = ${v.deposit}, photographer_rate_id = ${v.photographer},
       videographer_rate_id = ${v.videographer}, studio_pence = ${v.studio}, equipment_pence = ${d.equipment_pence},
       management_pence = ${d.management_pence}, shipping_pence = ${d.shipping_pence}, other_pence = ${d.other_pence},
       margin_override_reason = ${v.override}, updated_at = now()
@@ -520,7 +526,9 @@ export async function getDayDetail(id: string): Promise<DayDetail | null> {
   const r0 = summaryRows[0];
   const bookingSummary = { reserved: r0.reserved, held: r0.held, postponed: r0.postponed, needsResolution: r0.needs_resolution, paidPence: r0.paid };
 
-  return { day, slots, roster, packages, costing, scenarios, breakEven, confirmation, studioCostSource, bookingSummary };
+  const briefSummary = await dayBriefSummary(id);
+
+  return { day, slots, roster, packages, costing, scenarios, breakEven, confirmation, studioCostSource, bookingSummary, briefSummary };
 }
 
 /**
@@ -606,6 +614,7 @@ export async function duplicateDay(id: string, date: string, toInstant: (date: s
       booking_deadline: null,
       payment_deadline: null,
       garment_deadline: null,
+      brief_deadline: null,
       deposit_bp: day.depositBp,
       photographer_rate_id: day.photographerRateId,
       videographer_rate_id: day.videographerRateId,

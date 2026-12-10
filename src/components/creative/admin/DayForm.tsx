@@ -54,6 +54,7 @@ function initial(day: ProductionDay | null, data: CatalogueData) {
     bookingDeadline: londonLocal(day?.bookingDeadline ?? null),
     paymentDeadline: londonLocal(day?.paymentDeadline ?? null),
     garmentDeadline: londonLocal(day?.garmentDeadline ?? null),
+    briefDeadline: londonLocal(day?.briefDeadline ?? null),
     deposit: percentText(day?.depositBp),
     photographer: day ? day.photographerRateId ?? "" : photo?.id ?? "",
     videographer: day ? day.videographerRateId ?? "" : video?.id ?? "",
@@ -131,6 +132,7 @@ export function DayForm({
         booking_deadline: londonToIso(f.bookingDeadline),
         payment_deadline: londonToIso(f.paymentDeadline),
         garment_deadline: londonToIso(f.garmentDeadline),
+        brief_deadline: londonToIso(f.briefDeadline),
         deposit_bp: toBp(f.deposit, "Reservation payment"),
         photographer_rate_id: f.photographer || null,
         videographer_rate_id: f.videographer || null,
@@ -244,6 +246,7 @@ export function DayForm({
             <Field label="Booking deadline"><Input type="datetime-local" value={f.bookingDeadline} onChange={(e) => set("bookingDeadline", e.target.value)} /></Field>
             <Field label="Payment deadline"><Input type="datetime-local" value={f.paymentDeadline} onChange={(e) => set("paymentDeadline", e.target.value)} /></Field>
             <Field label="Garments due (remote)"><Input type="datetime-local" value={f.garmentDeadline} onChange={(e) => set("garmentDeadline", e.target.value)} /></Field>
+            <Field label="Creative briefs due" hint="Leave empty for 7 days before the day"><Input type="datetime-local" value={f.briefDeadline} onChange={(e) => set("briefDeadline", e.target.value)} /></Field>
             <p className="text-xs text-gray-500 sm:col-span-3">A day is never confirmed automatically: an admin confirms it after checking models, studio and suppliers.</p>
           </fieldset>
 

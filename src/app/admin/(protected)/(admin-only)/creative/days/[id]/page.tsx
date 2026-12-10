@@ -158,6 +158,21 @@ export default function CreativeDayPage() {
               {detail.bookingSummary.paidPence ? ` · ${gbp(detail.bookingSummary.paidPence, { whole: true })} paid in` : ""}
               {" · "}
               <Link className="underline" href={`/admin/creative/bookings?day=${id}`}>See bookings</Link>
+              {detail.bookingSummary.reserved > 0 && (
+                <>
+                  {" · Briefs: "}
+                  <span data-testid="day-briefs">
+                    {[
+                      detail.briefSummary.approved && `${detail.briefSummary.approved} approved`,
+                      detail.briefSummary.toReview && `${detail.briefSummary.toReview} to review`,
+                      detail.briefSummary.changes && `${detail.briefSummary.changes} being changed`,
+                      detail.briefSummary.missing && `${detail.briefSummary.missing} not sent`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                </>
+              )}
               {(day.status === "open" || day.status === "closed") && detail.confirmation.met && (
                 <>
                   {" · "}

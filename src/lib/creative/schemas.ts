@@ -222,6 +222,7 @@ export const dayDetailsSchema = z.object({
   booking_deadline: instant,
   payment_deadline: instant,
   garment_deadline: instant,
+  brief_deadline: instant,
   deposit_bp: bp.nullable().optional(),
   photographer_rate_id: uuid.nullable().optional(),
   videographer_rate_id: uuid.nullable().optional(),

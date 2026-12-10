@@ -10,6 +10,7 @@ import { CreativeShell, FeatureOff, Pill, londonDateTime, londonTime } from "@/c
 import { PAYMENT_LABELS, RESERVATION_LABELS } from "@/lib/creative/booking-schemas";
 import type { AdminBooking } from "@/lib/db/repositories/creative-bookings";
 import { BookingAdminActions } from "@/components/creative/admin/BookingActions";
+import { BriefPanel } from "@/components/creative/admin/BriefPanel";
 
 const RES_STYLES: Record<string, string> = {
   held: "bg-blue-100 text-blue-800",
@@ -129,6 +130,7 @@ function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
           </ul>
         </>
       )}
+      <BriefPanel key={`${b.id}:${version}`} bookingId={b.id} />
       <BookingAdminActions booking={b} onDone={reload} />
       <p className="mt-5 text-xs text-gray-500">
         Confirm, postpone or cancel a whole day from its page in Production days: its bookings follow. Production days are never confirmed by payments.
@@ -177,6 +179,8 @@ function BookingsInner() {
               <option value="awaiting_reply">Waiting for a reply to an offer</option>
               <option value="balance_due">Balance to pay</option>
               <option value="postponed">Postponed</option>
+              <option value="brief_review">Brief to review</option>
+              <option value="brief_missing">Brief not sent</option>
               <option value="reserved">Reserved</option>
               <option value="held">Waiting for payment</option>
               <option value="cancelled">Cancelled</option>

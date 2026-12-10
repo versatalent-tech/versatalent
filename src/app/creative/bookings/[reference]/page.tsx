@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { isFeatureEnabled } from "@/lib/db/repositories/platform-settings";
 import { confirmPendingBookingPayments, getCustomerBooking } from "@/lib/db/repositories/creative-bookings";
 import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
+import { getCustomerBrief } from "@/lib/db/repositories/creative-briefs";
+import { BRIEF_STATUS_LABELS } from "@/lib/creative/brief";
 import { PAYMENT_LABELS } from "@/lib/creative/booking-schemas";
 import { gbp, longDate, shortTime, METHOD_NAMES, PageIntro } from "@/components/creative/public/ui";
 import { BookingProgress, OfferAnswer, PayButton, PaymentCheck, SignInToSee } from "@/components/creative/public/BookingActions";
@@ -43,7 +45,7 @@ export default async function BookingPage({
 
   // Back from SumUp: read the payment back from SumUp (returning here alone never counts as paid)
   if (query.paid === "1") await confirmPendingBookingPayments(customer.id, reference);
-  const b = await getCustomerBooking(customer.id, reference);
+  const [b, brief] = await Promise.all([getCustomerBooking(customer.id, reference), getCustomerBrief(customer.id, reference).catch(() => null)]);
   if (!b) notFound();
 
   const pendingPayment = b.payments.some((p) => p.outcome === "pending");
@@ -73,7 +75,7 @@ export default async function BookingPage({
         {b.packageName} · {b.dayTitle} · {longDate(b.sessionStartsAt)}, {shortTime(b.sessionStartsAt)}–{shortTime(b.sessionEndsAt)}
       </PageIntro>
       <div className="mx-auto max-w-6xl space-y-10 px-5 pb-24 md:px-8">
-        <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} />
+        <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} briefApproved={brief?.status === "approved" || !!brief?.approved} />
 
         <section aria-label="Status" className="grid gap-4 md:grid-cols-2">
           <div className="border border-white/15 p-5">
@@ -172,6 +174,27 @@ export default async function BookingPage({
             </p>
             <PayButton reference={b.reference} label={`Pay the balance, ${gbp(b.balancePence)}`} />
           </div>
+        )}
+
+        {brief?.available && (
+          <section aria-labelledby="brief-card-heading" className="flex flex-wrap items-center justify-between gap-4 border border-white/15 p-5" data-testid="brief-card">
+            <div>
+              <h2 id="brief-card-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Creative brief</h2>
+              <p className="mt-2 font-creative-display text-3xl tracking-wide">{BRIEF_STATUS_LABELS[brief.status]}</p>
+              <p className="mt-1 text-sm text-gray-300">
+                {brief.status === "changes_requested"
+                  ? "The team has asked for a few changes."
+                  : brief.status === "approved"
+                    ? "The team will plan your session from it."
+                    : brief.open
+                      ? `Due by ${longDate(brief.dueAt)}, ${shortTime(brief.dueAt)}.`
+                      : "The deadline has passed. You can still send us a change request."}
+              </p>
+            </div>
+            <Link href={`/creative/bookings/${b.reference}/brief`} className="border border-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-gold hover:bg-gold hover:text-black">
+              {brief.open && brief.status !== "approved" && brief.status !== "submitted" ? "Fill in your brief" : "View your brief"}
+            </Link>
+          </section>
         )}
 
         {(paid || reserved) && (
