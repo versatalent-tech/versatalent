@@ -18,8 +18,19 @@ const DAY = 86_400_000;
 
 type Row = { kind: string; title: string; body: string; link: string | null };
 
+/**
+ * What a team member was told, leaving out the schedule and Creative alerts.
+ * Those go to every admin (and some managers) whenever any test running at
+ * the same time creates a clash or a Creative event, so a fresh account here
+ * can receive one by chance. Their own suites (availability, notifications,
+ * creative) test them.
+ */
 async function notificationsFor(userId: string): Promise<Row[]> {
-  return (await sql`SELECT kind, title, body, link FROM notifications WHERE user_id = ${userId} ORDER BY created_at, id`) as Row[];
+  return (await sql`
+    SELECT kind, title, body, link FROM notifications
+    WHERE user_id = ${userId} AND kind NOT LIKE 'schedule\_%' AND kind NOT LIKE 'creative\_%'
+    ORDER BY created_at, id
+  `) as Row[];
 }
 
 /** A talent with a portal login, a manager and a road manager assigned to them, and an admin account */
