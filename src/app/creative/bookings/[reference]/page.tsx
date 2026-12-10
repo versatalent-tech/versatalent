@@ -6,7 +6,7 @@ import { confirmPendingBookingPayments, getCustomerBooking } from "@/lib/db/repo
 import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
 import { PAYMENT_LABELS } from "@/lib/creative/booking-schemas";
 import { gbp, longDate, shortTime, METHOD_NAMES, PageIntro } from "@/components/creative/public/ui";
-import { PayButton, PaymentCheck, SignInToSee } from "@/components/creative/public/BookingActions";
+import { BookingProgress, OfferAnswer, PayButton, PaymentCheck, SignInToSee } from "@/components/creative/public/BookingActions";
 
 export const metadata: Metadata = { title: "Your booking", robots: { index: false } };
 
@@ -48,7 +48,24 @@ export default async function BookingPage({
 
   const pendingPayment = b.payments.some((p) => p.outcome === "pending");
   const paid = b.paidPence > 0;
-  const production = b.reservationStatus === "reserved" ? PRODUCTION_LABELS[b.dayStatus] ?? "Awaiting confirmation" : null;
+  const kept = b.paidPence - b.refundedPence;
+  const reserved = b.reservationStatus === "reserved";
+  const production = reserved ? PRODUCTION_LABELS[b.dayStatus] ?? "Awaiting confirmation" : null;
+  const balanceDue = reserved && b.balancePence > 0 && !["cancelled", "postponed", "completed"].includes(b.dayStatus);
+  const paymentHeadline =
+    b.refundedPence > 0
+      ? b.refundedPence >= b.paidPence
+        ? "Refunded"
+        : "Partly refunded"
+      : paid
+        ? b.paidPence >= b.totalPence
+          ? "Paid in full"
+          : "Deposit received"
+        : PAYMENT_LABELS[b.paymentStatus];
+  const productionHeadline =
+    production ??
+    ({ postponed: "Postponed", cancelled: "Cancelled", needs_resolution: "We’ll be in touch" } as Record<string, string>)[b.reservationStatus] ??
+    "Not reserved yet";
 
   return (
     <>
@@ -56,39 +73,74 @@ export default async function BookingPage({
         {b.packageName} · {b.dayTitle} · {longDate(b.sessionStartsAt)}, {shortTime(b.sessionStartsAt)}–{shortTime(b.sessionEndsAt)}
       </PageIntro>
       <div className="mx-auto max-w-6xl space-y-10 px-5 pb-24 md:px-8">
+        <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} />
+
         <section aria-label="Status" className="grid gap-4 md:grid-cols-2">
           <div className="border border-white/15 p-5">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Payment</p>
             <p className="mt-2 font-creative-display text-3xl tracking-wide" data-testid="payment-status">
-              {paid ? (b.paidPence >= b.totalPence ? "Paid in full" : "Deposit received") : PAYMENT_LABELS[b.paymentStatus]}
+              {paymentHeadline}
             </p>
             <p className="mt-1 text-sm text-gray-300">
               Paid {gbp(b.paidPence)} of {gbp(b.totalPence)}
-              {b.balancePence > 0 && paid ? ` · ${gbp(b.balancePence)} to pay${b.paymentDeadline ? ` by ${longDate(b.paymentDeadline)}` : ""}` : ""}
+              {b.refundedPence > 0 ? ` · ${gbp(b.refundedPence)} refunded` : ""}
+              {balanceDue && paid ? ` · ${gbp(b.balancePence)} to pay${b.paymentDeadline ? ` by ${longDate(b.paymentDeadline)}` : ""}` : ""}
             </p>
           </div>
           <div className="border border-white/15 p-5">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Production date</p>
             <p className="mt-2 font-creative-display text-3xl tracking-wide" data-testid="production-status">
-              {production ?? (b.reservationStatus === "needs_resolution" ? "We’ll be in touch" : "Not reserved yet")}
+              {productionHeadline}
             </p>
             <p className="mt-1 text-sm text-gray-300">
               {production === "Confirmed"
                 ? "VersaTalent has confirmed this production."
                 : production
                   ? "Your session is reserved. The production goes ahead once VersaTalent confirms the day; this page will show it."
-                  : "Your session is reserved only once your payment is received."}
+                  : b.reservationStatus === "postponed"
+                    ? "This production day has been postponed. Your payment is safe: you can move to another session, or have a full refund."
+                    : b.reservationStatus === "cancelled"
+                      ? b.cancelReason ?? "This booking is cancelled."
+                      : b.reservationStatus === "needs_resolution"
+                        ? "Our team needs to sort something out with your booking."
+                        : "Your session is reserved only once your payment is received."}
             </p>
           </div>
         </section>
 
-        {query.paid === "1" && pendingPayment && !paid && <PaymentCheck reference={b.reference} />}
+        {query.paid === "1" && pendingPayment && <PaymentCheck reference={b.reference} />}
 
-        {b.reservationStatus === "needs_resolution" && (
+        {b.offer && (
+          <section aria-labelledby="offer-heading" className="space-y-3 border border-gold/60 p-5" data-testid="offer">
+            <h2 id="offer-heading" className="font-creative-display text-3xl tracking-wide">A new session for you</h2>
+            <p>
+              We’re offering you <strong>{b.offer.dayTitle}</strong>, {longDate(b.offer.startsAt)}, {shortTime(b.offer.startsAt)}–{shortTime(b.offer.endsAt)}
+              {b.offer.location ? ` at ${b.offer.location}` : ""}. It’s kept for you until <strong>{longDate(b.offer.replyBy)}, {shortTime(b.offer.replyBy)}</strong>.
+            </p>
+            {b.offer.note && <p className="whitespace-pre-line text-sm text-gray-300">{b.offer.note}</p>}
+            <p className="text-sm text-gray-300">
+              Accept and your booking moves there with everything you’ve paid. Decline and your booking is cancelled and we refund {gbp(kept)} in full.
+            </p>
+            <OfferAnswer reference={b.reference} refund={gbp(kept)} />
+          </section>
+        )}
+
+        {b.reservationStatus === "postponed" && !b.offer && (
           <div role="status" className="border border-gold/60 p-5">
-            <p className="font-semibold">We’ve received your payment and need to sort something out</p>
+            <p className="font-semibold">We’ll offer you another session</p>
             <p className="mt-1 text-sm text-gray-300">
-              Your session was no longer available by the time the payment arrived. Our team will contact you to offer another session or a full refund. Nothing more is taken from you.
+              Our team will contact you with a new date, and it will appear here for you to accept. If none suits you, you’ll get a full refund of {gbp(kept)}. We’ll only offer a credit if you want one.
+            </p>
+          </div>
+        )}
+
+        {(b.reservationStatus === "cancelled" || b.reservationStatus === "needs_resolution") && kept > 0 && (
+          <div role="status" className="border border-gold/60 p-5" data-testid="refund-due">
+            <p className="font-semibold">{gbp(kept)} to be refunded</p>
+            <p className="mt-1 text-sm text-gray-300">
+              {b.reservationStatus === "needs_resolution"
+                ? "Your session was no longer available by the time the payment arrived. Our team will contact you to offer another session or a full refund. Nothing more is taken from you."
+                : "We refund it to the card you paid with, and this page shows it once it’s done."}
             </p>
           </div>
         )}
@@ -110,6 +162,30 @@ export default async function BookingPage({
             <p className="text-sm text-gray-400">
               Or <Link href="/creative/book" className="text-gold underline">start a new booking</Link>.
             </p>
+          </div>
+        )}
+
+        {balanceDue && paid && !(query.paid === "1" && pendingPayment) && (
+          <div className="space-y-3 border border-white/15 p-5" data-testid="balance">
+            <p>
+              {gbp(b.balancePence)} left to pay{b.paymentDeadline ? `, by ${longDate(b.paymentDeadline)}` : " before the production date"}.
+            </p>
+            <PayButton reference={b.reference} label={`Pay the balance, ${gbp(b.balancePence)}`} />
+          </div>
+        )}
+
+        {(paid || reserved) && (
+          <div className="flex flex-wrap gap-4 text-sm">
+            {paid && (
+              <Link href={`/creative/bookings/${b.reference}/receipt`} className="text-gold underline">
+                Receipt
+              </Link>
+            )}
+            {reserved && (
+              <a href={`/api/creative/bookings/${b.reference}/calendar`} className="text-gold underline">
+                Add to your calendar
+              </a>
+            )}
           </div>
         )}
 

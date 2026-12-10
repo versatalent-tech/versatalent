@@ -10,6 +10,7 @@
  * reminder has a dedupe key, so later runs only send what's missing.
  * Relative imports only.
  */
+import { runCreativeChecks } from '../db/repositories/creative-production';
 import { sql } from '../db/client';
 import { deleteOldNotifications } from '../db/repositories/notifications';
 import { AGENCY_TIME_ZONE } from '../bookings/types';
@@ -67,6 +68,12 @@ export async function runReminders(
       return 0;
     });
   const conflicts = await announceNewConflicts();
+  // VersaTalent Creative: lapsed offers, and days short of their minimum at the deadline
+  await runCreativeChecks()
+    .then((c) => {
+      if (c.lapsed || c.offersAnnounced || c.daysShort) console.log(`[creative] ${c.lapsed} offer(s) lapsed, ${c.offersAnnounced} announced, ${c.daysShort} day(s) short`);
+    })
+    .catch((error) => console.error('Creative checks failed:', error));
 
   if (BOOKING_HOURS.includes(hour)) {
     const rows = await sql`

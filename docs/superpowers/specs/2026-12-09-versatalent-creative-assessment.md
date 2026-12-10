@@ -252,6 +252,44 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
     - Notifications on the bell and push for the team. Customers see status on screen; staff email them by hand with `mailto:` links.
     - "Minimum reached" alerts.
   - End-to-end tests for Spec A tests 1–21, 30–33 and 35.
+  - *3d as built (10 Dec 2026), plan in `docs/superpowers/plans/2026-12-10-creative-3d-production-control.md`:*
+    - Postponing follows option A, decided 10 Dec 2026. Postponing a day makes its paid bookings `postponed`, releases their models, keeps their money and drops unpaid holds. Staff then offer each customer another session with a reply-by date.
+      - The reply-by date defaults to 7 days ahead at 18:00 and can be changed. It must fall before the new day's booking deadline and at least 2 days before the session.
+      - While an offer is open, its session and models are held and nobody else can book that session.
+      - When the customer accepts, the booking moves with everything paid. When they decline, it is cancelled with a refund due.
+      - With no reply, the hourly job lapses the offer: the session is freed, the booking stays postponed with its money, and admins are told. Nothing is cancelled or refunded automatically, and no credit is forced.
+      - If the offered day is itself postponed or cancelled, the offer is withdrawn.
+    - Cancelling a day cancels every booking on it, frees the models and shows the money paid as refunds due. Staff can also cancel a single booking with a reason, which the customer sees.
+    - Refunds are made in SumUp and recorded on the site with SumUp's reference. A booking can't be refunded more than was paid, and the same reference can't be used twice. Staff can also record money received another way, never more than the total.
+    - Confirming a day turns its bookings' model time to confirmed. A day with live bookings can't be moved: postpone it instead.
+    - Admins are told when a day reaches its minimum (once), when an open day passes its booking deadline short of the minimum (once), and when an offer is accepted, declined or lapses. Note that "Some costs are not confirmed" keeps a day short of its minimum until the supplier rates are confirmed.
+    - Customer pages:
+      - A progress bar.
+      - Paying the balance online.
+      - Offers, with accept and decline.
+      - The postponed, cancelled and refund-due states.
+      - A printable receipt from VersaTalent Management Ltd, saying it is not VAT registered.
+      - A calendar file (`.ics`, in UTC).
+      - The receipt and calendar file are for the booking's owner only.
+    - Admin:
+      - The Bookings panel has cancel, record refund, record payment, offer, change reply-by and withdraw.
+      - New filters: refund due, waiting for a reply, balance to pay, and postponed. The list can also be filtered by day.
+      - The day page shows its bookings and whether it has reached its minimum, and warns before you postpone or cancel a day that has bookings.
+    - Migration `054_creative_production_control.sql`.
+    - Not in 3d: customer credits (only if a customer asks; deferred), and emails (staff send them by hand).
+    - Tests: 10 end-to-end tests in "Creative production control":
+      - two customers booking the same session at once;
+      - remote production, and models taken off a day;
+      - minimums, and confirming a day;
+      - a day short of its minimum at the deadline;
+      - postpone, then offer, accept, decline, lapse, extend and withdraw;
+      - refunds and their limits;
+      - cancelling a day;
+      - the balance and staff-recorded payments, plus privacy;
+      - archived packages;
+      - the night the clocks go back.
+
+      Also 2 calendar-file unit tests. All 43 Creative end-to-end tests pass.
 
 **Phase 4 — Production operations (Spec A Phase 2)**
 - Briefs, garments, suppliers and expenses, quotations with versions, call sheets, balance payments, substitution workflow (Spec B §11).

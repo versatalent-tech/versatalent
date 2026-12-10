@@ -13,6 +13,7 @@ import { logAudit, type AuditActor } from './audit-log';
 import { CreativeError, creativeRethrow, mapVersion, type PackageVersion } from './creative-catalogue';
 import { getPlatformSettings } from './platform-settings';
 import {
+  type BookingLine,
   checkConfirmationRules,
   costProductionDay,
   type DayCostInputs,
@@ -108,6 +109,8 @@ export interface DayDetail {
   breakEven: { packageName: string; bookings: number | null }[];
   confirmation: { met: boolean; missing: string[] };
   studioCostSource: 'day' | 'location' | 'missing';
+  /** Customers' bookings on the day */
+  bookingSummary: { reserved: number; held: number; postponed: number; needsResolution: number; paidPence: number };
 }
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
@@ -247,6 +250,13 @@ export async function updateDay(id: string, d: DayDetailsInput, when: { start: D
     WHERE id = ${id}
   `;
   const moved = when && (when.start.toISOString() !== before.startsAt || when.end.toISOString() !== before.endsAt);
+  if (moved) {
+    // Customers are never moved without agreeing: postpone and offer them sessions instead
+    const live = await sql`
+      SELECT 1 FROM creative_bookings WHERE day_id = ${id} AND reservation_status IN ('held', 'reserved', 'needs_resolution') LIMIT 1
+    `.catch(() => []);
+    if (live.length) throw new CreativeError('SLOT_BOOKED', 'Customers have booked sessions on this day, so it can’t be moved. Postpone it and offer them other sessions instead.');
+  }
   try {
     await sql.transaction(
       moved
@@ -414,6 +424,28 @@ async function costInputsFor(day: ProductionDay, roster: RosterModel[]) {
   return { base, studioCostSource, unconfirmed };
 }
 
+/** The day's reservations as costing lines: what each customer pays, their photos and videos, refunds */
+async function dayBookingLines(dayId: string): Promise<BookingLine[]> {
+  const rows = await sql`
+    SELECT b.total_pence, b.refunded_pence, b.discount_pence, v.photos, v.videos,
+           COALESCE((SELECT SUM(i.total_pence) FROM creative_booking_items i WHERE i.booking_id = b.id AND i.kind = 'addon'), 0)::int AS addon_pence
+    FROM creative_bookings b JOIN creative_package_versions v ON v.id = b.package_version_id
+    WHERE b.day_id = ${dayId} AND b.reservation_status = 'reserved'
+  `.catch((error: any) => {
+    // Before migration 053 there are no bookings
+    if (/does not exist/.test(String(error?.message))) return [];
+    throw error;
+  });
+  return rows.map((r: any) => ({
+    chargedPence: r.total_pence,
+    refundedPence: r.refunded_pence,
+    discountPence: r.discount_pence,
+    addonPence: r.addon_pence,
+    includedPhotos: r.photos ?? 0,
+    includedVideos: r.videos ?? 0,
+  }));
+}
+
 export async function getDayDetail(id: string): Promise<DayDetail | null> {
   const day = await getDayRow(id);
   if (!day) return null;
@@ -449,8 +481,9 @@ export async function getDayDetail(id: string): Promise<DayDetail | null> {
   const packages = packageRows.map(mapVersion);
   const { base, studioCostSource, unconfirmed } = await costInputsFor(day, roster);
 
-  // Paid bookings arrive in step 3c; until then the day has none
-  const costing = costProductionDay({ ...base, bookings: [] });
+  // Reservations (paid at least the deposit) count towards the day's numbers
+  const bookings = await dayBookingLines(id);
+  const costing = costProductionDay({ ...base, bookings });
   costing.unknownCosts.push(...unconfirmed);
 
   const sessions = slots.filter((s) => s.kind === 'session' && s.status === 'open').length;
@@ -472,10 +505,22 @@ export async function getDayDetail(id: string): Promise<DayDetail | null> {
 
   const confirmation = checkConfirmationRules(
     { minBookings: day.minBookings, minRevenuePence: day.minRevenuePence, minMarginBp: day.minMarginBp },
-    { paidBookings: 0, netRevenuePence: costing.netRevenuePence, marginBp: costing.marginBp, unknownCosts: costing.unknownCosts }
+    { paidBookings: bookings.length, netRevenuePence: costing.netRevenuePence, marginBp: costing.marginBp, unknownCosts: costing.unknownCosts }
   );
 
-  return { day, slots, roster, packages, costing, scenarios, breakEven, confirmation, studioCostSource };
+  const summaryRows = await sql`
+    SELECT
+      count(*) FILTER (WHERE reservation_status = 'reserved')::int AS reserved,
+      count(*) FILTER (WHERE reservation_status = 'held' AND hold_expires_at > now())::int AS held,
+      count(*) FILTER (WHERE reservation_status = 'postponed')::int AS postponed,
+      count(*) FILTER (WHERE reservation_status = 'needs_resolution')::int AS needs_resolution,
+      COALESCE(SUM(paid_pence - refunded_pence) FILTER (WHERE reservation_status IN ('reserved', 'postponed', 'needs_resolution')), 0)::int AS paid
+    FROM creative_bookings WHERE day_id = ${id}
+  `.catch(() => [{ reserved: 0, held: 0, postponed: 0, needs_resolution: 0, paid: 0 }]);
+  const r0 = summaryRows[0];
+  const bookingSummary = { reserved: r0.reserved, held: r0.held, postponed: r0.postponed, needsResolution: r0.needs_resolution, paidPence: r0.paid };
+
+  return { day, slots, roster, packages, costing, scenarios, breakEven, confirmation, studioCostSource, bookingSummary };
 }
 
 /**

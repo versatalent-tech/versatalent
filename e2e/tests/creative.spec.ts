@@ -24,6 +24,7 @@ import { readFileSync } from 'node:fs';
 import { createTalent, createTeamUser, sql, uniq } from '../support/db';
 import { adminApi, anonymousApi, teamApi } from '../support/auth';
 import { settle } from '../support/sumup';
+import { runCreativeChecks } from '../../src/lib/db/repositories/creative-production';
 
 const setFlag = (enabled: boolean, key = 'creative_admin') => sql`UPDATE feature_flags SET enabled = ${enabled} WHERE key = ${key}`;
 
@@ -1048,3 +1049,310 @@ test.describe('Creative online booking', () => {
     await sql`DELETE FROM login_attempts WHERE email = ${`creative:${email}`}`;
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 3d: production control (confirm, postpone and offer, cancel, refunds)
+// ---------------------------------------------------------------------------
+
+/** A booking paid at the pretend SumUp (deposit unless said otherwise) */
+async function paidBooking(api: APIRequestContext, slug: string, slotId: string, over: Record<string, unknown> = {}) {
+  const booking = await book(api, bookingBody(slug, slotId, over));
+  await webhook(await payAtSumUp(api, booking.reference));
+  const paid = await getBooking(api, booking.reference);
+  expect(paid.reservationStatus).toBe('reserved');
+  return paid as { id: string; reference: string; paidPence: number; totalPence: number; sessionStartsAt: string };
+}
+
+const londonDay = (msFromNow: number) => new Date(Date.now() + msFromNow).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+const adminBooking = async (admin: APIRequestContext, id: string) => (await (await admin.get(`/api/admin/creative/bookings/${id}`)).json()).data;
+const notificationsFor = async (userId: string, prefix: string) =>
+  (await sql`SELECT count(*)::int AS n FROM notifications WHERE user_id = ${userId} AND dedupe_key LIKE ${`${prefix}%`}`)[0].n as number;
+
+test.describe('Creative production control', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('two customers trying for the same session at once: exactly one gets it (Spec A 6)', async () => {
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const [a, b] = await Promise.all([customer(), customer()]);
+    const results = await Promise.all([a, b].map((c) => c.api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[0]) })));
+    expect(results.map((r) => r.status()).sort()).toEqual([201, 409]);
+  });
+
+  test('remote production, and models who are no longer on the day can’t be chosen (Spec A 2, 5, 20)', async () => {
+    const admin = await adminApi();
+    const model = await creativeModel(admin);
+    const { slug, day, sessions } = await bookableDay(admin, { casting_policy: 'customer_choice', garment_deadline: `${day0()}` });
+    const added = await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } });
+    const { api } = await customer();
+    const stranger = await createTalent();
+    const wrong = await api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[0], { models: [stranger.id] }) });
+    expect(wrong.status()).toBe(409);
+
+    // The team takes the model off the day: they disappear from the options and can't be booked
+    expect((await admin.delete(`/api/admin/creative/days/${day.id}/roster/${(await added.json()).data.id}`)).ok()).toBeTruthy();
+    const options = (await (await api.get('/api/creative/booking-options')).json()).data;
+    expect(options.days.find((d: any) => d.id === day.id).models.map((m: any) => m.id)).not.toContain(model.id);
+    expect((await api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[0], { models: [model.id] }) })).status()).toBe(409);
+
+    // Remote: the customer sends products; the page says by when
+    await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } });
+    const remote = await book(api, bookingBody(slug, sessions[1], { method: 'remote', models: [model.id] }));
+    expect((await getBooking(api, remote.reference)).method).toBe('remote');
+    expect(await html(api, `/creative/bookings/${remote.reference}`)).toContain('Send products by');
+  });
+
+  test('minimums: a reservation before the minimum, then reaching it; confirming reaches the bookings (Spec A 11, 12, 13)', async () => {
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const model = await creativeModel(admin);
+    const { slug, day, sessions } = await bookableDay(admin, { casting_policy: 'customer_choice', min_bookings: 2 });
+    expect((await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } })).status()).toBe(201);
+    const first = await customer();
+    const second = await customer();
+
+    const one = await paidBooking(first.api, slug, sessions[0], { models: [model.id] });
+    let d = await detail(admin, day.id);
+    expect(d.bookingSummary.reserved).toBe(1);
+    expect(d.confirmation.missing.join()).toContain('1 more paid booking');
+    expect(d.day.status).toBe('open');
+    expect(await notificationsFor(watcher.id, `creative_day_minimum:${day.id}`)).toBe(0);
+    expect(await html(first.api, `/creative/bookings/${one.reference}`)).toContain('Awaiting confirmation');
+
+    await paidBooking(second.api, slug, sessions[1], { models: [model.id] });
+    d = await detail(admin, day.id);
+    expect(d.confirmation.missing.join()).not.toContain('paid booking');
+    expect(d.costing.netRevenuePence).toBeGreaterThan(0);
+    if (d.confirmation.met) expect(await notificationsFor(watcher.id, `creative_day_minimum:${day.id}`)).toBe(1);
+    // Still never confirmed by payments alone
+    expect(d.day.status).toBe('open');
+
+    const confirm = await admin.patch(`/api/admin/creative/days/${day.id}`, { data: { status: 'confirmed', override_reason: 'E2E: checked suppliers' } });
+    expect(confirm.ok(), await confirm.text()).toBeTruthy();
+    const entries = await sql`
+      SELECT e.status FROM creative_booking_models m JOIN talent_schedule_entries e ON e.id = m.schedule_entry_id
+      JOIN creative_bookings b ON b.id = m.booking_id WHERE b.day_id = ${day.id}
+    `;
+    expect(entries.map((e) => e.status)).toEqual(['confirmed', 'confirmed']);
+    const page = await html(first.api, `/creative/bookings/${one.reference}`);
+    expect(page).toContain('VersaTalent has confirmed this production');
+    const ics = await (await first.api.get(`/api/creative/bookings/${one.reference}/calendar`)).text();
+    expect(ics).toContain('STATUS:CONFIRMED');
+  });
+
+  test('a day short of its minimum at the booking deadline is flagged to the team once (Spec A 14)', async () => {
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { day } = await bookableDay(admin, { min_bookings: 3 });
+    await sql`UPDATE creative_production_days SET booking_deadline = now() - interval '1 minute' WHERE id = ${day.id}`;
+    await runCreativeChecks();
+    await runCreativeChecks();
+    expect(await notificationsFor(watcher.id, `creative_day_short:${day.id}`)).toBe(1);
+  });
+
+  test('postponing: customers are offered another session, accept or decline, and offers lapse (Spec A 15, 16)', async () => {
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { slug, pkgId, day, sessions } = await bookableDay(admin, { when: { date: testDate(), start: '09:00', end: '17:00' } });
+    expect(sessions.length).toBeGreaterThanOrEqual(4);
+    // A later day offering the same package
+    const laterDay = await publishedDay(admin, pkgId);
+    const later = {
+      day: laterDay,
+      sessions: (await sql`SELECT id FROM creative_time_slots WHERE day_id = ${laterDay.id} AND kind = 'session' ORDER BY starts_at`).map((r) => r.id as string),
+    };
+    const [accepter, decliner, slow, paying] = await Promise.all([customer('Accepter'), customer('Decliner'), customer('Slow'), customer('Paying')]);
+    const a = await paidBooking(accepter.api, slug, sessions[0]);
+    const b = await paidBooking(decliner.api, slug, sessions[1], { payment_choice: 'full' });
+    const c = await paidBooking(slow.api, slug, sessions[2]);
+    const unpaid = await book(paying.api, bookingBody(slug, sessions[3]));
+
+    // A booked day can't be moved: postpone it instead
+    const moved = await admin.put(`/api/admin/creative/days/${day.id}`, { data: dayBody(testDate(), { package_ids: day.packageIds }) });
+    expect(moved.status()).toBe(409);
+
+    expect((await admin.patch(`/api/admin/creative/days/${day.id}`, { data: { status: 'postponed' } })).ok()).toBeTruthy();
+    expect((await getBooking(accepter.api, a.reference)).reservationStatus).toBe('postponed');
+    expect(['expired', 'cancelled']).toContain((await getBooking(paying.api, unpaid.reference)).reservationStatus);
+    expect(await html(accepter.api, `/creative/bookings/${a.reference}`)).toContain('We’ll offer you another session');
+
+    const candidates = (await (await admin.get(`/api/admin/creative/bookings/${a.id}/offers`)).json()).data;
+    expect(candidates.map((x: any) => x.slotId)).toContain(later.sessions[0]);
+    const replyBy = { reply_by_date: londonDay(3 * 86_400_000), reply_by_time: '18:00' };
+
+    // The reply-by date can't be after the session
+    const late = await admin.post(`/api/admin/creative/bookings/${a.id}/offers`, { data: { slot_id: later.sessions[0], reply_by_date: later.day.date, reply_by_time: '23:00' } });
+    expect(late.status()).toBe(400);
+    const offered = await admin.post(`/api/admin/creative/bookings/${a.id}/offers`, { data: { slot_id: later.sessions[0], ...replyBy, note: 'Same team, later date' } });
+    expect(offered.status(), await offered.text()).toBe(201);
+
+    // While it's offered, nobody else can book that session
+    const other = await customer();
+    expect((await other.api.post('/api/creative/bookings', { data: bookingBody(slug, later.sessions[0]) })).status()).toBe(409);
+    const opts = (await (await other.api.get('/api/creative/booking-options')).json()).data;
+    expect(opts.days.find((x: any) => x.id === later.day.id).sessions.find((s: any) => s.id === later.sessions[0]).free).toBe(false);
+
+    // Another customer can't answer it; the customer accepts and the booking moves with its payment
+    expect((await decliner.api.post(`/api/creative/bookings/${a.reference}/offer`, { data: { accept: true } })).ok()).toBeFalsy();
+    const seen = await getBooking(accepter.api, a.reference);
+    expect(seen.offer.note).toBe('Same team, later date');
+    expect((await accepter.api.post(`/api/creative/bookings/${a.reference}/offer`, { data: { accept: true } })).ok()).toBeTruthy();
+    const moved1 = await getBooking(accepter.api, a.reference);
+    expect(moved1.reservationStatus).toBe('reserved');
+    expect(moved1.dayId).toBe(later.day.id);
+    expect(moved1.paidPence).toBe(a.paidPence);
+    expect(await notificationsFor(watcher.id, 'creative_offer:')).toBeGreaterThan(0);
+
+    // Declining cancels the booking with everything paid due back
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/offers`, { data: { slot_id: later.sessions[1], ...replyBy } })).status()).toBe(201);
+    expect((await decliner.api.post(`/api/creative/bookings/${b.reference}/offer`, { data: { accept: false } })).ok()).toBeTruthy();
+    const declined = await adminBooking(admin, b.id);
+    expect(declined.reservationStatus).toBe('cancelled');
+    expect(declined.refundDuePence).toBe(b.paidPence);
+    const due = (await (await admin.get('/api/admin/creative/bookings?status=refund_due')).json()).data;
+    expect(due.map((x: any) => x.reference)).toContain(b.reference);
+
+    // An offer can be extended, and lapses when its date passes: the session is free again
+    const third = await admin.post(`/api/admin/creative/bookings/${c.id}/offers`, { data: { slot_id: later.sessions[1], ...replyBy } });
+    const offerId = (await third.json()).data.id;
+    expect((await admin.patch(`/api/admin/creative/offers/${offerId}`, { data: { reply_by_date: londonDay(4 * 86_400_000), reply_by_time: '12:00' } })).ok()).toBeTruthy();
+    await sql`UPDATE creative_booking_offers SET reply_by = now() - interval '1 minute' WHERE id = ${offerId}`;
+    expect((await slow.api.post(`/api/creative/bookings/${c.reference}/offer`, { data: { accept: true } })).status()).toBe(409);
+    await runCreativeChecks();
+    expect((await sql`SELECT status FROM creative_booking_offers WHERE id = ${offerId}`)[0].status).toBe('lapsed');
+    expect((await getBooking(slow.api, c.reference)).reservationStatus).toBe('postponed');
+    expect(await notificationsFor(watcher.id, `creative_offer:${offerId}:lapsed`)).toBe(1);
+    const freeAgain = (await (await other.api.get('/api/creative/booking-options')).json()).data;
+    expect(freeAgain.days.find((x: any) => x.id === later.day.id).sessions.find((s: any) => s.id === later.sessions[1]).free).toBe(true);
+
+    // Withdrawing frees the session straight away
+    const fourth = await admin.post(`/api/admin/creative/bookings/${c.id}/offers`, { data: { slot_id: later.sessions[1], ...replyBy } });
+    expect((await admin.delete(`/api/admin/creative/offers/${(await fourth.json()).data.id}`)).ok()).toBeTruthy();
+    expect((await getBooking(slow.api, c.reference)).offer).toBeNull();
+  });
+
+  test('refunds are recorded, never more than was paid and never twice (Spec A 17)', async () => {
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const { api } = await customer();
+    const b = await paidBooking(api, slug, sessions[0], { payment_choice: 'full' });
+
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/cancel`, { data: { reason: 'Customer asked to cancel' } })).ok()).toBeTruthy();
+    // The session is free for someone else
+    const other = await customer();
+    await book(other.api, bookingBody(slug, sessions[0]));
+
+    const ref = uniq('SUMUP-R');
+    const tooMuch = await admin.post(`/api/admin/creative/bookings/${b.id}/refunds`, { data: { amount_pence: b.paidPence + 1, reference: ref, reason: 'Cancelled' } });
+    expect(tooMuch.status()).toBe(400);
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/refunds`, { data: { amount_pence: 10000, reference: ref, reason: 'Part refund' } })).status()).toBe(201);
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/refunds`, { data: { amount_pence: 100, reference: ref, reason: 'Again' } })).status()).toBe(409);
+    let seen = await getBooking(api, b.reference);
+    expect(seen.paymentStatus).toBe('partially_refunded');
+    expect(await html(api, `/creative/bookings/${b.reference}`)).toContain('to be refunded');
+    expect((await admin.post(`/api/admin/creative/bookings/${b.id}/refunds`, { data: { amount_pence: b.paidPence - 10000, reference: uniq('SUMUP-R'), reason: 'Rest' } })).status()).toBe(201);
+    seen = await getBooking(api, b.reference);
+    expect(seen.paymentStatus).toBe('refunded');
+    expect(seen.refundedPence).toBe(b.paidPence);
+    expect((await adminBooking(admin, b.id)).refundDuePence).toBe(0);
+    const receipt = await html(api, `/creative/bookings/${b.reference}/receipt`);
+    expect(receipt).toContain('Refund');
+    expect(receipt).toContain('not VAT registered');
+  });
+
+  test('cancelling a day cancels its bookings, frees the models and shows refunds due', async () => {
+    const admin = await adminApi();
+    const model = await creativeModel(admin);
+    const { slug, day, sessions } = await bookableDay(admin, { casting_policy: 'customer_choice' });
+    await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } });
+    const { api } = await customer();
+    const b = await paidBooking(api, slug, sessions[0], { models: [model.id] });
+    expect((await admin.patch(`/api/admin/creative/days/${day.id}`, { data: { status: 'cancelled', published: false } })).ok()).toBeTruthy();
+    const after = await adminBooking(admin, b.id);
+    expect(after.reservationStatus).toBe('cancelled');
+    expect(after.refundDuePence).toBe(b.paidPence);
+    const entries = await sql`SELECT e.status FROM talent_schedule_entries e WHERE e.source_type = 'creative_session' AND e.source_id LIKE ${`${b.id}:%`}`;
+    expect(entries.every((e) => ['cancelled', 'released'].includes(e.status))).toBeTruthy();
+    expect(await html(api, `/creative/bookings/${b.reference}`)).toContain('VersaTalent cancelled the production day');
+  });
+
+  test('the balance is paid online or recorded by staff; receipts and calendar files stay private (Spec A 30, 31)', async () => {
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const stranger = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0]);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('Pay the balance');
+
+    await webhook(await payAtSumUp(owner.api, b.reference));
+    const full = await getBooking(owner.api, b.reference);
+    expect(full.paymentStatus).toBe('paid');
+    expect(full.balancePence).toBe(0);
+    expect((await owner.api.post(`/api/creative/bookings/${b.reference}/pay`)).status()).toBe(409);
+    const receipt = await html(owner.api, `/creative/bookings/${b.reference}/receipt`);
+    expect(receipt).toContain('Reservation deposit');
+    expect(receipt).toContain('Balance');
+    expect((await owner.api.get(`/api/creative/bookings/${b.reference}/calendar`)).headers()['content-type']).toContain('text/calendar');
+
+    // Nobody else sees the receipt or calendar file, or can act as staff
+    expect((await stranger.api.get(`/creative/bookings/${b.reference}/receipt`)).status()).toBe(404);
+    expect((await stranger.api.get(`/api/creative/bookings/${b.reference}/calendar`)).status()).toBe(404);
+    expect((await (await anonymousApi()).get(`/api/creative/bookings/${b.reference}/calendar`)).status()).toBe(401);
+    expect((await stranger.api.post(`/api/admin/creative/bookings/${b.id}/refunds`, { data: { amount_pence: 100, reference: 'X-1', reason: 'nope' } })).status()).toBeGreaterThanOrEqual(401);
+    const manager = await createTeamUser('manager');
+    const managerApi = await teamApi(manager.email, manager.password);
+    expect((await managerApi.post(`/api/admin/creative/bookings/${b.id}/cancel`, { data: { reason: 'nope' } })).ok()).toBeFalsy();
+    expect((await adminBooking(admin, b.id)).reservationStatus).toBe('reserved');
+
+    // Staff record money received another way, never more than the total
+    const c = await paidBooking(stranger.api, slug, sessions[1]);
+    expect((await admin.post(`/api/admin/creative/bookings/${c.id}/payments`, { data: { amount_pence: c.totalPence, reference: uniq('BACS') } })).status()).toBe(400);
+    expect((await admin.post(`/api/admin/creative/bookings/${c.id}/payments`, { data: { amount_pence: c.totalPence - c.paidPence, reference: uniq('BACS') } })).status()).toBe(201);
+    expect((await getBooking(stranger.api, c.reference)).paymentStatus).toBe('paid');
+  });
+
+  test('bookings keep their price after the package changes or is archived (Spec A 18, 19, 33)', async () => {
+    const admin = await adminApi();
+    const { slug, pkgId, sessions } = await bookableDay(admin);
+    const { api } = await customer();
+    const b = await paidBooking(api, slug, sessions[0]);
+    expect((await admin.put(`/api/admin/creative/packages/${pkgId}`, { data: version({ price_pence: 59900 }) })).ok()).toBeTruthy();
+    expect((await admin.patch(`/api/admin/creative/packages/${pkgId}`, { data: { status: 'archived' } })).ok()).toBeTruthy();
+    const after = await getBooking(api, b.reference);
+    expect(after.totalPence).toBe(39900);
+    expect(await html(api, `/creative/bookings/${b.reference}/receipt`)).toContain('£399');
+    expect((await adminBooking(admin, b.id)).totalPence).toBe(39900);
+  });
+
+  test('a session on the night the clocks go back keeps the right times (Spec A 32)', async () => {
+    const admin = await adminApi();
+    // Last Sunday of October 2031: the clocks go back at 02:00 BST
+    const d = new Date(Date.UTC(2031, 9, 31));
+    while (d.getUTCDay() !== 0) d.setUTCDate(d.getUTCDate() - 1);
+    const date = d.toISOString().slice(0, 10);
+    const { slug, sessions } = await bookableDay(admin, { when: { date, start: '00:30', end: '04:30' } });
+    const first = (await sql`SELECT starts_at, ends_at FROM creative_time_slots WHERE id = ${sessions[0]}`)[0];
+    const { api } = await customer();
+    const b = await paidBooking(api, slug, sessions[0]);
+    expect(new Date(b.sessionStartsAt).getTime()).toBe(new Date(first.starts_at).getTime());
+    // The day starts 00:30 BST; after 30 minutes' setup the first session is 01:00 BST (00:00 UTC)
+    expect(new Date(b.sessionStartsAt).toISOString()).toBe(new Date(`${date}T01:00:00+01:00`).toISOString());
+    // Every session lasts 45 real minutes, including those after the clocks go back at 02:00 BST
+    const slots = await sql`SELECT starts_at, ends_at FROM creative_time_slots WHERE id = ANY(${sessions}::uuid[]) ORDER BY starts_at`;
+    for (const sl of slots) expect(new Date(sl.ends_at).getTime() - new Date(sl.starts_at).getTime()).toBe(45 * 60_000);
+    expect(new Date(slots[1].starts_at).getTime() - new Date(slots[0].starts_at).getTime()).toBe(60 * 60_000);
+    const ics = await (await api.get(`/api/creative/bookings/${b.reference}/calendar`)).text();
+    expect(ics).toContain(`DTSTART:${new Date(first.starts_at).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}`);
+  });
+});
+
+function day0() {
+  return `${testDate()}T12:00:00Z`;
+}

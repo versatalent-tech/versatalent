@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, Copy, Loader2, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -149,6 +150,21 @@ export default function CreativeDayPage() {
               <Pill className={DAY_STATUS_STYLES[day.status]}>{DAY_STATUS_LABELS[day.status]}</Pill>
               <span className="text-sm text-gray-600">{day.published ? "Shown on the website" : "Not on the website"}</span>
             </div>
+            <p className="mt-1 text-sm text-gray-700" data-testid="day-bookings">
+              {detail.bookingSummary.reserved} paid booking{detail.bookingSummary.reserved === 1 ? "" : "s"}
+              {detail.bookingSummary.held ? ` · ${detail.bookingSummary.held} paying now` : ""}
+              {detail.bookingSummary.postponed ? ` · ${detail.bookingSummary.postponed} postponed` : ""}
+              {detail.bookingSummary.needsResolution ? ` · ${detail.bookingSummary.needsResolution} need you` : ""}
+              {detail.bookingSummary.paidPence ? ` · ${gbp(detail.bookingSummary.paidPence, { whole: true })} paid in` : ""}
+              {" · "}
+              <Link className="underline" href={`/admin/creative/bookings?day=${id}`}>See bookings</Link>
+              {(day.status === "open" || day.status === "closed") && detail.confirmation.met && (
+                <>
+                  {" · "}
+                  <strong className="text-green-700">Minimum reached</strong>
+                </>
+              )}
+            </p>
           </div>
           {!closed && (
             <div className="flex flex-wrap gap-2">
@@ -157,11 +173,11 @@ export default function CreativeDayPage() {
               {day.published && <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ published: false }, "Unpublished")}>Unpublish</Button>}
               {day.status !== "confirmed" && day.status !== "draft" && <Button size="sm" disabled={busy} onClick={confirmDay}>Confirm production</Button>}
               {(day.status === "open" || day.status === "confirmed") && <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ status: "closed" }, "Bookings closed")}>Close bookings</Button>}
-              {day.status !== "draft" && day.status !== "postponed" && <Button size="sm" variant="outline" disabled={busy} onClick={() => window.confirm("Mark this day as postponed?") && setStatus({ status: "postponed" }, "Postponed")}>Postpone</Button>}
+              {day.status !== "draft" && day.status !== "postponed" && <Button size="sm" variant="outline" disabled={busy} onClick={() => window.confirm(`Postpone this day?${detail.bookingSummary.reserved ? ` Its ${detail.bookingSummary.reserved} paid booking(s) become postponed: offer each customer another session from Bookings.` : ""}${detail.bookingSummary.held ? " Customers part-way through paying lose their hold." : ""}`) && setStatus({ status: "postponed" }, "Postponed")}>Postpone</Button>}
               {(day.status === "confirmed" || day.status === "closed") && new Date(day.endsAt) < new Date() && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ status: "completed" }, "Completed")}>Mark completed</Button>
               )}
-              <Button size="sm" variant="outline" className="text-red-700" disabled={busy} onClick={() => window.confirm("Cancel this production day? Its models are freed. This can’t be undone.") && setStatus({ status: "cancelled", published: false }, "Cancelled")}>
+              <Button size="sm" variant="outline" className="text-red-700" disabled={busy} onClick={() => window.confirm(`Cancel this production day? Its models are freed.${detail.bookingSummary.reserved + detail.bookingSummary.postponed + detail.bookingSummary.needsResolution ? ` Every booking is cancelled, and ${gbp(detail.bookingSummary.paidPence)} paid shows as refunds due.` : ""} This can’t be undone.`) && setStatus({ status: "cancelled", published: false }, "Cancelled")}>
                 Cancel day
               </Button>
             </div>

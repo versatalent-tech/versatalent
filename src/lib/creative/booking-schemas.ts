@@ -91,6 +91,7 @@ export type CollectionDetails = z.output<typeof collectionDetailsSchema>;
 export const RESERVATION_LABELS: Record<string, string> = {
   held: 'Waiting for payment',
   reserved: 'Reserved',
+  postponed: 'Postponed',
   needs_resolution: 'Needs our attention',
   cancelled: 'Cancelled',
   expired: 'Not completed',

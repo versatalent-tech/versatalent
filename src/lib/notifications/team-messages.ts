@@ -41,6 +41,7 @@ export const TEAM_LINKS = {
   founding: '/admin/founding-members',
   creativeEnquiries: '/admin/creative/enquiries',
   creativeBookings: '/admin/creative/bookings',
+  creativeDays: '/admin/creative/days',
 } as const;
 
 /** taskLink: the CRM task list for those who can open it, else the dashboard (road managers' "Your tasks") */
@@ -205,5 +206,51 @@ export function foundingJoined(m: {
     body: [m.name, m.foundingNumber ? `#${m.foundingNumber}` : null, m.inPerson ? 'paid in person' : 'paid online'].filter(Boolean).join(' · '),
     link: TEAM_LINKS.founding,
     dedupeKey: `founding_joined:${m.membershipId}`,
+  });
+}
+
+/** A production day now meets every minimum it has: an admin can confirm it (never automatic) */
+export function creativeDayMinimumReached(d: { id: string; title: string; startsAt: string; bookings: number }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Creative day reached its minimum',
+    body: [d.title, when(d.startsAt), `${d.bookings} paid booking${d.bookings === 1 ? '' : 's'}`, 'check models and suppliers, then confirm'].join(' · '),
+    link: `${TEAM_LINKS.creativeDays}/${d.id}`,
+    dedupeKey: `creative_day_minimum:${d.id}`,
+  });
+}
+
+/** The booking deadline passed and the day still falls short: extend, postpone or cancel */
+export function creativeDayShort(d: { id: string; title: string; startsAt: string; missing: string[] }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Creative day short of its minimum',
+    body: [d.title, when(d.startsAt), d.missing.join(', '), 'extend, postpone or cancel'].join(' · '),
+    link: `${TEAM_LINKS.creativeDays}/${d.id}`,
+    dedupeKey: `creative_day_short:${d.id}`,
+  });
+}
+
+const OFFER_TITLES = {
+  accepted: 'New date accepted',
+  declined: 'New date declined: refund due',
+  lapsed: 'Offer of a new date lapsed',
+  withdrawn: 'Offer of a new date withdrawn',
+} as const;
+
+/** A customer answered an offer of another session, or it ended without an answer */
+export function creativeOfferEnded(o: {
+  offerId: string;
+  bookingId: string;
+  reference: string;
+  customer: string;
+  outcome: keyof typeof OFFER_TITLES;
+}): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: OFFER_TITLES[o.outcome],
+    body: [o.reference, o.customer].join(' · '),
+    link: `${TEAM_LINKS.creativeBookings}?id=${o.bookingId}`,
+    dedupeKey: `creative_offer:${o.offerId}:${o.outcome}`,
   });
 }

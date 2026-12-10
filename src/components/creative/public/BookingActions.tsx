@@ -63,3 +63,76 @@ export function SignInToSee() {
   const router = useRouter();
   return <SignInOrRegister onDone={() => router.refresh()} intro={<p className="mb-6 text-gray-300">Sign in to see your booking.</p>} />;
 }
+
+/** Accept or decline the offer of another session */
+export function OfferAnswer({ reference, refund }: { reference: string; refund: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const answer = async (accept: boolean) => {
+    if (!accept && !window.confirm(`Decline the new session? Your booking will be cancelled and ${refund} refunded.`)) return;
+    setBusy(accept ? "accept" : "decline");
+    setError(null);
+    const res = await fetch(`/api/creative/bookings/${reference}/offer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accept }),
+    }).catch(() => null);
+    const json = await res?.json().catch(() => null);
+    setBusy(null);
+    if (res?.ok) router.refresh();
+    else setError(json?.error ?? "We couldn’t save your answer. Please try again.");
+  };
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className={buttonClass} disabled={!!busy} onClick={() => answer(true)}>
+          {busy === "accept" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          Accept the new session
+        </button>
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 border border-white/40 px-6 py-3 text-sm font-semibold uppercase tracking-[0.15em] hover:border-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50"
+          disabled={!!busy}
+          onClick={() => answer(false)}
+        >
+          {busy === "decline" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          Decline and get a refund
+        </button>
+      </div>
+      {error && <FormError>{error}</FormError>}
+    </div>
+  );
+}
+
+const STAGES = ["Reservation submitted", "Awaiting confirmation", "Production confirmed", "Production day", "Content delivered"];
+
+/** Where the booking is (later stages arrive with creative briefs and galleries) */
+export function BookingProgress({ reservationStatus, dayStatus }: { reservationStatus: string; dayStatus: string }) {
+  if (!["reserved"].includes(reservationStatus)) return null;
+  const current = dayStatus === "completed" ? 3 : dayStatus === "confirmed" ? 2 : 1;
+  return (
+    <nav aria-label="Booking progress">
+      <ol className="grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] sm:grid-cols-5">
+        {STAGES.map((label, i) => (
+          <li
+            key={label}
+            aria-current={i === current ? "step" : undefined}
+            className={`border-t-2 pt-2 ${i < current ? "border-gold text-gray-300" : i === current ? "border-gold font-semibold text-gold" : "border-white/15 text-gray-500"}`}
+          >
+            <span className="sr-only">{i < current ? "Done: " : i === current ? "Now: " : "Next: "}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+export function PrintButton() {
+  return (
+    <button type="button" className={buttonClass} onClick={() => window.print()}>
+      Print or save as PDF
+    </button>
+  );
+}

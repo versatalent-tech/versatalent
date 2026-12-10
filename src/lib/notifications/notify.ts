@@ -233,6 +233,15 @@ export async function notifyCreativeEnquiry(e: Parameters<typeof creativeEnquiry
   }
 }
 
+/** Any Creative team message, to admins (they run Creative) */
+export async function notifyCreativeAdmins(m: NotificationMessage): Promise<void> {
+  try {
+    await notifyTeam(await activeAdmins(), null, m);
+  } catch (error) {
+    console.error('Notification failed:', error);
+  }
+}
+
 export async function notifyCreativeBookingPaid(b: Parameters<typeof creativeBookingPaid>[0]): Promise<void> {
   try {
     await notifyTeam(await activeAdmins(), null, creativeBookingPaid(b));

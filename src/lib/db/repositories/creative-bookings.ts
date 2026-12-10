@@ -20,6 +20,7 @@ import type { BookingRequest } from '../../creative/booking-schemas';
 import { publicDayState, type PublicDayState } from '../../creative/public-status';
 import { createHostedCheckout, getCheckout, judgeOnlineCheckout } from '../../services/sumup';
 import { notifyCreativeBookingPaid } from '../../notifications/notify';
+import { checkDayMinimumForBooking } from './creative-production';
 
 export type BookingErrorCode =
   | 'NOT_FOUND'
@@ -34,7 +35,14 @@ export type BookingErrorCode =
   | 'NOT_READY'
   | 'NOTHING_TO_PAY'
   | 'HOLD_LIMIT'
-  | 'INVALID_STATUS';
+  | 'INVALID_STATUS'
+  | 'OFFER_NOT_ALLOWED'
+  | 'OFFER_REPLY_BY'
+  | 'OFFER_CLOSED'
+  | 'REFUND_TOO_MUCH'
+  | 'REFUND_DUPLICATE'
+  | 'PAYMENT_TOO_MUCH'
+  | 'PAYMENT_DUPLICATE';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -49,7 +57,14 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_READY: ['Online booking isn’t ready yet. Please contact us to book.', 503],
   NOTHING_TO_PAY: ['There is nothing to pay on this booking now', 409],
   HOLD_LIMIT: ['This booking has been held several times without payment. Please start a new booking.', 409],
-  INVALID_STATUS: ['This booking can’t be paid for now', 409],
+  INVALID_STATUS: ['This booking can’t be changed now', 409],
+  OFFER_NOT_ALLOWED: ['Another session can only be offered for a postponed booking, or one that needs sorting out, with no other offer open', 409],
+  OFFER_REPLY_BY: ['The reply-by date must be in the future, at least 2 days before the session, and before the day’s booking deadline', 400],
+  OFFER_CLOSED: ['This offer is no longer open', 409],
+  REFUND_TOO_MUCH: ['That is more than was paid and not yet refunded', 400],
+  REFUND_DUPLICATE: ['That SumUp refund reference is already recorded', 409],
+  PAYMENT_TOO_MUCH: ['That would be more than the booking total', 400],
+  PAYMENT_DUPLICATE: ['That payment reference is already recorded', 409],
 };
 
 export class BookingError extends Error {
@@ -62,10 +77,10 @@ export class BookingError extends Error {
 }
 
 /** Database errors from the booking functions, as BookingError; anything else is rethrown */
-function bookingRethrow(error: unknown): never {
+export function bookingRethrow(error: unknown): never {
   if (error instanceof BookingError) throw error;
   const message = error instanceof Error ? error.message : '';
-  for (const code of ['SLOT_TAKEN', 'BOOKING_CLOSED', 'MODEL_UNAVAILABLE', 'INVALID_STATUS', 'NOT_FOUND'] as const) {
+  for (const code of Object.keys(MESSAGES) as BookingErrorCode[]) {
     if (message === code || message.endsWith(`: ${code}`)) throw new BookingError(code);
   }
   if (/uq_creative_bookings_live_slot/.test(message)) throw new BookingError('SLOT_TAKEN');
@@ -188,10 +203,7 @@ export async function getBookingOptions(now: Date = new Date()): Promise<Booking
     `,
     sql`
       SELECT s.id, s.day_id, s.starts_at, s.ends_at, s.package_ids, s.status,
-             EXISTS (
-               SELECT 1 FROM creative_bookings b
-               WHERE b.slot_id = s.id AND (b.reservation_status = 'reserved' OR (b.reservation_status = 'held' AND b.hold_expires_at > now()))
-             ) AS taken
+             creative_slot_taken(s.id, NULL) AS taken
       FROM creative_time_slots s JOIN creative_production_days d ON d.id = s.day_id
       WHERE s.kind = 'session' AND d.published AND d.status IN ('open', 'confirmed') AND d.starts_at > ${now.toISOString()}
       ORDER BY s.starts_at
@@ -463,7 +475,7 @@ export async function createBooking(customerId: string, req: BookingRequest): Pr
 export interface CustomerBooking {
   id: string;
   reference: string;
-  reservationStatus: 'held' | 'reserved' | 'needs_resolution' | 'cancelled' | 'expired';
+  reservationStatus: 'held' | 'reserved' | 'postponed' | 'needs_resolution' | 'cancelled' | 'expired';
   paymentStatus: string;
   holdExpiresAt: string | null;
   holdLive: boolean;
@@ -495,10 +507,14 @@ export interface CustomerBooking {
   termsText: string;
   termsAcceptedAt: string;
   payments: { kind: string; amountPence: number; outcome: string; createdAt: string; paidAt: string | null }[];
+  refunds: { amountPence: number; createdAt: string }[];
+  /** An open offer of another session, while the reply-by date hasn't passed */
+  offer: { dayTitle: string; startsAt: string; endsAt: string; location: string | null; replyBy: string; note: string | null } | null;
+  cancelReason: string | null;
   createdAt: string;
 }
 
-function mapCustomerBooking(r: any, items: any[], payments: any[]): CustomerBooking {
+function mapCustomerBooking(r: any, items: any[], payments: any[], refunds: any[] = [], offer: any = null): CustomerBooking {
   const holdLive = r.reservation_status === 'held' && r.hold_expires_at && new Date(r.hold_expires_at) > new Date();
   const dueNow =
     r.reservation_status === 'held' || r.reservation_status === 'expired'
@@ -539,6 +555,18 @@ function mapCustomerBooking(r: any, items: any[], payments: any[]): CustomerBook
     termsText: r.terms_text,
     termsAcceptedAt: iso(r.terms_accepted_at)!,
     payments: payments.map((p) => ({ kind: p.kind, amountPence: p.amount_pence, outcome: p.outcome, createdAt: iso(p.created_at)!, paidAt: iso(p.paid_at) })),
+    refunds: refunds.map((f) => ({ amountPence: f.amount_pence, createdAt: iso(f.created_at)! })),
+    offer: offer
+      ? {
+          dayTitle: offer.title,
+          startsAt: iso(offer.session_starts_at)!,
+          endsAt: iso(offer.session_ends_at)!,
+          location: r.method === 'in_person' ? [offer.location_name, offer.city].filter(Boolean).join(', ') || null : null,
+          replyBy: iso(offer.reply_by)!,
+          note: offer.note,
+        }
+      : null,
+    cancelReason: r.cancel_reason ?? null,
     createdAt: iso(r.created_at)!,
   };
 }
@@ -558,11 +586,19 @@ export async function getCustomerBooking(customerId: string, reference: string):
   `;
   const r = rows[0];
   if (!r) return null;
-  const [items, payments] = await Promise.all([
+  const [items, payments, refunds, offers] = await Promise.all([
     sql`SELECT * FROM creative_booking_items WHERE booking_id = ${r.id} ORDER BY kind DESC, created_at`,
     sql`SELECT kind, amount_pence, outcome, created_at, paid_at FROM creative_payments WHERE booking_id = ${r.id} ORDER BY created_at`,
+    sql`SELECT amount_pence, created_at FROM creative_refunds WHERE booking_id = ${r.id} ORDER BY created_at`,
+    sql`
+      SELECT o.*, d.title, l.name AS location_name, l.city
+      FROM creative_booking_offers o
+      JOIN creative_production_days d ON d.id = o.day_id
+      LEFT JOIN creative_locations l ON l.id = d.location_id
+      WHERE o.booking_id = ${r.id} AND o.status = 'open' AND o.reply_by > now()
+    `,
   ]);
-  return mapCustomerBooking(r, items, payments);
+  return mapCustomerBooking(r, items, payments, refunds, offers[0] ?? null);
 }
 
 export interface CustomerBookingSummary {
@@ -615,6 +651,7 @@ export async function startBookingPayment(customerId: string, reference: string,
   const rows = await sql`SELECT * FROM creative_bookings WHERE reference = ${reference} AND customer_id = ${customerId}`;
   const b = rows[0];
   if (!b) throw new BookingError('NOT_FOUND');
+  if (b.reservation_status === 'reserved') return startBalancePayment(b, origin);
   if (!['held', 'expired'].includes(b.reservation_status)) throw new BookingError('INVALID_STATUS');
   const amount = amountDueNow(b.payment_choice, { totalPence: b.total_pence, depositPence: b.deposit_pence }, b.paid_pence);
   if (amount <= 0) throw new BookingError('NOTHING_TO_PAY');
@@ -647,6 +684,32 @@ export async function startBookingPayment(customerId: string, reference: string,
   return { url: checkout.url };
 }
 
+/** The rest of the total for a reservation (the session is already theirs: no hold) */
+async function startBalancePayment(b: any, origin: string): Promise<{ url: string }> {
+  const day = (await sql`SELECT status FROM creative_production_days WHERE id = ${b.day_id}`)[0];
+  if (!day || ['cancelled', 'postponed', 'completed'].includes(day.status)) throw new BookingError('INVALID_STATUS');
+  const amount = b.total_pence - b.paid_pence;
+  if (amount <= 0) throw new BookingError('NOTHING_TO_PAY');
+  const attempt = b.payment_attempts + 1;
+  const payRef = `vtc-${b.id}-${attempt}`;
+  const checkout = await createHostedCheckout({
+    reference: payRef,
+    amountCents: amount,
+    currency: b.currency,
+    description: `VersaTalent Creative ${b.reference} (remaining balance)`,
+    redirectUrl: `${origin}/creative/bookings/${b.reference}?paid=1`,
+    returnUrl: `${origin}/api/webhooks/sumup-online`,
+  });
+  await sql.transaction([
+    sql`
+      INSERT INTO creative_payments (booking_id, kind, amount_pence, currency, checkout_id, reference)
+      VALUES (${b.id}, 'balance', ${amount}, ${b.currency}, ${checkout.id}, ${payRef})
+    `,
+    sql`UPDATE creative_bookings SET payment_attempts = ${attempt}, updated_at = now() WHERE id = ${b.id}`,
+  ]);
+  return { url: checkout.url };
+}
+
 interface PaymentRecord {
   id: string;
   booking_id: string;
@@ -671,6 +734,7 @@ export async function confirmCreativeCheckout(record: PaymentRecord): Promise<Cr
     const rows = await sql`SELECT creative_payment_received(${record.checkout_id}, ${outcome.transactionCode}) AS result`;
     const result = rows[0].result as CreativePaymentResult;
     if (result !== 'duplicate') await tellAdmins(record.booking_id, result as 'reserved' | 'needs_resolution' | 'overpaid');
+    if (result === 'reserved') await checkDayMinimumForBooking(record.booking_id);
     return result;
   }
   if (outcome.state === 'failed' || outcome.state === 'expired') {
@@ -757,7 +821,16 @@ export interface AdminBooking {
   modelPreferences: string | null;
   details: Record<string, unknown>;
   resolutionNote: string | null;
+  cancelReason: string | null;
+  paymentDeadline: string | null;
+  /** Paid and not yet refunded on a cancelled booking (or one that needs sorting out) */
+  refundDuePence: number;
+  balanceDuePence: number;
+  balanceOverdue: boolean;
+  openOffer: { id: string; replyBy: string; dayTitle: string; startsAt: string } | null;
   createdAt: string;
+  offers?: { id: string; status: string; dayTitle: string; startsAt: string; replyBy: string; createdAt: string; answeredAt: string | null }[];
+  refunds?: { amountPence: number; reference: string; reason: string; recordedBy: string | null; createdAt: string }[];
   items?: { kind: string; name: string; unitPence: number; quantity: number; totalPence: number }[];
   payments?: { kind: string; amountPence: number; outcome: string; checkoutId: string; transactionCode: string | null; createdAt: string; paidAt: string | null }[];
 }
@@ -788,6 +861,15 @@ function mapAdminBooking(r: any): AdminBooking {
     modelPreferences: r.model_preferences,
     details: r.details ?? {},
     resolutionNote: r.resolution_note,
+    cancelReason: r.cancel_reason ?? null,
+    paymentDeadline: iso(r.payment_deadline),
+    refundDuePence: ['cancelled', 'needs_resolution'].includes(r.reservation_status) ? Math.max(0, r.paid_pence - r.refunded_pence) : 0,
+    balanceDuePence: r.reservation_status === 'reserved' ? Math.max(0, r.total_pence - r.paid_pence) : 0,
+    balanceOverdue:
+      r.reservation_status === 'reserved' && r.total_pence > r.paid_pence && !!r.payment_deadline && new Date(r.payment_deadline) < new Date(),
+    openOffer: r.offer_id
+      ? { id: r.offer_id, replyBy: iso(r.offer_reply_by)!, dayTitle: r.offer_day_title, startsAt: iso(r.offer_starts_at)! }
+      : null,
     createdAt: iso(r.created_at)!,
   };
 }
@@ -801,20 +883,28 @@ export async function listAdminBookings(filter: { status?: string; dayId?: strin
   const rows = await sql`
     SELECT b.*, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone, c.brand AS customer_brand,
            v.name AS package_name, d.title AS day_title, d.status AS day_status,
-           (SELECT array_agg(t.name ORDER BY t.name) FROM talents t WHERE t.id = ANY(b.model_talent_ids)) AS model_names
+           (SELECT array_agg(t.name ORDER BY t.name) FROM talents t WHERE t.id = ANY(b.model_talent_ids)) AS model_names,
+           o.id AS offer_id, o.reply_by AS offer_reply_by, o.session_starts_at AS offer_starts_at, od.title AS offer_day_title
     FROM creative_bookings b
     JOIN creative_customers c ON c.id = b.customer_id
     JOIN creative_package_versions v ON v.id = b.package_version_id
     JOIN creative_production_days d ON d.id = b.day_id
+    LEFT JOIN creative_booking_offers o ON o.booking_id = b.id AND o.status = 'open' AND o.reply_by > now()
+    LEFT JOIN creative_production_days od ON od.id = o.day_id
     WHERE (${filter.dayId ?? null}::uuid IS NULL OR b.day_id = ${filter.dayId ?? null}::uuid)
       AND (${filter.customerId ?? null}::uuid IS NULL OR b.customer_id = ${filter.customerId ?? null}::uuid)
       AND CASE ${status}
             WHEN 'all' THEN true
             WHEN 'active' THEN NOT (b.reservation_status = 'expired' AND b.paid_pence = 0)
                                AND NOT (b.reservation_status = 'held' AND b.hold_expires_at <= now() AND b.paid_pence = 0)
+            WHEN 'refund_due' THEN b.reservation_status IN ('cancelled', 'needs_resolution') AND b.paid_pence > b.refunded_pence
+            WHEN 'awaiting_reply' THEN o.id IS NOT NULL
+            WHEN 'balance_due' THEN b.reservation_status = 'reserved' AND b.total_pence > b.paid_pence
             ELSE b.reservation_status = ${status}
           END
-    ORDER BY (b.reservation_status = 'needs_resolution') DESC, b.created_at DESC
+    ORDER BY (b.reservation_status = 'needs_resolution') DESC,
+             (b.reservation_status = 'cancelled' AND b.paid_pence > b.refunded_pence) DESC,
+             b.created_at DESC
     LIMIT 300
   `;
   return rows.map(mapAdminBooking);
@@ -824,27 +914,42 @@ export async function getAdminBooking(id: string): Promise<AdminBooking | null> 
   const rows = await sql`
     SELECT b.*, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone, c.brand AS customer_brand,
            v.name AS package_name, d.title AS day_title, d.status AS day_status,
-           (SELECT array_agg(t.name ORDER BY t.name) FROM talents t WHERE t.id = ANY(b.model_talent_ids)) AS model_names
+           (SELECT array_agg(t.name ORDER BY t.name) FROM talents t WHERE t.id = ANY(b.model_talent_ids)) AS model_names,
+           o.id AS offer_id, o.reply_by AS offer_reply_by, o.session_starts_at AS offer_starts_at, od.title AS offer_day_title
     FROM creative_bookings b
     JOIN creative_customers c ON c.id = b.customer_id
     JOIN creative_package_versions v ON v.id = b.package_version_id
     JOIN creative_production_days d ON d.id = b.day_id
+    LEFT JOIN creative_booking_offers o ON o.booking_id = b.id AND o.status = 'open' AND o.reply_by > now()
+    LEFT JOIN creative_production_days od ON od.id = o.day_id
     WHERE b.id = ${id}
   `;
   if (!rows[0]) return null;
-  const [items, payments] = await Promise.all([
+  const [items, payments, offers, refunds] = await Promise.all([
     sql`SELECT * FROM creative_booking_items WHERE booking_id = ${id} ORDER BY kind DESC, created_at`,
     sql`SELECT * FROM creative_payments WHERE booking_id = ${id} ORDER BY created_at`,
+    sql`SELECT o.*, d.title FROM creative_booking_offers o JOIN creative_production_days d ON d.id = o.day_id WHERE o.booking_id = ${id} ORDER BY o.created_at DESC`,
+    sql`SELECT * FROM creative_refunds WHERE booking_id = ${id} ORDER BY created_at`,
   ]);
   return {
     ...mapAdminBooking(rows[0]),
+    offers: offers.map((o: any) => ({
+      id: o.id,
+      status: o.status === 'open' && new Date(o.reply_by) <= new Date() ? 'lapsed' : o.status,
+      dayTitle: o.title,
+      startsAt: iso(o.session_starts_at)!,
+      replyBy: iso(o.reply_by)!,
+      createdAt: iso(o.created_at)!,
+      answeredAt: iso(o.answered_at),
+    })),
+    refunds: refunds.map((f: any) => ({ amountPence: f.amount_pence, reference: f.reference, reason: f.reason, recordedBy: f.recorded_by_name, createdAt: iso(f.created_at)! })),
     items: items.map((i: any) => ({ kind: i.kind, name: i.name, unitPence: i.unit_pence, quantity: i.quantity, totalPence: i.total_pence })),
     payments: payments.map((p: any) => ({
       kind: p.kind,
       amountPence: p.amount_pence,
       outcome: p.outcome,
       checkoutId: p.checkout_id,
-      transactionCode: p.transaction_code,
+      transactionCode: p.transaction_code ?? (p.provider === 'manual' ? p.reference.replace(/^manual:/, '') : null),
       createdAt: iso(p.created_at)!,
       paidAt: iso(p.paid_at),
     })),

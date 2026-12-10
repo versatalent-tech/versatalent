@@ -3,6 +3,7 @@ import type { Permission } from '@/lib/auth/permissions';
 import type { AuditActor } from '@/lib/db/repositories/audit-log';
 import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
 import { CreativeError } from '@/lib/db/repositories/creative-catalogue';
+import { BookingError } from '@/lib/db/repositories/creative-bookings';
 import { LondonTimeError, londonLocalToInstant } from '@/lib/time/london';
 import { errorResponse } from '@/lib/utils/api-response';
 import { SlotPlanError } from './slots';
@@ -37,6 +38,7 @@ export function creativeErrorResponse(error: unknown): Response {
           : 400;
     return errorResponse(error.message, status, undefined, error.code);
   }
+  if (error instanceof BookingError) return errorResponse(error.message, error.status, undefined, error.code);
   if (error instanceof SlotPlanError) return errorResponse(error.message, 400, undefined, 'BAD_PLAN');
   if (error instanceof LondonTimeError) {
     return errorResponse(

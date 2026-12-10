@@ -9,10 +9,12 @@ import { Field, api, errorMessage, formatMoney, selectClass } from "@/components
 import { CreativeShell, FeatureOff, Pill, londonDateTime, londonTime } from "@/components/creative/admin/shared";
 import { PAYMENT_LABELS, RESERVATION_LABELS } from "@/lib/creative/booking-schemas";
 import type { AdminBooking } from "@/lib/db/repositories/creative-bookings";
+import { BookingAdminActions } from "@/components/creative/admin/BookingActions";
 
 const RES_STYLES: Record<string, string> = {
   held: "bg-blue-100 text-blue-800",
   reserved: "bg-green-100 text-green-800",
+  postponed: "bg-amber-100 text-amber-900",
   needs_resolution: "bg-red-100 text-red-800",
   cancelled: "bg-gray-100 text-gray-700",
   expired: "bg-gray-100 text-gray-500",
@@ -28,13 +30,18 @@ const DETAIL_LABELS: [string, string][] = [
 const money = (p: number) => formatMoney(p);
 const reservationLabel = (b: AdminBooking) => (b.reservationStatus === "held" && !b.holdLive ? "Hold ran out" : RESERVATION_LABELS[b.reservationStatus]);
 
-function BookingPanel({ id }: { id: string }) {
+function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
   const [b, setB] = useState<AdminBooking | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
-    setB(null);
     api<AdminBooking>(`/api/admin/creative/bookings/${id}`).then(setB).catch((e) => setError(errorMessage(e)));
-  }, [id]);
+  }, [id, version]);
+  useEffect(() => setB(null), [id]);
+  const reload = () => {
+    setVersion((v) => v + 1);
+    onChanged();
+  };
   if (error) return <p role="alert" className="text-red-700">{error}</p>;
   if (!b) return <Loader2 className="h-6 w-6 animate-spin text-gray-400" />;
   const subject = encodeURIComponent(`VersaTalent Creative: your booking ${b.reference}`);
@@ -53,6 +60,9 @@ function BookingPanel({ id }: { id: string }) {
         </Button>
       </div>
       {b.resolutionNote && <p role="status" className="mt-4 rounded bg-red-50 p-3 text-sm text-red-900"><strong>Needs you:</strong> {b.resolutionNote}</p>}
+      {b.refundDuePence > 0 && <p role="status" className="mt-4 rounded bg-red-50 p-3 text-sm text-red-900"><strong>Refund due:</strong> {money(b.refundDuePence)}. Refund it in SumUp, then record it below.</p>}
+      {b.balanceOverdue && <p role="status" className="mt-4 rounded bg-amber-50 p-3 text-sm text-amber-900"><strong>Balance overdue:</strong> {money(b.balanceDuePence)} was due {londonDateTime(b.paymentDeadline!)}.</p>}
+      {b.cancelReason && <p className="mt-4 text-sm text-gray-700">Cancelled: {b.cancelReason}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Pill className={RES_STYLES[b.reservationStatus]}>{reservationLabel(b)}</Pill>
         <Pill className="bg-gray-100 text-gray-800">{PAYMENT_LABELS[b.paymentStatus]}</Pill>
@@ -93,7 +103,36 @@ function BookingPanel({ id }: { id: string }) {
           </ul>
         </>
       )}
-      <p className="mt-5 text-xs text-gray-500">Confirming the day, postponing, cancelling and refunds come with the next step. Production days are never confirmed by payments.</p>
+      {b.refunds && b.refunds.length > 0 && (
+        <>
+          <h3 className="mt-5 font-semibold">Refunds recorded</h3>
+          <ul className="mt-2 space-y-1 text-sm">
+            {b.refunds.map((r) => (
+              <li key={r.reference} className="flex flex-wrap justify-between gap-2">
+                <span>{money(r.amountPence)} · {r.reference} · {r.reason}{r.recordedBy ? ` · ${r.recordedBy}` : ""}</span>
+                <span className="text-gray-500">{londonDateTime(r.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {b.offers && b.offers.length > 0 && (
+        <>
+          <h3 className="mt-5 font-semibold">Sessions offered</h3>
+          <ul className="mt-2 space-y-1 text-sm">
+            {b.offers.map((o) => (
+              <li key={o.id} className="flex flex-wrap justify-between gap-2">
+                <span>{o.dayTitle} · {londonDateTime(o.startsAt)} · {o.status}</span>
+                <span className="text-gray-500">reply by {londonDateTime(o.replyBy)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <BookingAdminActions booking={b} onDone={reload} />
+      <p className="mt-5 text-xs text-gray-500">
+        Confirm, postpone or cancel a whole day from its page in Production days: its bookings follow. Production days are never confirmed by payments.
+      </p>
     </section>
   );
 }
@@ -103,6 +142,8 @@ function BookingsInner() {
   const params = useSearchParams();
   const selectedId = params.get("id");
   const customerId = params.get("customer");
+  const dayId = params.get("day");
+  const scope = `${customerId ? `&customer=${customerId}` : ""}${dayId ? `&day=${dayId}` : ""}`;
   const [status, setStatus] = useState("active");
   const [list, setList] = useState<AdminBooking[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -110,14 +151,14 @@ function BookingsInner() {
 
   const load = useCallback(async () => {
     try {
-      setList(await api<AdminBooking[]>(`/api/admin/creative/bookings?status=${status}${customerId ? `&customer=${customerId}` : ""}`));
+      setList(await api<AdminBooking[]>(`/api/admin/creative/bookings?status=${status}${scope}`));
       setError(null);
     } catch (err) {
       const message = errorMessage(err);
       if (/not switched on/.test(message)) setOff(true);
       else setError(message);
     }
-  }, [status, customerId]);
+  }, [status, scope]);
   useEffect(() => {
     load();
   }, [load]);
@@ -132,6 +173,10 @@ function BookingsInner() {
             <select className={selectClass} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="active">Current (not abandoned)</option>
               <option value="needs_resolution">Needs you</option>
+              <option value="refund_due">Refund due</option>
+              <option value="awaiting_reply">Waiting for a reply to an offer</option>
+              <option value="balance_due">Balance to pay</option>
+              <option value="postponed">Postponed</option>
               <option value="reserved">Reserved</option>
               <option value="held">Waiting for payment</option>
               <option value="cancelled">Cancelled</option>
@@ -139,7 +184,7 @@ function BookingsInner() {
               <option value="all">All</option>
             </select>
           </Field>
-          {customerId && <Button variant="ghost" size="sm" onClick={() => router.replace("/admin/creative/bookings")}>Show every customer</Button>}
+          {(customerId || dayId) && <Button variant="ghost" size="sm" onClick={() => router.replace("/admin/creative/bookings")}>Show all bookings</Button>}
         </div>
       )}
       {!off && !list && !error && <Loader2 className="h-6 w-6 animate-spin text-gray-400" />}
@@ -154,7 +199,7 @@ function BookingsInner() {
                   <li key={b.id}>
                     <button
                       type="button"
-                      onClick={() => router.replace(`/admin/creative/bookings?id=${b.id}${customerId ? `&customer=${customerId}` : ""}`, { scroll: false })}
+                      onClick={() => router.replace(`/admin/creative/bookings?id=${b.id}${scope}`, { scroll: false })}
                       aria-current={b.id === selectedId ? "true" : undefined}
                       className={`block w-full p-3 text-left text-sm hover:bg-gray-50 ${b.id === selectedId ? "bg-amber-50" : ""}`}
                       data-testid={`booking-${b.reference}`}
@@ -165,6 +210,9 @@ function BookingsInner() {
                       </span>
                       <span className="mt-0.5 block text-xs text-gray-500">
                         {b.dayTitle} · {londonDateTime(b.sessionStartsAt)} · {b.packageName} · {money(b.paidPence)} of {money(b.totalPence)}
+                        {b.refundDuePence > 0 && ` · refund due ${money(b.refundDuePence)}`}
+                        {b.openOffer && ` · offer open until ${londonDateTime(b.openOffer.replyBy)}`}
+                        {b.balanceOverdue && " · balance overdue"}
                       </span>
                     </button>
                   </li>
@@ -172,7 +220,7 @@ function BookingsInner() {
               </ul>
             )}
           </div>
-          <div>{selectedId ? <BookingPanel id={selectedId} /> : <p className="rounded-lg border bg-white p-6 text-gray-600">Choose a booking to see the details.</p>}</div>
+          <div>{selectedId ? <BookingPanel id={selectedId} onChanged={load} /> : <p className="rounded-lg border bg-white p-6 text-gray-600">Choose a booking to see the details.</p>}</div>
         </div>
       )}
     </CreativeShell>
