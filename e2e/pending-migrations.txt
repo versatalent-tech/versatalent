@@ -4,3 +4,4 @@
 048_platform_settings_and_flags.sql
 049_talent_schedule.sql
 050_talent_schedule_portal.sql
+051_creative_catalogue.sql

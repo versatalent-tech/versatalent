@@ -11,7 +11,10 @@ import {
   validateSettingValue,
 } from './settings-catalog.ts';
 
-const migration = readFileSync(fileURLToPath(new URL('../../../migrations/048_platform_settings_and_flags.sql', import.meta.url)), 'utf8');
+const readMigration = (name: string) => readFileSync(fileURLToPath(new URL(`../../../migrations/${name}`, import.meta.url)), 'utf8');
+const migration = readMigration('048_platform_settings_and_flags.sql');
+// Later migrations that add settings
+const settingMigrations = [migration, readMigration('051_creative_catalogue.sql')].join('\n');
 
 test('every catalogue default is itself valid', () => {
   for (const def of SETTINGS) {
@@ -21,7 +24,7 @@ test('every catalogue default is itself valid', () => {
 
 test('the migration seeds exactly the catalogue defaults', () => {
   const seeded = new Map<string, { value: unknown; confirmed: boolean }>();
-  for (const match of migration.matchAll(/\('([a-z_]+\.[a-z_]+)', '([^']*)', (true|false)\)/g)) {
+  for (const match of settingMigrations.matchAll(/\('([a-z_]+\.[a-z_]+)', '([^']*)', (true|false)\)/g)) {
     seeded.set(match[1], { value: JSON.parse(match[2]), confirmed: match[3] === 'true' });
   }
   assert.deepEqual([...seeded.keys()].sort(), SETTINGS.map((s) => s.key).sort());

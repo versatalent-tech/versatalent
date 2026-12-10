@@ -170,6 +170,26 @@ export const SETTINGS = [
     min: 0,
     max: 1_000_000,
   },
+  {
+    key: 'creative.payment_fee_bp',
+    label: 'Card processing fee',
+    description: 'Share of each online payment the card processor keeps. Used in production-day costing. Check against SumUp’s actual rate.',
+    kind: 'basis_points',
+    default: 250,
+    confirmed: false,
+    min: 0,
+    max: 1000,
+  },
+  {
+    key: 'creative.contingency_bp',
+    label: 'Costing contingency',
+    description: 'Added on top of a production day’s estimated costs, to allow for the unexpected.',
+    kind: 'basis_points',
+    default: 0,
+    confirmed: false,
+    min: 0,
+    max: 5000,
+  },
 ] as const satisfies readonly SettingDefinition[];
 
 export type SettingKey = (typeof SETTINGS)[number]['key'];

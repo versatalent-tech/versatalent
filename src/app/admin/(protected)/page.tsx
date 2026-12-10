@@ -16,6 +16,7 @@ import {
   Inbox,
   KanbanSquare,
   Calendar,
+  Camera,
   CheckCircle2,
   CreditCard,
   Gift,
@@ -69,6 +70,7 @@ const SECTIONS = [
     title: "Roster & content",
     links: [
       { title: "Talents", description: "Profiles, portfolios and logins", icon: Users, href: "/admin/talents" },
+      { title: "VersaTalent Creative", description: "Packages, production days and costing", icon: Camera, href: "/admin/creative" },
       { title: "Events", description: "Create, publish and close events", icon: Calendar, href: "/admin/events" },
       { title: "Blog", description: "Posts with images and video", icon: PenLine, href: "/admin/blogs" },
       { title: "Instagram", description: "Posts shown on the website", icon: Instagram, href: "/admin/instagram" },

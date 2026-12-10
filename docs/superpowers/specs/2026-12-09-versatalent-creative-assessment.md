@@ -191,6 +191,50 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
 - 3.5 Holds, SumUp deposit and full payments, late-payment reconciliation, customer sign-in, email confirmations.
 - 3.6 Customer dashboard. Admin confirm, postpone, cancel and refund, with notifications.
 
+*Phase 3 plan (10 Dec 2026).* Four steps, each tested before the next begins. Everything stays behind its feature flag.
+
+- **3a — Catalogue, production days and costing** (`creative_admin`)
+  - Migration `051_creative_catalogue.sql`:
+    - Packages with immutable versions, add-ons, locations, Creative model profiles.
+    - Production days with time slots, a model roster and cost estimates.
+    - Seed data: the six launch packages, the add-ons, the Leeds studio, and the photo and video supplier rates.
+    - Seeded figures the spec marks as unconfirmed are flagged "to confirm".
+  - Each roster model is reserved through `schedule_reserve` as a `creative_production` entry, so a model can never be double-booked.
+  - `src/lib/creative/finance.ts`: a pure, unit-tested costing library implementing the spec's formulas (Spec A tests 22–25).
+  - Admin `/admin/creative`: packages (create, edit, duplicate, archive, publish), add-ons, locations, model profiles, and production days with roster, slots, status and a profitability panel.
+  - **As built (10 Dec 2026).** All of the above, plus:
+    - Session planning around setup, changeovers, breaks and pack-down; correct across clock changes (`src/lib/creative/slots.ts`).
+    - Moving a day moves its sessions and every model together, or nothing if a model isn't free.
+    - Model pay terms are snapshotted when a model is added to a day.
+    - Margin scenarios per package for 1..n bookings, and the booking count that reaches the target margin.
+    - Confirming needs at least one model, and a recorded reason when the margin is below the warning level or nothing is paid yet. A day is never confirmed automatically.
+    - Publishing needs an opened day, planned sessions and chosen packages.
+    - Tests: unit tests for costing and slots; `scripts/sql/test-creative-catalogue.sql`; `e2e/tests/creative-admin.spec.ts` (13 tests, all passing).
+    - Payment fee (2.5%) and contingency (0%) are platform settings marked unconfirmed.
+- **3b — Public pages** (`creative_public`)
+  - `/creative` and its pages: packages, calendar, models, how it works, private production.
+  - Content (FAQs, testimonials, portfolio, hero) is edited in the admin. Sections with no real content are hidden rather than filled.
+  - Brand fonts (Bebas Neue, Montserrat) apply to `/creative` only.
+  - Private production enquiries and availability or waiting-list requests are stored for admins, and the team is told through the bell.
+- **3c — Customer accounts, booking and payment** (`creative_booking`)
+  - Users get a new `customer` role, with its own cookie, password sign-in and throttling.
+  - Admin reset link: 24 hours, single use, stored as a hash. Using it signs out the customer's other sessions and is recorded in the audit log.
+  - Booking wizard:
+    - Date-first and model-first.
+    - Each slot and model is held for 15 minutes using `schedule_reserve` with a `creative_session` inside the day.
+    - Package and price snapshots are taken from the package version.
+  - Payment, deposit or full, through SumUp Hosted Checkout:
+    - A payment counts only once it has been read back from SumUp, with idempotent references.
+    - The webhook reuses `confirmAnyCheckout`.
+    - Late payment either re-holds the slot or marks the booking `needs_resolution`.
+- **3d — Dashboards and production control**
+  - Customer dashboard: bookings, statuses, amounts paid and due, pay the balance, printable confirmation, and a calendar file.
+  - Admin:
+    - Bookings: confirm a production (never automatic), postpone, cancel, and refunds recorded against SumUp.
+    - Notifications on the bell and push for the team. Customers see status on screen; staff email them by hand with `mailto:` links.
+    - "Minimum reached" alerts.
+  - End-to-end tests for Spec A tests 1–21, 30–33 and 35.
+
 **Phase 4 — Production operations (Spec A Phase 2)**
 - Briefs, garments, suppliers and expenses, quotations with versions, call sheets, balance payments, substitution workflow (Spec B §11).
 
