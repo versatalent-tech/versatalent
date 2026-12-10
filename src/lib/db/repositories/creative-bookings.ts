@@ -49,7 +49,14 @@ export type BookingErrorCode =
   | 'BRIEF_EMPTY'
   | 'FILE_LIMIT'
   | 'FILE_TYPE'
-  | 'FILE_TOO_BIG';
+  | 'FILE_TOO_BIG'
+  | 'GARMENTS_NOT_REMOTE'
+  | 'GARMENTS_LOCKED'
+  | 'GARMENTS_NONE'
+  | 'GARMENTS_LIMIT'
+  | 'GARMENTS_NOT_RECEIVED'
+  | 'GARMENTS_NOT_RETURNED'
+  | 'ISSUE_INVALID';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -79,6 +86,13 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   FILE_LIMIT: ['You can add up to 10 files to a brief. Remove one first.', 409],
   FILE_TYPE: ['Upload a JPEG, PNG or WebP image, or a PDF', 400],
   FILE_TOO_BIG: ['Files can be up to 5 MB', 400],
+  GARMENTS_NOT_REMOTE: ['Garment tracking is for remote productions', 409],
+  GARMENTS_LOCKED: ['We’ve received your items, so the list can’t be changed online. Contact us if something’s wrong.', 409],
+  GARMENTS_NONE: ['Add the items you’re sending first', 400],
+  GARMENTS_LIMIT: ['That’s the most this booking can have', 409],
+  GARMENTS_NOT_RECEIVED: ['Record the items as received first', 409],
+  GARMENTS_NOT_RETURNED: ['Record the return first', 409],
+  ISSUE_INVALID: ['Check the issue details', 400],
 };
 
 export class BookingError extends Error {
@@ -917,6 +931,11 @@ export async function listAdminBookings(filter: { status?: string; dayId?: strin
             WHEN 'brief_review' THEN EXISTS (SELECT 1 FROM creative_briefs br WHERE br.booking_id = b.id AND br.status = 'submitted')
             WHEN 'brief_missing' THEN b.reservation_status = 'reserved'
                                       AND NOT EXISTS (SELECT 1 FROM creative_brief_versions bv WHERE bv.booking_id = b.id)
+            WHEN 'garments_due' THEN b.method = 'remote' AND b.reservation_status = 'reserved'
+                                     AND NOT EXISTS (SELECT 1 FROM creative_garment_shipments gs WHERE gs.booking_id = b.id AND gs.received_at IS NOT NULL)
+            WHEN 'garments_held' THEN EXISTS (SELECT 1 FROM creative_garment_shipments gs WHERE gs.booking_id = b.id
+                                              AND gs.received_at IS NOT NULL AND gs.return_confirmed_at IS NULL)
+            WHEN 'garment_issues' THEN EXISTS (SELECT 1 FROM creative_garment_issues gi WHERE gi.booking_id = b.id AND gi.status <> 'closed')
             ELSE b.reservation_status = ${status}
           END
     ORDER BY (b.reservation_status = 'needs_resolution') DESC,

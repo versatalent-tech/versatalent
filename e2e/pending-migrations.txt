@@ -9,3 +9,4 @@
 053_creative_bookings.sql
 054_creative_production_control.sql
 055_creative_briefs.sql
+056_creative_garments.sql

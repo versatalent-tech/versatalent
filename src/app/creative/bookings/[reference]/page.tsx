@@ -5,6 +5,8 @@ import { isFeatureEnabled } from "@/lib/db/repositories/platform-settings";
 import { confirmPendingBookingPayments, getCustomerBooking } from "@/lib/db/repositories/creative-bookings";
 import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
 import { getCustomerBrief } from "@/lib/db/repositories/creative-briefs";
+import { getCustomerGarments } from "@/lib/db/repositories/creative-garments";
+import { GARMENT_STATUS_LABELS } from "@/lib/creative/garments";
 import { BRIEF_STATUS_LABELS } from "@/lib/creative/brief";
 import { PAYMENT_LABELS } from "@/lib/creative/booking-schemas";
 import { gbp, longDate, shortTime, METHOD_NAMES, PageIntro } from "@/components/creative/public/ui";
@@ -45,7 +47,11 @@ export default async function BookingPage({
 
   // Back from SumUp: read the payment back from SumUp (returning here alone never counts as paid)
   if (query.paid === "1") await confirmPendingBookingPayments(customer.id, reference);
-  const [b, brief] = await Promise.all([getCustomerBooking(customer.id, reference), getCustomerBrief(customer.id, reference).catch(() => null)]);
+  const [b, brief, garments] = await Promise.all([
+    getCustomerBooking(customer.id, reference),
+    getCustomerBrief(customer.id, reference).catch(() => null),
+    getCustomerGarments(customer.id, reference).catch(() => null),
+  ]);
   if (!b) notFound();
 
   const pendingPayment = b.payments.some((p) => p.outcome === "pending");
@@ -75,7 +81,9 @@ export default async function BookingPage({
         {b.packageName} · {b.dayTitle} · {longDate(b.sessionStartsAt)}, {shortTime(b.sessionStartsAt)}–{shortTime(b.sessionEndsAt)}
       </PageIntro>
       <div className="mx-auto max-w-6xl space-y-10 px-5 pb-24 md:px-8">
-        <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} briefApproved={brief?.status === "approved" || !!brief?.approved} />
+        <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} briefApproved={brief?.status === "approved" || !!brief?.approved}
+          garments={garments?.applies ? { received: !!garments.shipment?.receivedAt, returned: !!garments.shipment?.returnConfirmedAt } : undefined}
+        />
 
         <section aria-label="Status" className="grid gap-4 md:grid-cols-2">
           <div className="border border-white/15 p-5">
@@ -193,6 +201,33 @@ export default async function BookingPage({
             </div>
             <Link href={`/creative/bookings/${b.reference}/brief`} className="border border-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-gold hover:bg-gold hover:text-black">
               {brief.open && brief.status !== "approved" && brief.status !== "submitted" ? "Fill in your brief" : "View your brief"}
+            </Link>
+          </section>
+        )}
+
+        {garments?.applies && reserved && (
+          <section aria-labelledby="garments-card-heading" className="flex flex-wrap items-center justify-between gap-4 border border-white/15 p-5" data-testid="garments-card">
+            <div>
+              <h2 id="garments-card-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Your garments</h2>
+              <p className="mt-2 font-creative-display text-3xl tracking-wide">{GARMENT_STATUS_LABELS[garments.status]}</p>
+              <p className="mt-1 text-sm text-gray-300">
+                {garments.status === "not_registered" || garments.status === "awaiting_shipment"
+                  ? garments.dueAt
+                    ? `Tell us what you’re sending and post it to arrive by ${longDate(garments.dueAt)}.`
+                    : "Tell us what you’re sending, then post it to us."
+                  : garments.status === "in_transit"
+                    ? "We’ll check everything when it arrives."
+                    : garments.status === "issue"
+                      ? "We found a problem with something you sent: see the details."
+                      : garments.status === "returning"
+                        ? `Tracking: ${garments.shipment?.returnTracking ?? ""}`
+                        : garments.status === "returned"
+                          ? "Everything is back with you."
+                          : "Checked and stored safely until your production."}
+              </p>
+            </div>
+            <Link href={`/creative/bookings/${b.reference}/garments`} className="border border-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-gold hover:bg-gold hover:text-black">
+              {garments.editable && !garments.shipment?.sentAt ? "Add your items" : "View your items"}
             </Link>
           </section>
         )}

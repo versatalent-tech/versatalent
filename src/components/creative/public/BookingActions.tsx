@@ -107,22 +107,44 @@ export function OfferAnswer({ reference, refund }: { reference: string; refund: 
 
 const STAGES = ["Reservation submitted", "Awaiting confirmation", "Production confirmed", "Creative brief approved", "Production day", "Content delivered"];
 
-/** Where the booking is. Stages are ticked as they're done (a brief can be approved before the day is confirmed). */
-export function BookingProgress({ reservationStatus, dayStatus, briefApproved = false }: { reservationStatus: string; dayStatus: string; briefApproved?: boolean }) {
+/**
+ * Where the booking is. Stages are ticked as they're done (a brief can be approved before the day is confirmed).
+ * Remote bookings also show when their garments arrived and, at the end, when they were returned.
+ */
+export function BookingProgress({
+  reservationStatus,
+  dayStatus,
+  briefApproved = false,
+  garments,
+}: {
+  reservationStatus: string;
+  dayStatus: string;
+  briefApproved?: boolean;
+  garments?: { received: boolean; returned: boolean };
+}) {
   if (reservationStatus !== "reserved") return null;
   const confirmed = dayStatus === "confirmed" || dayStatus === "completed";
-  const done = [true, confirmed, confirmed, briefApproved, dayStatus === "completed", false];
-  const current = done.findIndex((d) => !d);
+  const stages: [string, boolean][] = [
+    [STAGES[0], true],
+    [STAGES[1], confirmed],
+    [STAGES[2], confirmed],
+    [STAGES[3], briefApproved],
+    ...(garments ? ([["Garments received", garments.received]] as [string, boolean][]) : []),
+    [STAGES[4], dayStatus === "completed"],
+    [STAGES[5], false],
+    ...(garments ? ([["Garments returned", garments.returned]] as [string, boolean][]) : []),
+  ];
+  const current = stages.findIndex(([, d]) => !d);
   return (
     <nav aria-label="Booking progress">
-      <ol className="grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] sm:grid-cols-6">
-        {STAGES.map((label, i) => (
+      <ol className={`grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] ${stages.length > 6 ? "sm:grid-cols-4 lg:grid-cols-8" : "sm:grid-cols-6"}`}>
+        {stages.map(([label, done], i) => (
           <li
             key={label}
             aria-current={i === current ? "step" : undefined}
-            className={`border-t-2 pt-2 ${done[i] ? "border-gold text-gray-300" : i === current ? "border-gold font-semibold text-gold" : "border-white/15 text-gray-500"}`}
+            className={`border-t-2 pt-2 ${done ? "border-gold text-gray-300" : i === current ? "border-gold font-semibold text-gold" : "border-white/15 text-gray-500"}`}
           >
-            <span className="sr-only">{done[i] ? "Done: " : i === current ? "Now: " : "Next: "}</span>
+            <span className="sr-only">{done ? "Done: " : i === current ? "Now: " : "Next: "}</span>
             {label}
           </li>
         ))}

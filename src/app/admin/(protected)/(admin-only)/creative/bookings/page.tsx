@@ -11,6 +11,7 @@ import { PAYMENT_LABELS, RESERVATION_LABELS } from "@/lib/creative/booking-schem
 import type { AdminBooking } from "@/lib/db/repositories/creative-bookings";
 import { BookingAdminActions } from "@/components/creative/admin/BookingActions";
 import { BriefPanel } from "@/components/creative/admin/BriefPanel";
+import { GarmentPanel } from "@/components/creative/admin/GarmentPanel";
 
 const RES_STYLES: Record<string, string> = {
   held: "bg-blue-100 text-blue-800",
@@ -131,6 +132,7 @@ function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
         </>
       )}
       <BriefPanel key={`${b.id}:${version}`} bookingId={b.id} />
+      {b.method === "remote" && <GarmentPanel key={`g:${b.id}:${version}`} bookingId={b.id} email={b.customer.email} name={b.customer.name} />}
       <BookingAdminActions booking={b} onDone={reload} />
       <p className="mt-5 text-xs text-gray-500">
         Confirm, postpone or cancel a whole day from its page in Production days: its bookings follow. Production days are never confirmed by payments.
@@ -181,6 +183,9 @@ function BookingsInner() {
               <option value="postponed">Postponed</option>
               <option value="brief_review">Brief to review</option>
               <option value="brief_missing">Brief not sent</option>
+              <option value="garments_due">Garments not received</option>
+              <option value="garments_held">Garments with us</option>
+              <option value="garment_issues">Garment issues</option>
               <option value="reserved">Reserved</option>
               <option value="held">Waiting for payment</option>
               <option value="cancelled">Cancelled</option>

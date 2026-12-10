@@ -21,3 +21,25 @@ export async function parseJson<T extends z.ZodTypeAny>(
   }
   return { data: parsed.data };
 }
+
+/** Booking on, signed-in customer, valid booking reference */
+export async function customerBookingRoute(
+  params: Promise<{ reference: string }>
+): Promise<{ customerId: string; reference: string } | { response: Response }> {
+  const off = await bookingOffResponse();
+  if (off) return { response: off };
+  const { requireCustomer } = await import('@/lib/auth/creative-customer-auth');
+  const auth = await requireCustomer();
+  if ('response' in auth) return auth;
+  const { reference } = await params;
+  if (!/^VTC-[A-Z0-9]{6}$/.test(reference)) return { response: errorResponse('Booking not found', 404, undefined, 'NOT_FOUND') };
+  return { customerId: auth.customer.id, reference };
+}
+
+/** BookingError to its response; anything else is logged and becomes a 500 */
+export async function customerErrorResponse(error: unknown, what: string): Promise<Response> {
+  const { BookingError } = await import('@/lib/db/repositories/creative-bookings');
+  if (error instanceof BookingError) return errorResponse(error.message, error.status, undefined, error.code);
+  console.error(`Creative ${what} error:`, error);
+  return errorResponse('Something went wrong. Please try again.', 500, undefined, 'SERVER_ERROR');
+}

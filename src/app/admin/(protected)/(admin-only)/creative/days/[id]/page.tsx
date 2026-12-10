@@ -173,6 +173,22 @@ export default function CreativeDayPage() {
                   </span>
                 </>
               )}
+              {detail.garmentSummary.remote > 0 && (
+                <>
+                  {" · Garments: "}
+                  <span data-testid="day-garments">
+                    {[
+                      detail.garmentSummary.received && `${detail.garmentSummary.received} with us`,
+                      detail.garmentSummary.onTheWay && `${detail.garmentSummary.onTheWay} on the way`,
+                      detail.garmentSummary.notSent && `${detail.garmentSummary.notSent} not sent`,
+                      detail.garmentSummary.issues && `${detail.garmentSummary.issues} with issues`,
+                      detail.garmentSummary.returned && `${detail.garmentSummary.returned} returned`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                </>
+              )}
               {(day.status === "open" || day.status === "closed") && detail.confirmation.met && (
                 <>
                   {" · "}

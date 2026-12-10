@@ -10,6 +10,7 @@
 import type { z } from 'zod';
 import { sql } from '../client';
 import { dayBriefSummary } from './creative-briefs';
+import { dayGarmentSummary } from './creative-garments';
 import { logAudit, type AuditActor } from './audit-log';
 import { CreativeError, creativeRethrow, mapVersion, type PackageVersion } from './creative-catalogue';
 import { getPlatformSettings } from './platform-settings';
@@ -116,6 +117,8 @@ export interface DayDetail {
   bookingSummary: { reserved: number; held: number; postponed: number; needsResolution: number; paidPence: number };
   /** Creative briefs of the paid bookings */
   briefSummary: { approved: number; toReview: number; missing: number; changes: number };
+  /** Garments of the paid remote bookings */
+  garmentSummary: { remote: number; notSent: number; onTheWay: number; received: number; issues: number; returned: number };
 }
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
@@ -526,9 +529,9 @@ export async function getDayDetail(id: string): Promise<DayDetail | null> {
   const r0 = summaryRows[0];
   const bookingSummary = { reserved: r0.reserved, held: r0.held, postponed: r0.postponed, needsResolution: r0.needs_resolution, paidPence: r0.paid };
 
-  const briefSummary = await dayBriefSummary(id);
+  const [briefSummary, garmentSummary] = await Promise.all([dayBriefSummary(id), dayGarmentSummary(id)]);
 
-  return { day, slots, roster, packages, costing, scenarios, breakEven, confirmation, studioCostSource, bookingSummary, briefSummary };
+  return { day, slots, roster, packages, costing, scenarios, breakEven, confirmation, studioCostSource, bookingSummary, briefSummary, garmentSummary };
 }
 
 /**

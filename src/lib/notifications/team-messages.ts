@@ -288,3 +288,25 @@ export function creativeBriefMissing(b: { bookingId: string; reference: string; 
     dedupeKey: `creative_brief_missing:${b.bookingId}`,
   });
 }
+
+/** A customer marked their garments sent (once per booking) */
+export function creativeGarmentsSent(b: { bookingId: string; reference: string; customer: string; tracking: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Garments on the way',
+    body: `${[b.reference, b.customer].join(' · ')} · tracking ${b.tracking}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_garments_sent:${b.bookingId}`,
+  });
+}
+
+/** Garments not received by their deadline (once per booking) */
+export function creativeGarmentsLate(b: { bookingId: string; reference: string; customer: string; sent: boolean }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: b.sent ? 'Garments sent but not received' : 'Garments not sent',
+    body: `${[b.reference, b.customer].join(' · ')} · past the garment deadline`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_garments_late:${b.bookingId}`,
+  });
+}

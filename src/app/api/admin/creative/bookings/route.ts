@@ -3,7 +3,7 @@ import { creativeAdminContext, creativeErrorResponse, isUuid } from '@/lib/creat
 import { listAdminBookings } from '@/lib/db/repositories/creative-bookings';
 import { successResponse } from '@/lib/utils/api-response';
 
-const STATUSES = ['active', 'all', 'held', 'reserved', 'postponed', 'needs_resolution', 'cancelled', 'expired', 'refund_due', 'awaiting_reply', 'balance_due', 'brief_review', 'brief_missing'];
+const STATUSES = ['active', 'all', 'held', 'reserved', 'postponed', 'needs_resolution', 'cancelled', 'expired', 'refund_due', 'awaiting_reply', 'balance_due', 'brief_review', 'brief_missing', 'garments_due', 'garments_held', 'garment_issues'];
 
 // GET /api/admin/creative/bookings?status=&day=&customer=
 export async function GET(request: NextRequest) {

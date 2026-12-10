@@ -1392,7 +1392,7 @@ test.describe('Creative briefs', () => {
     expect(brief.content.usage).toBe('Website');
     // Due 7 days before the day, same UK time
     const start = (await sql`SELECT starts_at FROM creative_production_days WHERE id = ${day.id}`)[0].starts_at;
-    expect(new Date(brief.dueAt).getTime()).toBe(new Date(start).getTime() - 7 * 86_400_000);
+    expect(londonClock(brief.dueAt)).toBe(ukDaysBefore(start, 7));
     expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('Fill in your brief');
 
     // Objectives and a shot list are needed to send it
@@ -1518,5 +1518,206 @@ test.describe('Creative briefs', () => {
     expect((await briefOf(owner.api, b.reference)).available).toBe(false);
     expect((await owner.api.put(`/api/creative/bookings/${b.reference}/brief`, { data: { content: {} } })).status()).toBe(409);
     expect((await upload(owner.api, files, 'late.png', PNG)).status()).toBe(409);
+  });
+});
+
+const londonClock = (t: string | Date) => new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/London' });
+/** The UK date and clock time `days` before `t` (deadlines keep the clock time across a clock change) */
+const ukDaysBefore = (t: string | Date, days: number) => {
+  const [date, time] = londonClock(t).split(', ');
+  const [d, m, y] = date.split('/').map(Number);
+  const back = new Date(Date.UTC(y, m - 1, d - days));
+  return `${back.toLocaleDateString('en-GB', { timeZone: 'UTC' })}, ${time}`;
+};
+
+const garmentsOf = async (api: APIRequestContext, ref: string) => (await (await api.get(`/api/creative/bookings/${ref}/garments`)).json()).data;
+const adminGarments = async (admin: APIRequestContext, id: string) => (await (await admin.get(`/api/admin/creative/bookings/${id}/garments`)).json()).data;
+const item = (over: Record<string, unknown> = {}) => ({ name: 'Linen jacket', sku: 'LJ-01', size: 'M', colour: 'Sand', quantity: 2, declared_value_pence: 15_000, handling_notes: 'Steam only', ...over });
+
+test.describe('Creative garments', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('a remote customer registers and sends items; staff check them in, handle issues and return them (Spec A 24, 25)', async () => {
+    test.slow(); // one long flow: about 60 requests
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { slug, day, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0], { method: 'remote' });
+    const url = `/api/creative/bookings/${b.reference}/garments`;
+
+    let g = await garmentsOf(owner.api, b.reference);
+    expect(g.applies).toBe(true);
+    expect(g.status).toBe('not_registered');
+    expect(g.settings.liabilityCapPence).toBe(50_000);
+    // Due the configured 5 days before the day, same UK time
+    const start = (await sql`SELECT starts_at FROM creative_production_days WHERE id = ${day.id}`)[0].starts_at;
+    expect(londonClock(g.dueAt)).toBe(ukDaysBefore(start, 5));
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('Add your items');
+
+    // Nothing to send yet
+    expect((await owner.api.post(`${url}/sent`, { data: { tracking: 'TRK123', accept_terms: true } })).status()).toBe(400);
+
+    // Items: added, changed, removed; totals against the cover
+    expect((await owner.api.post(url, { data: item() })).status()).toBe(201);
+    expect((await owner.api.post(url, { data: item({ name: 'Silk dress', sku: null, quantity: 1, declared_value_pence: 30_000 }) })).status()).toBe(201);
+    expect((await owner.api.post(url, { data: item({ name: 'Scarf', quantity: 1 }) })).status()).toBe(201);
+    expect((await owner.api.post(url, { data: item({ name: '', quantity: 0 }) })).status()).toBe(400);
+    g = await garmentsOf(owner.api, b.reference);
+    const [jacket, dress, scarf] = g.items;
+    expect((await owner.api.delete(`${url}/items/${scarf.id}`)).ok()).toBeTruthy();
+    expect((await owner.api.put(`${url}/items/${dress.id}`, { data: item({ name: 'Silk dress', quantity: 1, declared_value_pence: 30_000, colour: 'Ivory' }) })).ok()).toBeTruthy();
+    g = await garmentsOf(owner.api, b.reference);
+    expect(g.status).toBe('awaiting_shipment');
+    expect(g.items.map((i: any) => i.name)).toEqual(['Linen jacket', 'Silk dress']);
+    expect(g.declaredTotalPence).toBe(60_000);
+    expect(g.uncoveredPence).toBe(10_000);
+
+    // Product photos: images only
+    expect((await upload(owner.api, `${url}/items/${jacket.id}/photos`, 'jacket.png', PNG)).status()).toBe(201);
+    expect((await upload(owner.api, `${url}/items/${jacket.id}/photos`, 'x.pdf', Buffer.from('%PDF-1.7 hello'), 'application/pdf')).status()).toBe(400);
+    const productPhoto = (await garmentsOf(owner.api, b.reference)).photos[0];
+    expect((await owner.api.get(`/api/creative/garment-photos/${productPhoto.id}`)).status()).toBe(200);
+
+    // Sent: the terms must be accepted; the team is told once
+    expect((await owner.api.post(`${url}/sent`, { data: { tracking: 'TRK123' } })).status()).toBe(400);
+    expect((await owner.api.post(`${url}/sent`, { data: { courier: 'Royal Mail', tracking: 'TRK123', accept_terms: true } })).ok()).toBeTruthy();
+    expect((await owner.api.post(`${url}/sent`, { data: { courier: 'Royal Mail', tracking: 'TRK124', accept_terms: true } })).ok()).toBeTruthy();
+    expect(await notificationsFor(watcher.id, `creative_garments_sent:${b.id}`)).toBe(1);
+    g = await garmentsOf(owner.api, b.reference);
+    expect(g.status).toBe('in_transit');
+    expect(g.shipment.inboundTracking).toBe('TRK124');
+    const terms = (await sql`SELECT terms_text FROM creative_garment_shipments WHERE booking_id = ${b.id}`)[0].terms_text as string;
+    expect(terms).toContain('Cover limit for this booking: £500.00');
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('On the way to us');
+    const due = (await (await admin.get('/api/admin/creative/bookings?status=garments_due')).json()).data;
+    expect(due.map((x: any) => x.reference)).toContain(b.reference);
+
+    // Staff check them in: one jacket missing, the dress damaged
+    const received = await admin.post(`/api/admin/creative/bookings/${b.id}/garments/receive`, {
+      data: {
+        items: [
+          { id: jacket.id, received_quantity: 1, condition: 'good', condition_notes: null, storage_location: 'Rail A' },
+          { id: dress.id, received_quantity: 1, condition: 'damaged', condition_notes: 'Pulled seam', storage_location: 'Rail A' },
+        ],
+      },
+    });
+    expect(received.ok(), await received.text()).toBeTruthy();
+    g = await garmentsOf(owner.api, b.reference);
+    expect(g.status).toBe('issue');
+    expect(g.items[1].conditionNotes).toBe('Pulled seam');
+    expect(g.items[0].storageLocation).toBeNull(); // staff only
+    expect((await adminGarments(admin, b.id)).items[0].storageLocation).toBe('Rail A');
+    expect((await adminGarments(admin, b.id)).shipment.receivedBy).toBeTruthy();
+
+    // Customers can't change the list now
+    expect((await owner.api.post(url, { data: item() })).status()).toBe(409);
+    expect((await owner.api.put(`${url}/items/${jacket.id}`, { data: item() })).status()).toBe(409);
+    expect((await owner.api.delete(`${url}/photos/${productPhoto.id}`)).status()).toBe(409);
+    expect((await upload(owner.api, `${url}/items/${jacket.id}/photos`, 'late.png', PNG)).status()).toBe(409);
+
+    // A condition photo; only the customer and staff can open it
+    const cond = await upload(admin, `/api/admin/creative/bookings/${b.id}/garments/photos`, 'seam.png', PNG);
+    expect(cond.status(), await cond.text()).toBe(201);
+    const condId = (await cond.json()).data.id;
+    expect((await owner.api.get(`/api/creative/garment-photos/${condId}`)).status()).toBe(200);
+    const stranger = await customer();
+    expect((await stranger.api.get(`/api/creative/garment-photos/${condId}`)).status()).toBe(404);
+
+    // Issues: the documented process
+    const issues = `/api/admin/creative/bookings/${b.id}/garments/issues`;
+    const missing = await admin.post(issues, { data: { garment_id: jacket.id, kind: 'missing', description: 'Only one jacket in the parcel' } });
+    expect(missing.status(), await missing.text()).toBe(201);
+    const missingId = (await missing.json()).data.id;
+    const damaged = (await (await admin.post(issues, { data: { garment_id: dress.id, kind: 'damaged', description: 'Seam pulled on arrival' } })).json()).data.id;
+    let open = (await (await admin.get('/api/admin/creative/bookings?status=garment_issues')).json()).data;
+    expect(open.map((x: any) => x.reference)).toContain(b.reference);
+    expect((await admin.patch(`${issues}/${missingId}`, { data: { status: 'closed' } })).status()).toBe(400); // needs an outcome
+    expect((await admin.patch(`${issues}/${missingId}`, { data: { outcome: 'compensate', status: 'agreed' } })).status()).toBe(400); // needs an amount
+    expect((await admin.patch(`${issues}/${missingId}`, { data: { outcome: 'compensate', agreed_pence: 35_000, status: 'agreed' } })).status()).toBe(400); // above £300 declared
+    expect((await admin.patch(`${issues}/${missingId}`, { data: { outcome: 'compensate', agreed_pence: 35_000, over_value_reason: 'Sample, no longer made', status: 'agreed', notes: 'Agreed by phone' } })).ok()).toBeTruthy();
+    g = await garmentsOf(owner.api, b.reference);
+    const shown = g.issues.find((i: any) => i.id === missingId);
+    expect(shown.outcome).toBe('compensate');
+    expect(shown.agreedPence).toBe(35_000);
+    expect(shown.notes).toBeNull(); // staff only
+    expect(shown.declaredValuePence).toBe(30_000);
+    const closed = await admin.patch(`${issues}/${missingId}`, { data: { status: 'closed' } });
+    expect(closed.ok(), await closed.text()).toBeTruthy();
+    expect((await admin.patch(`${issues}/${damaged}`, { data: { outcome: 'repair', status: 'closed' } })).ok()).toBeTruthy();
+    expect((await garmentsOf(owner.api, b.reference)).status).toBe('received');
+    open = (await (await admin.get('/api/admin/creative/bookings?status=garment_issues')).json()).data;
+    expect(open.map((x: any) => x.reference)).not.toContain(b.reference);
+
+    // Items used, then the return
+    expect((await admin.patch(`/api/admin/creative/bookings/${b.id}/garments`, { data: { used: [{ id: dress.id, used: true }] } })).ok()).toBeTruthy();
+    expect((await admin.patch(`/api/admin/creative/bookings/${b.id}/garments`, { data: { return_confirmed: true } })).status()).toBe(409);
+    const held = (await (await admin.get('/api/admin/creative/bookings?status=garments_held')).json()).data;
+    expect(held.map((x: any) => x.reference)).toContain(b.reference);
+    expect((await admin.patch(`/api/admin/creative/bookings/${b.id}/garments`, { data: { return: { packaging: 'Original box', courier: 'DPD', tracking: 'RET999' } } })).ok()).toBeTruthy();
+    g = await garmentsOf(owner.api, b.reference);
+    expect(g.status).toBe('returning');
+    expect(g.items[1].usedInProduction).toBe(true);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}/garments`)).toContain('RET999');
+    expect((await admin.patch(`/api/admin/creative/bookings/${b.id}/garments`, { data: { return_confirmed: true } })).ok()).toBeTruthy();
+    expect((await garmentsOf(owner.api, b.reference)).status).toBe('returned');
+    expect((await detail(admin, day.id)).garmentSummary).toMatchObject({ remote: 1, returned: 1, issues: 0 });
+
+    // Nobody else sees it
+    expect((await stranger.api.get(url)).status()).toBe(404);
+    expect((await stranger.api.post(url, { data: item() })).status()).toBe(404);
+    expect((await (await anonymousApi()).get(url)).status()).toBe(401);
+  });
+
+  test('in-person bookings have no garment tracking; late garments alert the team once (Spec A 24)', async () => {
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { slug, day, sessions } = await bookableDay(admin);
+    const inPerson = await customer();
+    const a = await paidBooking(inPerson.api, slug, sessions[0]);
+    expect((await garmentsOf(inPerson.api, a.reference)).applies).toBe(false);
+    expect((await inPerson.api.post(`/api/creative/bookings/${a.reference}/garments`, { data: item() })).status()).toBe(409);
+    expect(await html(inPerson.api, `/creative/bookings/${a.reference}`)).not.toContain('data-testid="garments-card"');
+
+    const remote = await customer();
+    const b = await paidBooking(remote.api, slug, sessions[1], { method: 'remote' });
+    // The day's own date wins over the default
+    await sql`UPDATE creative_production_days SET garment_deadline = now() + interval '1 day' WHERE id = ${day.id}`;
+    await runCreativeChecks();
+    expect(await notificationsFor(watcher.id, `creative_garments_late:${b.id}`)).toBe(0);
+    await sql`UPDATE creative_production_days SET garment_deadline = now() - interval '1 minute' WHERE id = ${day.id}`;
+    await runCreativeChecks();
+    await runCreativeChecks();
+    expect(await notificationsFor(watcher.id, `creative_garments_late:${b.id}`)).toBe(1);
+    expect(await notificationsFor(watcher.id, `creative_garments_late:${a.id}`)).toBe(0);
+    expect((await detail(admin, day.id)).garmentSummary).toMatchObject({ remote: 1, notSent: 1 });
+  });
+
+  test('staff edit the garment settings; customers see them (Spec A 24)', async () => {
+    const admin = await adminApi();
+    const before = (await sql`SELECT value FROM creative_site_content WHERE key = 'garment_terms'`)[0].value;
+    try {
+      const value = { ...before, address: 'VersaTalent Creative, 1 Test Street, London', liability_cap_pence: 75_000, return_charge_pence: 1_200 };
+      expect((await admin.put('/api/admin/creative/content', { data: { key: 'garment_terms', value: { ...value, terms: 'Too short' } } })).status()).toBe(400);
+      const saved = await admin.put('/api/admin/creative/content', { data: { key: 'garment_terms', value } });
+      expect(saved.ok(), await saved.text()).toBeTruthy();
+      const { slug, sessions } = await bookableDay(admin);
+      const owner = await customer();
+      const b = await paidBooking(owner.api, slug, sessions[0], { method: 'remote' });
+      const g = await garmentsOf(owner.api, b.reference);
+      expect(g.settings.liabilityCapPence).toBe(75_000);
+      const page = await html(owner.api, `/creative/bookings/${b.reference}/garments`);
+      expect(page).toContain('1 Test Street');
+      expect(page).toContain('Returning your items costs £12');
+    } finally {
+      await sql`UPDATE creative_site_content SET value = ${JSON.stringify(before)}::jsonb WHERE key = 'garment_terms'`;
+    }
   });
 });

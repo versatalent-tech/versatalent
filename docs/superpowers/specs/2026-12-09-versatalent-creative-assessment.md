@@ -321,6 +321,32 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
     - Tests:
       - 3 end-to-end tests in "Creative briefs": the version flow, deadline and reopening, and files and privacy;
       - 4 unit tests (`src/lib/creative/brief.test.ts`).
+  - *4b as built (10 Dec 2026), plan in `docs/superpowers/plans/2026-12-10-creative-4b-garments.md`:*
+    - Migration `056_creative_garments.sql`:
+      - `creative_garments` holds the customer's items (name, SKU, size, colour, quantity, declared value each, handling notes) and what staff recorded (quantity received, condition, notes, storage location, used in production).
+      - `creative_garment_shipments` holds, per booking: the inbound courier and tracking, when the items were sent, a copy of the accepted garment terms, the expected date, receipt and who recorded it, and the return (packaging, courier, tracking, sent, arrival confirmed).
+      - `creative_garment_issues` is the documented process for damage, loss or missing items: kind, what happened, declared value, outcome, agreed amount, a reason when above the declared value, status open → agreed → closed, and staff notes.
+      - `creative_garment_photos` holds product, condition and issue photos.
+      - `creative_garments_due()` returns the day's "Garments due" date, or the configured number of days before the day (default 5) at the same UK clock time.
+      - New site content `garment_terms`: the address, instructions, deadline days, return charge, cover per booking (draft £500) and the terms (a draft for the owner to review).
+    - Remote bookings only. Customers can add, change and remove items, and add photos, until staff mark the parcel received. Marking it sent needs at least one item, a tracking number and accepting the terms. The page shows the declared total against the cover, and any amount above it that the customer must insure.
+    - The status is worked out from the records: not registered, waiting to be sent, on the way, received, issue, being returned, returned. A shortfall or damaged item counts as an issue until an issue is recorded and closed for it.
+    - An issue can't be agreed or closed without an outcome. Compensation needs an amount, and an amount above the declared value needs a reason.
+    - Photos follow the brief-file rules, images only: the private store, judged by content, download only, and only for the booking's customer or Creative staff. Storage locations, issue notes and who recorded things are staff only.
+    - Customer pages:
+      - a "Your garments" card on remote bookings;
+      - `/creative/bookings/VTC-…/garments` (where to send, items, photos, sent, condition on arrival, issues and outcomes, return tracking);
+      - the progress bar adds "Garments received" and "Garments returned" for remote bookings.
+    - Admin:
+      - a Garments section in the booking panel (expected date, check-in table, condition photos, items used, issues, return, and `mailto` texts for how to send, received, issue found and returned);
+      - "Garments not received", "Garments with us" and "Garment issues" filters;
+      - garment counts on the day page;
+      - a "Garments (remote productions)" block in the Website tab for the settings.
+    - Team alerts: items sent (once per booking); and, from the hourly job, items not received by their deadline (once per booking).
+    - The return charge is shown to customers. Asking for it as a payment comes with 4d's extra payment requests.
+    - Tests:
+      - 3 end-to-end tests in "Creative garments": the full flow with issues and the return; in-person bookings and the late alert; the settings;
+      - 6 unit tests (`src/lib/creative/garments.test.ts`).
 
 **Phase 5 — Content delivery (Spec A Phase 3)**
 - R2 storage, proof galleries, selection allowances, paid extra edits, secure downloads, licences.

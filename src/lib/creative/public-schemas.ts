@@ -31,7 +31,7 @@ const order = z.number().int().min(0).max(10000).optional().default(0);
 // Page content
 // ---------------------------------------------------------------------------
 
-export const CONTENT_KEYS = ['hero', 'intro', 'methods', 'how_it_works', 'private_production', 'contact', 'booking_terms'] as const;
+export const CONTENT_KEYS = ['hero', 'intro', 'methods', 'how_it_works', 'private_production', 'contact', 'booking_terms', 'garment_terms'] as const;
 export type ContentKey = (typeof CONTENT_KEYS)[number];
 
 export const contentSchemas = {
@@ -58,6 +58,14 @@ export const contentSchemas = {
     phone: optText(40),
   }),
   booking_terms: z.object({ text: text(12000).min(50, 'The terms are too short') }),
+  garment_terms: z.object({
+    address: text(500).min(5, 'Enter the address customers send items to'),
+    instructions: text(3000),
+    deadline_days: z.number().int().min(0).max(60),
+    return_charge_pence: z.number().int().min(0).max(100_000),
+    liability_cap_pence: z.number().int().min(0).max(10_000_000),
+    terms: text(8000).min(50, 'The terms are too short'),
+  }),
 } satisfies Record<ContentKey, z.ZodTypeAny>;
 
 export type SiteContent = { [K in ContentKey]: z.output<(typeof contentSchemas)[K]> };

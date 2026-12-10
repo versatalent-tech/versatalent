@@ -339,6 +339,31 @@ export default function CreativeWebsitePage() {
                 )}
               </Block>
             )}
+            {c.garment_terms && (
+              <Block title="Garments (remote productions)" contentKey="garment_terms" value={c.garment_terms} onSaved={reload}>
+                {(d, set) => (
+                  <>
+                    <p className="text-xs text-gray-500">
+                      Shown only to customers with a remote booking. Use VersaTalent’s business address, never a model’s or staff member’s home. Customers accept the terms when they send their items, and each booking keeps a copy.
+                    </p>
+                    <Field label="Send items to"><Textarea rows={3} value={d.address} onChange={(e) => set({ ...d, address: e.target.value })} /></Field>
+                    <Field label="Shipping instructions"><Textarea rows={4} value={d.instructions} onChange={(e) => set({ ...d, instructions: e.target.value })} /></Field>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <Field label="Due (days before the day)" hint="Unless the day sets its own date">
+                        <Input type="number" min={0} max={60} value={d.deadline_days} onChange={(e) => set({ ...d, deadline_days: Math.max(0, Math.round(Number(e.target.value))) || 0 })} />
+                      </Field>
+                      <Field label="Return charge (£)">
+                        <Input type="number" min={0} step="0.01" value={d.return_charge_pence / 100} onChange={(e) => set({ ...d, return_charge_pence: Math.round(Number(e.target.value) * 100) || 0 })} />
+                      </Field>
+                      <Field label="Cover per booking (£)">
+                        <Input type="number" min={0} step="0.01" value={d.liability_cap_pence / 100} onChange={(e) => set({ ...d, liability_cap_pence: Math.round(Number(e.target.value) * 100) || 0 })} />
+                      </Field>
+                    </div>
+                    <Field label="Garment terms"><Textarea rows={10} value={d.terms} onChange={(e) => set({ ...d, terms: e.target.value })} /></Field>
+                  </>
+                )}
+              </Block>
+            )}
           </div>
           <div className="space-y-6">
             <ItemList kind="faqs" title="FAQs" items={data.faqs} describe={(f) => f.question} reload={reload} />
