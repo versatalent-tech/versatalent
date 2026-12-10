@@ -21,8 +21,8 @@
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { createTalent, createTeamUser, sql, uniq } from '../support/db';
-import { adminApi, anonymousApi, teamApi } from '../support/auth';
+import { createTalent, createTalentLogin, createTeamUser, sql, uniq } from '../support/db';
+import { adminApi, anonymousApi, portalApi, teamApi } from '../support/auth';
 import { settle } from '../support/sumup';
 import { runCreativeChecks } from '../../src/lib/db/repositories/creative-production';
 
@@ -1719,5 +1719,277 @@ test.describe('Creative garments', () => {
     } finally {
       await sql`UPDATE creative_site_content SET value = ${JSON.stringify(before)}::jsonb WHERE key = 'garment_terms'`;
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Step 4c: running the day (crew, expenses, model pay, call sheet, substitutions)
+// ---------------------------------------------------------------------------
+
+const running = async (admin: APIRequestContext, dayId: string) => (await (await admin.get(`/api/admin/creative/days/${dayId}/running`)).json()).data;
+const crewBody = (date: string, over: Record<string, unknown> = {}) => ({
+  supplier_id: null,
+  user_id: null,
+  name: uniq('E2E Photographer'),
+  role: 'photographer',
+  start_date: date,
+  start_time: '08:30',
+  end_date: date,
+  end_time: '13:30',
+  fee_pence: 25_000,
+  status: 'proposed',
+  phone: '07700 900123',
+  share_phone: false,
+  notes: null,
+  ...over,
+});
+const dayDate = async (dayId: string) =>
+  (await sql`SELECT to_char(starts_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') AS d FROM creative_production_days WHERE id = ${dayId}`)[0].d as string;
+const modelsOn = async (bookingId: string) =>
+  (await sql`SELECT talent_id FROM creative_booking_models WHERE booking_id = ${bookingId} ORDER BY talent_id`).map((r) => r.talent_id as string);
+
+test.describe('Creative running the day', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('booked crew become committed costs; expenses carry stages and private receipts', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const { day } = await bookableDay(admin);
+    const date = await dayDate(day.id);
+    const base = `/api/admin/creative/days/${day.id}`;
+
+    // Proposed crew cost nothing yet; booking them commits their fee
+    const added = await admin.post(`${base}/crew`, { data: crewBody(date) });
+    expect(added.status(), await added.text()).toBe(201);
+    const crewId = (await added.json()).data.id as string;
+    let r = await running(admin, day.id);
+    expect(r.expenses).toHaveLength(0);
+    expect(r.finance.committed.linesPence).toBe(0);
+    const booked = crewBody(date, { status: 'booked' });
+    expect((await admin.put(`${base}/crew/${crewId}`, { data: booked })).ok()).toBeTruthy();
+    r = await running(admin, day.id);
+    expect(r.expenses).toHaveLength(1);
+    expect(r.expenses[0]).toMatchObject({ category: 'photography', amountPence: 25_000, stage: 'committed', assignmentId: crewId });
+    expect(r.finance.committed.linesPence).toBe(25_000);
+    expect(r.finance.actual.linesPence).toBe(0);
+
+    // A changed fee follows; cancelling removes the committed line; an end before the start is refused
+    await admin.put(`${base}/crew/${crewId}`, { data: { ...booked, fee_pence: 30_000 } });
+    expect((await running(admin, day.id)).expenses[0].amountPence).toBe(30_000);
+    await admin.put(`${base}/crew/${crewId}`, { data: { ...booked, status: 'cancelled' } });
+    expect((await running(admin, day.id)).expenses).toHaveLength(0);
+    expect((await admin.put(`${base}/crew/${crewId}`, { data: { ...booked, end_time: '08:00' } })).status()).toBe(400);
+
+    // Once paid (actual), the recorded amount stays even if the assignment changes
+    await admin.put(`${base}/crew/${crewId}`, { data: booked });
+    const line = (await running(admin, day.id)).expenses[0];
+    expect((await admin.put(`${base}/expenses/${line.id}`, { data: { supplier_id: null, category: line.category, description: line.description, amount_pence: 24_000, stage: 'actual' } })).ok()).toBeTruthy();
+    await admin.put(`${base}/crew/${crewId}`, { data: { ...booked, fee_pence: 99_000 } });
+    r = await running(admin, day.id);
+    expect(r.expenses[0]).toMatchObject({ amountPence: 24_000, stage: 'actual' });
+    expect(r.finance.actual.linesPence).toBe(24_000);
+
+    // Other expenses: estimated lines are planning notes, not committed
+    const est = await admin.post(`${base}/expenses`, { data: { category: 'catering', description: 'Lunch', amount_pence: 4_000, stage: 'estimated' } });
+    expect(est.status(), await est.text()).toBe(201);
+    r = await running(admin, day.id);
+    expect(r.finance.estimatedLinesPence).toBe(4_000);
+    expect(r.finance.committed.linesPence).toBe(24_000);
+
+    // Receipts: checked by content, private, downloaded never shown inline
+    const expenseId = (await est.json()).data.id as string;
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+    const up = await admin.post(`${base}/expenses/${expenseId}/receipt`, { multipart: { file: { name: 'lunch.pdf', mimeType: 'application/pdf', buffer: pdf } } });
+    expect(up.status(), await up.text()).toBe(201);
+    const fake = await admin.post(`${base}/expenses/${expenseId}/receipt`, { multipart: { file: { name: 'evil.pdf', mimeType: 'application/pdf', buffer: Buffer.from('<script>alert(1)</script>') } } });
+    expect(fake.status()).toBe(400);
+    const got = await admin.get(`${base}/expenses/${expenseId}/receipt`);
+    expect(got.status()).toBe(200);
+    expect(got.headers()['content-disposition']).toContain('attachment');
+    expect(got.headers()['content-type']).toBe('application/pdf');
+    const manager = await createTeamUser('manager');
+    const mgr = await teamApi(manager.email, manager.password);
+    expect((await mgr.get(`${base}/expenses/${expenseId}/receipt`)).status()).toBe(403);
+    expect((await (await anonymousApi()).get(`${base}/expenses/${expenseId}/receipt`)).status()).toBe(401);
+    const key = (await sql`SELECT receipt_key FROM creative_expenses WHERE id = ${expenseId}`)[0].receipt_key as string;
+    expect((await admin.delete(`${base}/expenses/${expenseId}`)).ok()).toBeTruthy();
+    expect((await sql`SELECT 1 FROM creative_expenses WHERE receipt_key = ${key}`).length).toBe(0);
+  });
+
+  test('model pay is worked out per day and becomes the actual cost once confirmed', async () => {
+    const admin = await adminApi();
+    const model = await creativeModel(admin, { hourly_pence: 7_000, commission_bp: 3_500, usage_policy: 'uncommissioned', usage_pence: 5_000 });
+    const { slug, day, sessions } = await bookableDay(admin);
+    const add = await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } });
+    expect(add.status(), await add.text()).toBe(201);
+    const { api } = await customer();
+    await paidBooking(api, slug, sessions[0]);
+
+    let r = await running(admin, day.id);
+    const line = r.modelPay.find((m: any) => m.talentId === model.id);
+    // 4 hours at £70 = £280 gross, 35% commission £98, usage £50 for one paid booking: £232
+    expect(line.workedOut).toEqual({ grossPence: 28_000, commissionPence: 9_800, usagePence: 5_000, netPence: 23_200 });
+    expect(line.confirmed).toBeNull();
+    expect(r.finance.committed.modelPence).toBe(23_200);
+    expect(r.finance.actual.modelPence).toBe(0);
+
+    const ok = await admin.post(`/api/admin/creative/days/${day.id}/model-pay`, { data: { roster_id: line.rosterId, confirm: true } });
+    expect(ok.ok(), await ok.text()).toBeTruthy();
+    r = await running(admin, day.id);
+    expect(r.modelPay[0].confirmed).toMatchObject({ netPence: 23_200, customers: 1 });
+    expect(r.finance.actual.modelPence).toBe(23_200);
+    expect(r.finance.actualContributionPence).toBe(r.finance.netRevenuePence - r.finance.actual.totalPence);
+
+    await admin.post(`/api/admin/creative/days/${day.id}/model-pay`, { data: { roster_id: line.rosterId, confirm: false } });
+    expect((await running(admin, day.id)).finance.actual.modelPence).toBe(0);
+    const manager = await createTeamUser('manager');
+    const mgr = await teamApi(manager.email, manager.password);
+    expect((await mgr.get(`/api/admin/creative/days/${day.id}/running`)).status()).toBe(403);
+  });
+
+  test('the call sheet: admins and the day’s crew only, with no customer contact details', async () => {
+    const admin = await adminApi();
+    const { slug, day, sessions } = await bookableDay(admin);
+    const date = await dayDate(day.id);
+    const { api, email } = await customer('Sheet Customer');
+    await paidBooking(api, slug, sessions[0]);
+    const crewUser = await createTeamUser('road_manager');
+    const crew = await teamApi(crewUser.email, crewUser.password);
+    const sheet = `/admin/call-sheets/${day.id}`;
+
+    expect((await crew.get(sheet)).status()).toBe(404);
+    const hidden = await admin.post(`/api/admin/creative/days/${day.id}/crew`, { data: crewBody(date, { name: 'Ana Runner', role: 'runner', phone: '07700 900111', share_phone: false }) });
+    expect(hidden.status()).toBe(201);
+    await admin.post(`/api/admin/creative/days/${day.id}/crew`, { data: crewBody(date, { user_id: crewUser.id, name: 'Rui Road', role: 'production_manager', phone: '07700 900222', share_phone: true, status: 'booked' }) });
+
+    const page = await html(crew, sheet);
+    expect(page).toContain('data-testid="call-sheet"');
+    expect(page).toContain('Rui Road');
+    expect(page).toContain('07700 900222');
+    expect(page).toContain('Ana Runner');
+    expect(page).not.toContain('07700 900111');
+    expect(page).toContain('E2E Brand');
+    expect(page).not.toContain(email);
+    expect(page).not.toContain('Sheet Customer');
+    expect((await html(admin, sheet))).toContain('Rui Road');
+    // Someone not on the crew can't open it
+    const other = await createTeamUser('road_manager');
+    expect((await (await teamApi(other.email, other.password)).get(sheet)).status()).toBe(404);
+  });
+
+  test('a model who can’t make it: team-cast bookings are swapped, customers who chose them are asked', async () => {
+    test.slow();
+    await sql`UPDATE feature_flags SET enabled = true WHERE key IN ('availability_central', 'availability_portal')`;
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const away = await creativeModel(admin);
+    const stand = await creativeModel(admin);
+    const login = await createTalentLogin(away.id);
+    const portal = await portalApi(login.email, login.password);
+
+    // A day where customers choose their model by name: two customers choose the same model
+    const chosen = await bookableDay(admin, { casting_policy: 'customer_choice' });
+    await admin.post(`/api/admin/creative/days/${chosen.day.id}/roster`, { data: { talent_id: away.id } });
+    const yes = await customer();
+    const no = await customer();
+    const a = await paidBooking(yes.api, chosen.slug, chosen.sessions[0], { models: [away.id] });
+    const b = await paidBooking(no.api, chosen.slug, chosen.sessions[1], { models: [away.id] });
+
+    // The model reports they can't make it from their portal
+    const entry = (await sql`SELECT schedule_entry_id FROM creative_production_roster WHERE day_id = ${chosen.day.id} AND talent_id = ${away.id}`)[0].schedule_entry_id as string;
+    const report = await portal.patch(`/api/portal/schedule/${entry}`, { data: { action: 'cant_make_it', note: 'Flu' } });
+    expect(report.status(), await report.text()).toBe(201);
+    let r = await running(admin, chosen.day.id);
+    expect(r.substitutions).toHaveLength(1);
+    const sub = r.substitutions[0];
+    expect(sub).toMatchObject({ reason: 'cant_make_it', status: 'open', replacement: null });
+    expect(sub.bookings.map((x: any) => x.needsConsent)).toEqual([true, true]);
+    expect(await notificationsFor(watcher.id, `creative_substitution:${sub.id}`)).toBe(1);
+    // The hourly check doesn't flag it again
+    await runCreativeChecks();
+    expect((await running(admin, chosen.day.id)).substitutions).toHaveLength(1);
+
+    // Replacements on offer: the free model is one of them; choosing needs a reply-by time for these customers
+    const option = r.replacementOptions[sub.id].find((o: any) => o.talentId === stand.id);
+    expect(option).toMatchObject({ free: true, onDay: false });
+    const url = `/api/admin/creative/days/${chosen.day.id}/substitutions/${sub.id}`;
+    expect((await admin.post(url, { data: { replacement_talent_id: stand.id } })).status()).toBe(400);
+    const replyBy = new Date(Date.now() + 2 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+    const chose = await admin.post(url, { data: { replacement_talent_id: stand.id, reply_by_date: replyBy, reply_by_time: '18:00' } });
+    expect(chose.ok(), await chose.text()).toBeTruthy();
+    // Nothing changes for these customers until they answer; the model is off the day, the replacement on it
+    expect(await modelsOn(a.id)).toEqual([away.id]);
+    const roster = await sql`SELECT talent_id, status FROM creative_production_roster WHERE day_id = ${chosen.day.id}`;
+    expect(roster.find((x) => x.talent_id === away.id)!.status).not.toBe('active');
+    expect(roster.find((x) => x.talent_id === stand.id)!.status).toBe('active');
+
+    // The customers see the question on their booking page
+    const pageA = await html(yes.api, `/creative/bookings/${a.reference}`);
+    expect(pageA).toContain('data-testid="swap-question"');
+    expect(pageA).toContain(stand.name);
+    const qA = (await sql`SELECT id FROM creative_substitution_bookings WHERE booking_id = ${a.id}`)[0].id as string;
+    const qB = (await sql`SELECT id FROM creative_substitution_bookings WHERE booking_id = ${b.id}`)[0].id as string;
+    // Not someone else's question
+    expect((await no.api.post(`/api/creative/bookings/${a.reference}/swaps/${qA}`, { data: { accept: true } })).status()).toBe(404);
+
+    // One accepts: their booking now has the replacement; the other declines and the team is told
+    const acc = await yes.api.post(`/api/creative/bookings/${a.reference}/swaps/${qA}`, { data: { accept: true } });
+    expect(acc.ok(), await acc.text()).toBeTruthy();
+    expect(await modelsOn(a.id)).toEqual([stand.id]);
+    expect((await yes.api.post(`/api/creative/bookings/${a.reference}/swaps/${qA}`, { data: { accept: false } })).status()).toBe(409);
+    expect(await html(yes.api, `/creative/bookings/${a.reference}`)).not.toContain('data-testid="swap-question"');
+    const dec = await no.api.post(`/api/creative/bookings/${b.reference}/swaps/${qB}`, { data: { accept: false } });
+    expect(dec.ok(), await dec.text()).toBeTruthy();
+    expect(await modelsOn(b.id)).toEqual([away.id]);
+    expect(await notificationsFor(watcher.id, `creative_swap_answer:${qB}`)).toBe(1);
+    expect((await running(admin, chosen.day.id)).substitutions[0].status).toBe('open');
+
+    // The team sorts the declined booking another way, which resolves it
+    const closed = await admin.post(`${url}/close`, { data: { booking_id: b.id, resolution: 'Moved to another day' } });
+    expect(closed.ok(), await closed.text()).toBeTruthy();
+    r = await running(admin, chosen.day.id);
+    expect(r.substitutions[0].status).toBe('resolved');
+    expect(r.substitutions[0].bookings.map((x: any) => x.status).sort()).toEqual(['accepted', 'resolved']);
+    expect((await admin.post(url, { data: { replacement_talent_id: stand.id } })).status()).toBe(409);
+  });
+
+  test('a fixed cast: taking a model off the day flags their bookings, and the replacement is swapped straight in', async () => {
+    const admin = await adminApi();
+    const away = await creativeModel(admin);
+    const stand = await creativeModel(admin);
+    const fixed = await bookableDay(admin, { casting_policy: 'fixed' });
+    const added = await admin.post(`/api/admin/creative/days/${fixed.day.id}/roster`, { data: { talent_id: away.id } });
+    const { api } = await customer();
+    const c = await paidBooking(api, fixed.slug, fixed.sessions[0]);
+    expect(await modelsOn(c.id)).toEqual([away.id]);
+
+    const removed = await admin.delete(`/api/admin/creative/days/${fixed.day.id}/roster/${(await added.json()).data.id}`);
+    expect(removed.ok(), await removed.text()).toBeTruthy();
+    const subId = (await removed.json()).data.substitutionId as string;
+    expect(subId).toBeTruthy();
+    let r = await running(admin, fixed.day.id);
+    expect(r.substitutions[0]).toMatchObject({ reason: 'removed', status: 'open' });
+    expect(r.substitutions[0].bookings[0].needsConsent).toBe(false);
+
+    const chose = await admin.post(`/api/admin/creative/days/${fixed.day.id}/substitutions/${subId}`, { data: { replacement_talent_id: stand.id } });
+    expect(chose.ok(), await chose.text()).toBeTruthy();
+    expect(await modelsOn(c.id)).toEqual([stand.id]);
+    r = await running(admin, fixed.day.id);
+    expect(r.substitutions[0].status).toBe('resolved');
+    expect(r.substitutions[0].bookings[0].status).toBe('swapped');
+    // The replacement's session is in the central schedule under their day
+    const held = await sql`
+      SELECT e.status FROM talent_schedule_entries e WHERE e.talent_id = ${stand.id} AND e.source_type = 'creative_session'
+        AND e.status NOT IN ('released', 'cancelled')
+    `;
+    expect(held).toHaveLength(1);
+    expect(await html(api, `/creative/bookings/${c.reference}`)).not.toContain('data-testid="swap-question"');
   });
 });

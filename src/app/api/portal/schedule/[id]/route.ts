@@ -4,6 +4,7 @@ import { portalEntryActionSchema } from '@/lib/availability/schemas';
 import { cancelTimeOff, getPortalEntry, replyToProvisional, reportEmergency } from '@/lib/db/repositories/schedule-portal';
 import { parseBody } from '@/lib/crm/route-helpers';
 import { announceNewConflicts, notifyEmergency, notifyProvisionalReply } from '@/lib/notifications/schedule-notify';
+import { checkCantMakeIt } from '@/lib/db/repositories/creative-running';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { isValidUUID } from '@/lib/utils/validation';
 
@@ -38,7 +39,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
       case 'cant_make_it': {
         const { result, work } = await reportEmergency(auth.talent, id, note);
-        await Promise.all([notifyEmergency(auth.talent, work), announceNewConflicts()]);
+        await Promise.all([
+          notifyEmergency(auth.talent, work),
+          announceNewConflicts(),
+          // A Creative day with bookings: flag them for a replacement (never breaks the report)
+          checkCantMakeIt().catch((e) => console.error('Creative substitution check failed:', e)),
+        ]);
         return successResponse({ ...result, entry: await getPortalEntry(auth.talent, result.id) }, 'The team has been told', 201);
       }
     }

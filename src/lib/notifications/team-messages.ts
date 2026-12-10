@@ -310,3 +310,25 @@ export function creativeGarmentsLate(b: { bookingId: string; reference: string; 
     dedupeKey: `creative_garments_late:${b.bookingId}`,
   });
 }
+
+/** A model can't do a Creative day that has bookings with them (once per substitution) */
+export function creativeSubstitutionNeeded(d: { substitutionId: string; dayId: string; dayTitle: string; model: string; bookings: number; reason: 'cant_make_it' | 'removed' }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: d.reason === 'cant_make_it' ? 'A model can’t make a Creative day' : 'A model was taken off a Creative day',
+    body: `${d.model} · ${d.dayTitle} · ${d.bookings} booking${d.bookings === 1 ? '' : 's'} need a replacement`,
+    link: `${TEAM_LINKS.creativeDays}/${d.dayId}`,
+    dedupeKey: `creative_substitution:${d.substitutionId}`,
+  });
+}
+
+/** A customer answered a model replacement (once per answer) */
+export function creativeSwapAnswered(d: { subBookingId: string; bookingId: string; reference: string; accepted: boolean; replacement: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: d.accepted ? 'Replacement model accepted' : 'Replacement model declined',
+    body: `${d.reference} · ${d.replacement}${d.accepted ? '' : ' · move or refund the booking'}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${d.bookingId}`,
+    dedupeKey: `creative_swap_answer:${d.subBookingId}`,
+  });
+}

@@ -7,10 +7,11 @@ import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
 import { getCustomerBrief } from "@/lib/db/repositories/creative-briefs";
 import { getCustomerGarments } from "@/lib/db/repositories/creative-garments";
 import { GARMENT_STATUS_LABELS } from "@/lib/creative/garments";
+import { customerSwapQuestions } from "@/lib/db/repositories/creative-running";
 import { BRIEF_STATUS_LABELS } from "@/lib/creative/brief";
 import { PAYMENT_LABELS } from "@/lib/creative/booking-schemas";
 import { gbp, longDate, shortTime, METHOD_NAMES, PageIntro } from "@/components/creative/public/ui";
-import { BookingProgress, OfferAnswer, PayButton, PaymentCheck, SignInToSee } from "@/components/creative/public/BookingActions";
+import { BookingProgress, OfferAnswer, PayButton, PaymentCheck, SignInToSee, SwapAnswer } from "@/components/creative/public/BookingActions";
 
 export const metadata: Metadata = { title: "Your booking", robots: { index: false } };
 
@@ -47,10 +48,11 @@ export default async function BookingPage({
 
   // Back from SumUp: read the payment back from SumUp (returning here alone never counts as paid)
   if (query.paid === "1") await confirmPendingBookingPayments(customer.id, reference);
-  const [b, brief, garments] = await Promise.all([
+  const [b, brief, garments, swaps] = await Promise.all([
     getCustomerBooking(customer.id, reference),
     getCustomerBrief(customer.id, reference).catch(() => null),
     getCustomerGarments(customer.id, reference).catch(() => null),
+    customerSwapQuestions(customer.id, reference).catch(() => []),
   ]);
   if (!b) notFound();
 
@@ -119,6 +121,19 @@ export default async function BookingPage({
         </section>
 
         {query.paid === "1" && pendingPayment && <PaymentCheck reference={b.reference} />}
+
+        {swaps.map((q) => (
+          <section key={q.id} aria-labelledby={`swap-${q.id}`} className="space-y-3 border border-gold/60 p-5" data-testid="swap-question">
+            <h2 id={`swap-${q.id}`} className="font-creative-display text-3xl tracking-wide">A change of model</h2>
+            <p>
+              {q.outgoing} can no longer work on your session. We’d like <strong>{q.replacement}</strong> to take their place.
+            </p>
+            <p className="text-sm text-gray-300">
+              Nothing changes unless you say yes. Please answer by <strong>{longDate(q.replyBy)}, {shortTime(q.replyBy)}</strong>. If you’d rather not, we’ll contact you to move your session or refund you in full.
+            </p>
+            <SwapAnswer reference={b.reference} id={q.id} replacement={q.replacement} />
+          </section>
+        ))}
 
         {b.offer && (
           <section aria-labelledby="offer-heading" className="space-y-3 border border-gold/60 p-5" data-testid="offer">

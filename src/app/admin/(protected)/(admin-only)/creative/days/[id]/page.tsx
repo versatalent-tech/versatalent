@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, api, errorMessage, selectClass } from "@/components/crm/shared";
 import { DayForm } from "@/components/creative/admin/DayForm";
+import { DayRunning } from "@/components/creative/admin/DayRunning";
 import {
   CreativeShell,
   DAY_STATUS_LABELS,
@@ -416,6 +417,8 @@ export default function CreativeDayPage() {
           </div>
         </div>
       </section>
+
+      <DayRunning dayId={day.id} dayStartsAt={day.startsAt} dayEndsAt={day.endsAt} refreshKey={detail} />
 
       <DayForm day={day} open={editOpen} data={catalogue} onOpenChange={setEditOpen} onSaved={() => load()} />
     </CreativeShell>

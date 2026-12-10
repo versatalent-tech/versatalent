@@ -4,6 +4,7 @@ import { parseBody } from '@/lib/crm/route-helpers';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { rosterTermsSchema } from '@/lib/creative/schemas';
 import { removeFromRoster, setRosterPaidMinutes } from '@/lib/db/repositories/creative-days';
+import { flagSubstitution } from '@/lib/db/repositories/creative-running';
 
 type Params = { params: Promise<{ id: string; rosterId: string }> };
 
@@ -15,7 +16,9 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
   if (!isUuid(id) || !isUuid(rosterId)) return ApiErrors.NotFound('Model');
   try {
     await removeFromRoster(id, rosterId, ctx.actor);
-    return successResponse(null, 'Removed');
+    // Bookings with this model need a replacement chosen by the team
+    const substitutionId = await flagSubstitution(rosterId, 'removed', null, ctx.actor);
+    return successResponse({ substitutionId }, substitutionId ? 'Removed. Choose a replacement for their bookings.' : 'Removed');
   } catch (error) {
     return creativeErrorResponse(error);
   }

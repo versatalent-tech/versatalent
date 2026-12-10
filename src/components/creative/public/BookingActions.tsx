@@ -105,6 +105,46 @@ export function OfferAnswer({ reference, refund }: { reference: string; refund: 
   );
 }
 
+/** A replacement model for one the customer chose by name: nothing changes until they say yes */
+export function SwapAnswer({ reference, id, replacement }: { reference: string; id: string; replacement: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const answer = async (accept: boolean) => {
+    setBusy(accept ? "accept" : "decline");
+    setError(null);
+    const res = await fetch(`/api/creative/bookings/${reference}/swaps/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accept }),
+    }).catch(() => null);
+    const json = await res?.json().catch(() => null);
+    setBusy(null);
+    if (res?.ok) router.refresh();
+    else setError(json?.error ?? "We couldn’t save your answer. Please try again.");
+  };
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className={buttonClass} disabled={!!busy} onClick={() => answer(true)}>
+          {busy === "accept" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          Yes, work with {replacement}
+        </button>
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 border border-white/40 px-6 py-3 text-sm font-semibold uppercase tracking-[0.15em] hover:border-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50"
+          disabled={!!busy}
+          onClick={() => answer(false)}
+        >
+          {busy === "decline" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          No, contact me
+        </button>
+      </div>
+      {error && <FormError>{error}</FormError>}
+    </div>
+  );
+}
+
 const STAGES = ["Reservation submitted", "Awaiting confirmation", "Production confirmed", "Creative brief approved", "Production day", "Content delivered"];
 
 /**

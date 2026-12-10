@@ -56,7 +56,8 @@ export type BookingErrorCode =
   | 'GARMENTS_LIMIT'
   | 'GARMENTS_NOT_RECEIVED'
   | 'GARMENTS_NOT_RETURNED'
-  | 'ISSUE_INVALID';
+  | 'ISSUE_INVALID'
+  | 'SWAP_UNAVAILABLE';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -93,6 +94,7 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   GARMENTS_NOT_RECEIVED: ['Record the items as received first', 409],
   GARMENTS_NOT_RETURNED: ['Record the return first', 409],
   ISSUE_INVALID: ['Check the issue details', 400],
+  SWAP_UNAVAILABLE: ['This change has already been answered or is no longer open', 409],
 };
 
 export class BookingError extends Error {

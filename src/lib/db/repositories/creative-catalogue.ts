@@ -33,7 +33,12 @@ export type CreativeErrorCode =
   | 'SESSIONS_OUTSIDE'
   | 'INVALID_STATUS'
   | 'MARGIN_REASON_REQUIRED'
-  | 'NOT_READY';
+  | 'NOT_READY'
+  | 'MODEL_UNAVAILABLE'
+  | 'SUBSTITUTION_CLOSED'
+  | 'TIMES_INVALID'
+  | 'FILE_TYPE'
+  | 'FILE_TOO_BIG';
 
 const MESSAGES: Record<CreativeErrorCode, string> = {
   NOT_FOUND: 'Not found',
@@ -50,6 +55,11 @@ const MESSAGES: Record<CreativeErrorCode, string> = {
   INVALID_STATUS: 'That status change is not allowed',
   MARGIN_REASON_REQUIRED: 'The expected margin is below the warning level (or nothing is paid yet). Give a reason to go ahead.',
   NOT_READY: 'This day is not ready',
+  MODEL_UNAVAILABLE: 'That model isn’t free for this session',
+  SUBSTITUTION_CLOSED: 'This substitution has already been dealt with',
+  TIMES_INVALID: 'The end must be after the start',
+  FILE_TYPE: 'Upload a PDF, JPEG, PNG or WebP',
+  FILE_TOO_BIG: 'Files can be up to 5 MB',
 };
 
 export class CreativeError extends Error {

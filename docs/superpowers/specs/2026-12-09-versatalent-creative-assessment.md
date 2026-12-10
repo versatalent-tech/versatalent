@@ -347,6 +347,26 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
     - Tests:
       - 3 end-to-end tests in "Creative garments": the full flow with issues and the return; in-person bookings and the late alert; the settings;
       - 6 unit tests (`src/lib/creative/garments.test.ts`).
+  - *4c as built (10 Dec 2026), plan in `docs/superpowers/plans/2026-12-10-creative-4c-running-the-day.md`:*
+    - Migration `057_creative_running_the_day.sql`:
+      - `creative_assignments`: crew for a day (a supplier, a team member or someone else), role, times, agreed fee, proposed / booked / cancelled, phone and whether they agreed to share it.
+      - `creative_expenses`: cost lines by category and stage (estimated, committed, actual), with an optional private receipt. A booked crew member keeps one linked line.
+      - Model pay columns on the roster: paid bookings, gross, commission, usage and net as confirmed, with who confirmed and when.
+      - `creative_substitutions` and `creative_substitution_bookings`: a model who can't do a day, the bookings using them, and each booking's state (pending, asked, accepted, declined, swapped, sorted).
+      - `creative_booking_swap_model()`: swaps a model on a booking in one locked step, releasing the old session and reserving the new one in the central schedule.
+    - Costs: booking a crew member makes their fee a committed line; changing the fee follows it, and cancelling removes it, unless the line is already actual. Estimated lines are planning notes and aren't counted as committed.
+    - Model pay: gross = hourly rate × paid hours, less commission (none for direct engagement), plus the usage payment per paid booking (or the agreed amount when negotiated). It's a committed cost as worked out, and an actual cost once staff confirm it. If the figures change after confirming, the new amount is shown beside it.
+    - The finance panel shows estimated (the day's costing), committed and actual costs, with expected and actual contribution and margin.
+    - Receipts: PDF or images up to 5 MB, judged by content, kept in the private store, download only, admin only.
+    - Substitutions:
+      - flagged when a model reports "I can't make it" in their portal (straight away, and again from the hourly job as a backstop), when staff take a model with bookings off the day, or when staff press "Can't make it" (e.g. after a phone call). The team is alerted once.
+      - Replacement options list eligible models, free ones first.
+      - Choosing one adds them to the day and takes the outgoing model off it. Team-cast ("fixed") bookings are swapped at once. Customers who chose the model by name are asked on their booking page until a reply-by time; nothing changes for them unless they accept. A decline alerts the team, who record how it was sorted (moved, refunded…). Bookings with preferences only aren't affected.
+    - Call sheet at `/admin/call-sheets/[day]`, printable: date, studio, crew, models, running order, and each session's brief and garments. Admins and the day's crew (team members on it, not cancelled) only. Customers' names and contact details are never on it; crew phone numbers only where they agreed.
+    - Admin: a "Running the day" area on the day page (substitutions, costs, crew, expenses, model pay) and a "Call sheet" link. Managers and road managers get access in 4e.
+    - Tests:
+      - 5 end-to-end tests in "Creative running the day": crew and expenses with receipts; model pay; the call sheet and who can open it; a model who can't make it with customers who chose them (one accepts, one declines); a fixed cast swapped straight in;
+      - 4 unit tests (`src/lib/creative/running.test.ts`).
 
 **Phase 5 — Content delivery (Spec A Phase 3)**
 - R2 storage, proof galleries, selection allowances, paid extra edits, secure downloads, licences.
