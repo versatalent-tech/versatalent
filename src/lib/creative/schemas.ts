@@ -192,6 +192,9 @@ export const modelProfileSchema = z.object({
   travel_notes: optText(1000),
   package_ids: z.array(uuid).max(100),
   internal_notes: optText(5000),
+  // Shown on the /creative landing page (eligible models only)
+  featured: z.boolean().optional().default(false),
+  display_order: z.number().int().min(0).max(10000).optional().default(0),
 });
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');

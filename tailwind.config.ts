@@ -57,7 +57,14 @@ export default {
           50: '#F0D562',
           80: '#B8941C',
           200: '#E8D470',
-        }
+        },
+        charcoal: '#1F1F1F'
+      },
+      fontFamily: {
+        // VersaTalent Creative only (/creative): loaded by its layout
+        'creative-display': ['var(--font-bebas)', 'Impact', 'sans-serif'],
+        creative: ['var(--font-montserrat)', 'system-ui', 'sans-serif'],
+        // Bebas Neue for headlines, Montserrat for body text
       },
       borderRadius: {
         lg: 'var(--radius)',

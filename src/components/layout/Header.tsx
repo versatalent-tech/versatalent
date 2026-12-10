@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Menu } from "lucide-react";
@@ -19,8 +19,27 @@ const navigation = [
   { name: "Contact", href: "/contact" },
 ];
 
+/** "Creative" joins the menu only while the Creative pages are switched on */
+function useNavigation() {
+  const [creative, setCreative] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch("/api/creative/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => live && setCreative(!!s?.public))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!creative) return navigation;
+  const at = navigation.findIndex((n) => n.href === "/for-brands");
+  return [...navigation.slice(0, at), { name: "Creative", href: "/creative" }, ...navigation.slice(at)];
+}
+
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const links = useNavigation();
 
   return (
     <header className="fixed w-full bg-background/80 backdrop-blur-md z-50 border-b border-gray-200 shadow-sm">
@@ -63,7 +82,7 @@ export function Header() {
               <div className="mt-6 flow-root">
                 <div className="-my-6 divide-y divide-gray-200">
                   <div className="space-y-2 py-6">
-                    {navigation.map((item) => (
+                    {links.map((item) => (
                       <Link
                         key={item.name}
                         href={item.href}
@@ -91,7 +110,7 @@ export function Header() {
 
         {/* Desktop menu */}
         <div className="hidden lg:flex lg:gap-x-6">
-          {navigation.map((item) => (
+          {links.map((item) => (
             <Link
               key={item.name}
               href={item.href}

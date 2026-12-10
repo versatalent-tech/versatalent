@@ -39,6 +39,7 @@ export const TEAM_LINKS = {
   enquiries: '/admin/crm/enquiries',
   membershipCards: '/admin/membership-cards',
   founding: '/admin/founding-members',
+  creativeEnquiries: '/admin/creative/enquiries',
 } as const;
 
 /** taskLink: the CRM task list for those who can open it, else the dashboard (road managers' "Your tasks") */
@@ -142,6 +143,17 @@ export function enquiryReceived(e: { form: string; name: string; subject: string
   const label =
     e.form === 'booking' ? 'New booking enquiry' : e.form === 'talent' ? 'New talent application' : e.form === 'brand' ? 'New brand enquiry' : 'New enquiry';
   return message({ kind: 'enquiry_received', title: label, body: [e.name, e.subject].filter(Boolean).join(' · '), link: TEAM_LINKS.enquiries });
+}
+
+/** A private production enquiry or availability request from the /creative pages: admins */
+export function creativeEnquiryReceived(e: { id: string; kind: 'private_production' | 'availability'; name: string; brand: string | null }): NotificationMessage {
+  return message({
+    kind: 'creative_enquiry',
+    title: e.kind === 'private_production' ? 'New private production enquiry' : 'New Creative availability request',
+    body: [e.name, e.brand].filter(Boolean).join(' · '),
+    link: `${TEAM_LINKS.creativeEnquiries}?id=${e.id}`,
+    dedupeKey: `creative_enquiry:${e.id}`,
+  });
 }
 
 /** A new VIP programme member: their first card was paid for (or the fee waived) */

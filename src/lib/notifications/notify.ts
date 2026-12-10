@@ -30,6 +30,7 @@ import { pushConfigured, sendPush } from './push';
 import {
   TEAM_LINKS,
   bookingResponse,
+  creativeEnquiryReceived,
   enquiryReceived,
   feeRequestDecided,
   feeRequestWaiting,
@@ -218,6 +219,15 @@ export async function notifyEnquiry(e: { form: string; name: string; subject: st
   try {
     const [admins, managers] = await Promise.all([activeAdmins(), e.talent_id ? talentTeam(e.talent_id, ['manager']) : []]);
     await notifyTeam([...admins, ...managers], null, enquiryReceived(e));
+  } catch (error) {
+    console.error('Notification failed:', error);
+  }
+}
+
+/** A Creative enquiry or availability request arrived: admins (Creative is admin-only) */
+export async function notifyCreativeEnquiry(e: Parameters<typeof creativeEnquiryReceived>[0]): Promise<void> {
+  try {
+    await notifyTeam(await activeAdmins(), null, creativeEnquiryReceived(e));
   } catch (error) {
     console.error('Notification failed:', error);
   }

@@ -575,13 +575,13 @@ export async function saveModelProfile(talentId: string, p: ModelProfileInput, a
     INSERT INTO talent_creative_profiles (
       talent_id, eligible, categories, measurements, experience, public_bio, portfolio_urls, hourly_pence, half_day_pence,
       full_day_pence, overtime_hourly_pence, commission_bp, usage_policy, usage_pence, direct_engagement, base_location,
-      travel_notes, package_ids, internal_notes, updated_at
+      travel_notes, package_ids, internal_notes, featured, display_order, updated_at
     )
     SELECT id, ${p.eligible}, ${p.categories}::text[], ${JSON.stringify(p.measurements)}::jsonb, ${p.experience ?? null},
       ${p.public_bio ?? null}, ${p.portfolio_urls}::text[], ${p.hourly_pence ?? null}, ${p.half_day_pence ?? null},
       ${p.full_day_pence ?? null}, ${p.overtime_hourly_pence ?? null}, ${p.commission_bp ?? null}, ${p.usage_policy},
       ${p.usage_pence ?? null}, ${p.direct_engagement}, ${p.base_location ?? null}, ${p.travel_notes ?? null},
-      ${p.package_ids}::uuid[], ${p.internal_notes ?? null}, now()
+      ${p.package_ids}::uuid[], ${p.internal_notes ?? null}, ${p.featured ?? false}, ${p.display_order ?? 0}, now()
     FROM talents WHERE id = ${talentId}
     ON CONFLICT (talent_id) DO UPDATE SET
       eligible = EXCLUDED.eligible, categories = EXCLUDED.categories, measurements = EXCLUDED.measurements,
@@ -590,7 +590,7 @@ export async function saveModelProfile(talentId: string, p: ModelProfileInput, a
       overtime_hourly_pence = EXCLUDED.overtime_hourly_pence, commission_bp = EXCLUDED.commission_bp,
       usage_policy = EXCLUDED.usage_policy, usage_pence = EXCLUDED.usage_pence, direct_engagement = EXCLUDED.direct_engagement,
       base_location = EXCLUDED.base_location, travel_notes = EXCLUDED.travel_notes, package_ids = EXCLUDED.package_ids,
-      internal_notes = EXCLUDED.internal_notes, updated_at = now()
+      internal_notes = EXCLUDED.internal_notes, featured = EXCLUDED.featured, display_order = EXCLUDED.display_order, updated_at = now()
     RETURNING talent_id
   `;
   if (rows.length === 0) throw new CreativeError('NOT_FOUND');

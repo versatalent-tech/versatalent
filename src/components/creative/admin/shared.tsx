@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, LayoutDashboard, MapPin, Package, PlusSquare, Users } from "lucide-react";
+import { CalendarDays, Globe, Inbox, LayoutDashboard, MapPin, Package, PlusSquare, Users } from "lucide-react";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
 import { api, errorMessage } from "@/components/crm/shared";
@@ -16,6 +16,8 @@ const TABS = [
   { href: "/admin/creative/addons", label: "Add-ons", icon: PlusSquare },
   { href: "/admin/creative/models", label: "Models", icon: Users },
   { href: "/admin/creative/places", label: "Studios & suppliers", icon: MapPin },
+  { href: "/admin/creative/enquiries", label: "Enquiries", icon: Inbox },
+  { href: "/admin/creative/website", label: "Website", icon: Globe },
 ];
 
 /** Page frame for VersaTalent Creative admin: header, title, actions and section tabs */

@@ -30,6 +30,7 @@ const MEASUREMENTS = ["Height", "Chest/Bust", "Waist", "Hips", "Dress size", "Su
 function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null; data: CatalogueData; onClose: () => void; onSaved: () => void }) {
   const p = model?.profile;
   const [eligible, setEligible] = useState(false);
+  const [featured, setFeatured] = useState(false);
   const [categories, setCategories] = useState("");
   const [measure, setMeasure] = useState<Record<string, string>>({});
   const [experience, setExperience] = useState("");
@@ -53,6 +54,7 @@ function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null;
   useEffect(() => {
     setError(null);
     setEligible(p?.eligible ?? false);
+    setFeatured(p?.featured ?? false);
     setCategories((p?.categories ?? []).join(", "));
     setMeasure((p?.measurements as Record<string, string>) ?? {});
     setExperience(p?.experience ?? "");
@@ -97,6 +99,8 @@ function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null;
         travel_notes: travel || null,
         package_ids: packages,
         internal_notes: notes || null,
+        featured: eligible && featured,
+        display_order: p?.display_order ?? 0,
       };
     } catch (err) {
       setError(errorMessage(err));
@@ -126,6 +130,7 @@ function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null;
         </DialogHeader>
         <form onSubmit={save} className="space-y-4">
           <CheckboxRow checked={eligible} onChange={setEligible} label="Available for Creative productions" />
+          {eligible && <CheckboxRow checked={featured} onChange={setFeatured} label="Feature on the Creative landing page" />}
           <Field label="Modelling categories" hint="Comma separated, e.g. Womenswear, Streetwear, Beauty">
             <Input value={categories} onChange={(e) => setCategories(e.target.value)} />
           </Field>
@@ -206,6 +211,7 @@ export default function CreativeModelsPage() {
                   <div className="truncate font-medium">{m.name}</div>
                   <div className="text-xs text-gray-500">
                     {m.profile?.eligible ? <Pill className="bg-green-100 text-green-800">Creative</Pill> : "Not set up"}
+                    {m.profile?.eligible && m.profile.featured && <Pill className="ml-1 bg-amber-100 text-amber-900">Featured</Pill>}
                     {m.profile?.eligible && ` · ${gbp(m.profile.hourly_pence ?? data.defaults.hourlyPence)}/h`}
                     {!m.isActive && " · inactive"}
                   </div>

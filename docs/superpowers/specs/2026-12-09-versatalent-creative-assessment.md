@@ -216,6 +216,12 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
   - Content (FAQs, testimonials, portfolio, hero) is edited in the admin. Sections with no real content are hidden rather than filled.
   - Brand fonts (Bebas Neue, Montserrat) apply to `/creative` only.
   - Private production enquiries and availability or waiting-list requests are stored for admins, and the team is told through the bell.
+  - **As built (10 Dec 2026).** Migration `052_creative_public.sql`: editable page content, FAQs, testimonials and portfolio (publishing needs recorded consent, enforced in the database), `creative_enquiries` for private production and availability requests, and featured models.
+    - Pages: `/creative`, `/packages`, `/calendar`, `/models`, `/how-it-works`, `/portfolio`, `/private-production`, `/availability`. Hidden (404) until `creative_public` is on; the site menu shows "Creative" only then. Booking pages (`/creative/booking`, `/creative/dashboard`) come in 3c.
+    - Public statuses come from real figures (`src/lib/creative/public-status.ts`): with booking off an open day shows "Awaiting confirmation"; "Limited availability" only when 2 or fewer sessions are left.
+    - Enquiries: validated, a hidden bot field, 5 an hour per connection; admins get a bell notification. They never reserve anything. Admin inbox with date filters and overlapping availability requests; replies by hand (mailto).
+    - Admin "Website" tab edits every content block. Public queries select only public fields: no rates, commission, notes or addresses.
+    - Tests: `e2e/tests/creative.spec.ts` (3a and 3b in one file, run in order, 21 tests); unit tests for public statuses.
 - **3c — Customer accounts, booking and payment** (`creative_booking`)
   - Users get a new `customer` role, with its own cookie, password sign-in and throttling.
   - Admin reset link: 24 hours, single use, stored as a hash. Using it signs out the customer's other sessions and is recorded in the audit log.
