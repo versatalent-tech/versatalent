@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { buttonClass, FormError, SignInOrRegister } from "./AccountForms";
 
 /** Send the customer to SumUp for what's due now (holds the session again first) */
-export function PayButton({ reference, label }: { reference: string; label: string }) {
+export function PayButton({ reference, label, path }: { reference: string; label: string; path?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -18,7 +18,7 @@ export function PayButton({ reference, label }: { reference: string; label: stri
         onClick={async () => {
           setBusy(true);
           setError(null);
-          const res = await fetch(`/api/creative/bookings/${reference}/pay`, { method: "POST" }).catch(() => null);
+          const res = await fetch(path ?? `/api/creative/bookings/${reference}/pay`, { method: "POST" }).catch(() => null);
           const json = await res?.json().catch(() => null);
           if (res?.ok && json?.data?.url) {
             window.location.href = json.data.url;
@@ -59,9 +59,61 @@ export function PaymentCheck({ reference }: { reference: string }) {
   );
 }
 
-export function SignInToSee() {
+export function SignInToSee({ what = "your booking" }: { what?: string }) {
   const router = useRouter();
-  return <SignInOrRegister onDone={() => router.refresh()} intro={<p className="mb-6 text-gray-300">Sign in to see your booking.</p>} />;
+  return <SignInOrRegister onDone={() => router.refresh()} intro={<p className="mb-6 text-gray-300">Sign in to see {what}.</p>} />;
+}
+
+/** Accept (with the terms) or decline a quotation */
+export function QuoteAnswer({ reference, amendment }: { reference: string; amendment: boolean }) {
+  const router = useRouter();
+  const [terms, setTerms] = useState(false);
+  const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const answer = async (accept: boolean) => {
+    let reason: string | null = null;
+    if (!accept) {
+      const r = window.prompt("Decline this quotation? You can tell us why (optional):");
+      if (r === null) return;
+      reason = r.trim() || null;
+    }
+    setBusy(accept ? "accept" : "decline");
+    setError(null);
+    const res = await fetch(`/api/creative/quotes/${reference}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(accept ? { accept: true, accept_terms: terms } : { accept: false, reason }),
+    }).catch(() => null);
+    const json = await res?.json().catch(() => null);
+    setBusy(null);
+    if (res?.ok && accept && json?.data?.bookingReference && !amendment) router.push(`/creative/bookings/${json.data.bookingReference}`);
+    else if (res?.ok) router.refresh();
+    else setError(json?.error ?? "We couldn’t save your answer. Please try again.");
+  };
+  return (
+    <div className="space-y-4 print:hidden">
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" className="mt-1 h-4 w-4 accent-[#c9a24b]" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+        <span>I accept this quotation and its terms{amendment ? " (this updates my booking)" : ""}.</span>
+      </label>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className={buttonClass} disabled={!!busy || !terms} onClick={() => answer(true)}>
+          {busy === "accept" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          {amendment ? "Accept the changes" : "Accept the quotation"}
+        </button>
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 border border-white/40 px-6 py-3 text-sm font-semibold uppercase tracking-[0.15em] hover:border-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-50"
+          disabled={!!busy}
+          onClick={() => answer(false)}
+        >
+          {busy === "decline" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          Decline
+        </button>
+      </div>
+      {error && <FormError>{error}</FormError>}
+    </div>
+  );
 }
 
 /** Accept or decline the offer of another session */

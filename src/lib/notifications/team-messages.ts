@@ -42,6 +42,7 @@ export const TEAM_LINKS = {
   creativeEnquiries: '/admin/creative/enquiries',
   creativeBookings: '/admin/creative/bookings',
   creativeDays: '/admin/creative/days',
+  creativeQuotes: '/admin/creative/quotes',
 } as const;
 
 /** taskLink: the CRM task list for those who can open it, else the dashboard (road managers' "Your tasks") */
@@ -330,5 +331,40 @@ export function creativeSwapAnswered(d: { subBookingId: string; bookingId: strin
     body: `${d.reference} · ${d.replacement}${d.accepted ? '' : ' · move or refund the booking'}`,
     link: `${TEAM_LINKS.creativeBookings}?id=${d.bookingId}`,
     dedupeKey: `creative_swap_answer:${d.subBookingId}`,
+  });
+}
+
+/** A customer accepted or declined a quotation (or its amendment) */
+export function creativeQuoteAnswered(q: { quoteId: string; reference: string; version: number; accepted: boolean; customer: string; reason: string | null }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: q.accepted ? 'Quotation accepted' : 'Quotation declined',
+    body: [q.reference, `version ${q.version}`, q.customer, q.accepted ? 'waiting for the reservation payment; confirm the day once checked' : q.reason ? 'reason given' : null]
+      .filter(Boolean)
+      .join(' · '),
+    link: `${TEAM_LINKS.creativeQuotes}/${q.quoteId}`,
+    dedupeKey: `creative_quote_answer:${q.quoteId}:${q.version}`,
+  });
+}
+
+/** Accepting failed because a quoted model is no longer free */
+export function creativeQuoteModelLost(q: { quoteId: string; reference: string; version: number }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Quotation could not be accepted',
+    body: `${q.reference} · a quoted model is no longer free · send an updated version`,
+    link: `${TEAM_LINKS.creativeQuotes}/${q.quoteId}`,
+    dedupeKey: `creative_quote_model_lost:${q.quoteId}:${q.version}`,
+  });
+}
+
+/** An extra payment request was paid */
+export function creativeExtraPaid(p: { requestId: string; bookingId: string; reference: string; reason: string; amountPence: number }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Extra payment received',
+    body: `${p.reference} · ${p.reason} · £${(p.amountPence / 100).toFixed(2)}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${p.bookingId}`,
+    dedupeKey: `creative_extra_paid:${p.requestId}`,
   });
 }

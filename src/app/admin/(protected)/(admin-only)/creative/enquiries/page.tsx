@@ -97,9 +97,20 @@ function EnquiryPanel({ enquiry, onSaved, onShowOverlaps }: { enquiry: CreativeE
           <h2 id="enquiry-heading" className="text-xl font-semibold">{enquiry.name}{enquiry.brand ? `, ${enquiry.brand}` : ""}</h2>
           <p className="text-sm text-gray-600">Received {ukDateTime(enquiry.createdAt)}{enquiry.handledBy && ` · last handled by ${enquiry.handledBy}`}</p>
         </div>
-        <Button asChild size="sm">
-          <a href={`mailto:${enquiry.email}?subject=${subject}`}><Mail className="mr-2 h-4 w-4" />Reply by email</a>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {enquiry.kind === "private_production" && (
+            <Button asChild size="sm" variant="outline">
+              <a
+                href={`/admin/creative/quotes?${new URLSearchParams({ enquiry: enquiry.id, name: enquiry.name, email: enquiry.email, brand: enquiry.brand ?? "" })}`}
+              >
+                Create quotation
+              </a>
+            </Button>
+          )}
+          <Button asChild size="sm">
+            <a href={`mailto:${enquiry.email}?subject=${subject}`}><Mail className="mr-2 h-4 w-4" />Reply by email</a>
+          </Button>
+        </div>
       </div>
 
       <dl className="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[10rem_1fr]">

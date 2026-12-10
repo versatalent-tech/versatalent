@@ -8,6 +8,7 @@ import { getCustomerBrief } from "@/lib/db/repositories/creative-briefs";
 import { getCustomerGarments } from "@/lib/db/repositories/creative-garments";
 import { GARMENT_STATUS_LABELS } from "@/lib/creative/garments";
 import { customerSwapQuestions } from "@/lib/db/repositories/creative-running";
+import { customerPaymentRequests } from "@/lib/db/repositories/creative-quotes";
 import { BRIEF_STATUS_LABELS } from "@/lib/creative/brief";
 import { PAYMENT_LABELS } from "@/lib/creative/booking-schemas";
 import { gbp, longDate, shortTime, METHOD_NAMES, PageIntro } from "@/components/creative/public/ui";
@@ -48,11 +49,12 @@ export default async function BookingPage({
 
   // Back from SumUp: read the payment back from SumUp (returning here alone never counts as paid)
   if (query.paid === "1") await confirmPendingBookingPayments(customer.id, reference);
-  const [b, brief, garments, swaps] = await Promise.all([
+  const [b, brief, garments, swaps, requests] = await Promise.all([
     getCustomerBooking(customer.id, reference),
     getCustomerBrief(customer.id, reference).catch(() => null),
     getCustomerGarments(customer.id, reference).catch(() => null),
     customerSwapQuestions(customer.id, reference).catch(() => []),
+    customerPaymentRequests(customer.id, reference).catch(() => []),
   ]);
   if (!b) notFound();
 
@@ -121,6 +123,23 @@ export default async function BookingPage({
         </section>
 
         {query.paid === "1" && pendingPayment && <PaymentCheck reference={b.reference} />}
+
+        {requests
+          .filter((r) => r.status === "open")
+          .map((r) => (
+            <section key={r.id} aria-labelledby={`request-${r.id}`} className="space-y-3 border border-gold/60 p-5" data-testid="payment-request">
+              <h2 id={`request-${r.id}`} className="font-creative-display text-3xl tracking-wide">Payment requested</h2>
+              <p>
+                {r.reason}: <strong>{gbp(r.amountPence)}</strong>
+                {r.dueDate && <> · please pay by {longDate(`${r.dueDate}T12:00:00Z`)}</>}
+              </p>
+              {["reserved", "needs_resolution", "postponed"].includes(b.reservationStatus) ? (
+                <PayButton reference={b.reference} label={`Pay ${gbp(r.amountPence)}`} path={`/api/creative/bookings/${b.reference}/payment-requests/${r.id}`} />
+              ) : (
+                <p className="text-sm text-gray-300">Contact us about this payment.</p>
+              )}
+            </section>
+          ))}
 
         {swaps.map((q) => (
           <section key={q.id} aria-labelledby={`swap-${q.id}`} className="space-y-3 border border-gold/60 p-5" data-testid="swap-question">

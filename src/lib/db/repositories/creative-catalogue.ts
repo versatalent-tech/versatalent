@@ -38,7 +38,12 @@ export type CreativeErrorCode =
   | 'SUBSTITUTION_CLOSED'
   | 'TIMES_INVALID'
   | 'FILE_TYPE'
-  | 'FILE_TOO_BIG';
+  | 'FILE_TOO_BIG'
+  | 'QUOTE_LOCKED'
+  | 'QUOTE_CLOSED'
+  | 'QUOTE_HOLD_CONFLICT'
+  | 'TOTAL_BELOW_PAID'
+  | 'REQUEST_CLOSED';
 
 const MESSAGES: Record<CreativeErrorCode, string> = {
   NOT_FOUND: 'Not found',
@@ -60,6 +65,11 @@ const MESSAGES: Record<CreativeErrorCode, string> = {
   TIMES_INVALID: 'The end must be after the start',
   FILE_TYPE: 'Upload a PDF, JPEG, PNG or WebP',
   FILE_TOO_BIG: 'Files can be up to 5 MB',
+  QUOTE_LOCKED: 'The date, times, studio, method and models can’t change once the quote is accepted. Change them on the production day instead.',
+  QUOTE_CLOSED: 'This quotation can’t be changed or sent now',
+  QUOTE_HOLD_CONFLICT: 'A model isn’t free at those times',
+  TOTAL_BELOW_PAID: 'The new total is less than the customer has already paid. Record a refund first.',
+  REQUEST_CLOSED: 'This payment request has already been paid or cancelled',
 };
 
 export class CreativeError extends Error {

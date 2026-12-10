@@ -11,3 +11,4 @@
 055_creative_briefs.sql
 056_creative_garments.sql
 057_creative_running_the_day.sql
+058_creative_quotations.sql

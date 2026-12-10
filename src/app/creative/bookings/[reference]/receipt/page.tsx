@@ -9,7 +9,7 @@ import { PrintButton, SignInToSee } from "@/components/creative/public/BookingAc
 
 export const metadata: Metadata = { title: "Receipt", robots: { index: false } };
 
-const KIND: Record<string, string> = { deposit: "Reservation deposit", full: "Payment in full", balance: "Balance", manual: "Payment" };
+const KIND: Record<string, string> = { deposit: "Reservation deposit", full: "Payment in full", balance: "Balance", manual: "Payment", extra: "Additional payment" };
 
 export default async function ReceiptPage({ params }: { params: Promise<{ reference: string }> }) {
   if (!(await isFeatureEnabled("creative_booking"))) notFound();
@@ -76,12 +76,18 @@ export default async function ReceiptPage({ params }: { params: Promise<{ refere
             </tr>
           </thead>
           <tbody>
-            {b.items.map((i) => (
-              <tr key={i.name} className="border-b border-black/10">
+            {b.items.map((i, n) => (
+              <tr key={n} className="border-b border-black/10">
                 <td className="py-2">{i.quantity > 1 ? `${i.name} × ${i.quantity}` : i.name}</td>
                 <td className="py-2 text-right">{gbp(i.totalPence)}</td>
               </tr>
             ))}
+            {b.discountPence > 0 && (
+              <tr className="border-b border-black/10">
+                <td className="py-2">Discount</td>
+                <td className="py-2 text-right">−{gbp(b.discountPence)}</td>
+              </tr>
+            )}
             <tr className="font-semibold">
               <td className="py-2">Total</td>
               <td className="py-2 text-right">{gbp(b.totalPence)}</td>

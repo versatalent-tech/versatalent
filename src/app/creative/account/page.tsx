@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isFeatureEnabled } from "@/lib/db/repositories/platform-settings";
 import { listCustomerBookings } from "@/lib/db/repositories/creative-bookings";
+import { listCustomerQuotes } from "@/lib/db/repositories/creative-quotes";
 import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
 import { PAYMENT_LABELS, RESERVATION_LABELS } from "@/lib/creative/booking-schemas";
 import { gbp, longDate, shortTime, CtaLink, PageIntro } from "@/components/creative/public/ui";
@@ -24,7 +25,7 @@ export default async function AccountPage() {
       </>
     );
   }
-  const bookings = await listCustomerBookings(customer.id);
+  const [bookings, quotes] = await Promise.all([listCustomerBookings(customer.id), listCustomerQuotes(customer.id).catch(() => [])]);
   return (
     <>
       <PageIntro title="Your account">
@@ -35,6 +36,21 @@ export default async function AccountPage() {
           <CtaLink href="/creative/book">Book a session</CtaLink>
           <SignOutButton />
         </div>
+        {quotes.length > 0 && (
+          <section aria-labelledby="quotes-heading" data-testid="account-quotes">
+            <h2 id="quotes-heading" className="font-creative-display text-3xl tracking-wide">Your quotations</h2>
+            <ul className="mt-4 space-y-2">
+              {quotes.map((q) => (
+                <li key={q.reference} className="flex flex-wrap items-center justify-between gap-2 border border-white/15 p-4">
+                  <span>
+                    <Link className="text-gold underline" href={`/creative/quotes/${q.reference}`}>{q.reference}</Link> · {q.title}
+                  </span>
+                  <span className="text-sm text-gray-300">{q.open ? "Waiting for your answer" : q.status === "accepted" ? "Accepted" : q.status === "declined" ? "Declined" : "Closed"}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section aria-labelledby="bookings-heading">
           <h2 id="bookings-heading" className="font-creative-display text-3xl tracking-wide">Your bookings</h2>
           {bookings.length === 0 ? (

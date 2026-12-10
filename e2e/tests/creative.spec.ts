@@ -1993,3 +1993,260 @@ test.describe('Creative running the day', () => {
     expect(await html(api, `/creative/bookings/${c.reference}`)).not.toContain('data-testid="swap-question"');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 4d: private quotations and extra payment requests
+// ---------------------------------------------------------------------------
+
+const QUOTE_TERMS = 'Quotation terms for the end-to-end tests. Long enough to pass the minimum length check easily.';
+const quoteVersion = (date: string, over: Record<string, unknown> = {}) => ({
+  title: 'Spring lookbook',
+  date,
+  start_time: '10:00',
+  end_time: '14:00',
+  location_id: null,
+  method: 'in_person',
+  model_talent_ids: [],
+  requirements: 'Stills and short video',
+  deliverables: '40 edited images',
+  usage_rights: 'Web and social, 12 months',
+  lines: [
+    { description: 'Half-day private production', quantity: 1, unit_pence: 150_000 },
+    { description: 'Extra edited images', quantity: 10, unit_pence: 1_500 },
+  ],
+  internal_costs: [{ description: 'SECRET-COST photographer', amount_pence: 50_000 }],
+  discount_pence: 5_000,
+  deposit_bp: 3_000,
+  expires_date: londonDay(10 * 86_400_000),
+  terms: QUOTE_TERMS,
+  ...over,
+});
+
+async function quotePackage(admin: APIRequestContext) {
+  const res = await admin.post('/api/admin/creative/packages', { data: { slug: uniq('e2e-private'), version: version({ pricing: 'from', methods: ['private'] }) } });
+  expect(res.status(), await res.text()).toBe(201);
+  return (await res.json()).data.id as string;
+}
+
+/** A quote for this customer's email, saved (not sent) */
+async function draftQuote(admin: APIRequestContext, email: string, v: Record<string, unknown>, over: Record<string, unknown> = {}) {
+  const created = await admin.post('/api/admin/creative/quotes', {
+    data: { package_id: await quotePackage(admin), customer_name: 'Quote Customer', customer_email: email, customer_brand: 'E2E Brand', hold_models: true, ...over },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const id = (await created.json()).data.id as string;
+  const saved = await admin.put(`/api/admin/creative/quotes/${id}/version`, { data: v });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+  const reference = (await sql`SELECT reference FROM creative_quotations WHERE id = ${id}`)[0].reference as string;
+  return { id, reference };
+}
+const sendQuote = async (admin: APIRequestContext, id: string) => admin.post(`/api/admin/creative/quotes/${id}/send`);
+const quoteHolds = async (quoteId: string) =>
+  (await sql`SELECT source_id, status FROM talent_schedule_entries WHERE source_type = 'creative_hold' AND source_id LIKE ${quoteId + ':%'} ORDER BY created_at`) as { source_id: string; status: string }[];
+
+test.describe('Creative quotations', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('a quote is sent, amended, accepted and paid: a booking and a private, unconfirmed day', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const model = await creativeModel(admin);
+    const date = testDate();
+    const owner = await customer('Quote Customer');
+    const q = await draftQuote(admin, owner.email, quoteVersion(date, { model_talent_ids: [model.id] }));
+
+    // Not visible before it's sent; staff see the margin
+    expect((await owner.api.get(`/api/creative/quotes/${q.reference}`)).status()).toBe(404);
+    const staff = (await (await admin.get(`/api/admin/creative/quotes/${q.id}`)).json()).data;
+    expect(staff.versions[0]).toMatchObject({ subtotalPence: 165_000, discountPence: 5_000, totalPence: 160_000, depositPence: 48_000 });
+    expect(staff.versions[0].margin).toEqual({ costsPence: 50_000, contributionPence: 110_000, marginBp: 6_875 });
+
+    // Sending holds the model until the expiry, and returns the link for the mailto
+    const sent = await sendQuote(admin, q.id);
+    expect(sent.ok(), await sent.text()).toBeTruthy();
+    expect((await sent.json()).data.url).toContain(`/creative/quotes/${q.reference}`);
+    expect((await quoteHolds(q.id)).map((h) => h.status)).toEqual(['hold']);
+
+    // Only the customer with the quote's email sees it, and never the internal costs
+    expect((await (await anonymousApi()).get(`/api/creative/quotes/${q.reference}`)).status()).toBe(401);
+    const stranger = await customer();
+    expect((await stranger.api.get(`/api/creative/quotes/${q.reference}`)).status()).toBe(404);
+    const mine = await owner.api.get(`/api/creative/quotes/${q.reference}`);
+    expect(mine.ok()).toBeTruthy();
+    const text = await mine.text();
+    expect(text).not.toContain('SECRET-COST');
+    expect(text).not.toContain('margin');
+    const page = await html(owner.api, `/creative/quotes/${q.reference}`);
+    expect(page).toContain('data-testid="quote"');
+    expect(page).toContain('not VAT registered');
+    expect(page).not.toContain('SECRET-COST');
+
+    // An amendment before acceptance: a new version; the customer sees it once sent; the old hold is released
+    const v2 = await admin.put(`/api/admin/creative/quotes/${q.id}/version`, {
+      data: quoteVersion(date, { model_talent_ids: [model.id], discount_pence: 10_000 }),
+    });
+    expect((await v2.json()).data.version).toBe(2);
+    expect((await (await owner.api.get(`/api/creative/quotes/${q.reference}`)).json()).data.version.totalPence).toBe(160_000);
+    expect((await sendQuote(admin, q.id)).ok()).toBeTruthy();
+    expect((await (await owner.api.get(`/api/creative/quotes/${q.reference}`)).json()).data.version).toMatchObject({ version: 2, totalPence: 155_000 });
+    expect((await quoteHolds(q.id)).map((h) => `${h.source_id.split(':')[1]}:${h.status}`)).toEqual(['1:released', '2:hold']);
+
+    // Accepting needs the terms; then the booking and private day exist
+    expect((await owner.api.post(`/api/creative/quotes/${q.reference}`, { data: { accept: true } })).status()).toBe(400);
+    const acc = await owner.api.post(`/api/creative/quotes/${q.reference}`, { data: { accept: true, accept_terms: true } });
+    expect(acc.ok(), await acc.text()).toBeTruthy();
+    const bookingRef = (await acc.json()).data.bookingReference as string;
+    expect(await notificationsFor(watcher.id, `creative_quote_answer:${q.id}:2`)).toBe(1);
+    const booking = await getBooking(owner.api, bookingRef);
+    expect(booking).toMatchObject({ reservationStatus: 'held', totalPence: 155_000, depositPence: 46_500 });
+    const day = (await sql`SELECT d.* FROM creative_production_days d JOIN creative_bookings b ON b.day_id = d.id WHERE b.reference = ${bookingRef}`)[0];
+    expect(day).toMatchObject({ published: false, status: 'open', quotation_id: q.id });
+    expect((await sql`SELECT 1 FROM creative_production_roster WHERE day_id = ${day.id} AND talent_id = ${model.id} AND status = 'active'`).length).toBe(1);
+    expect((await quoteHolds(q.id)).every((h) => h.status === 'released')).toBe(true);
+    const options = (await (await owner.api.get('/api/creative/booking-options')).json()).data;
+    expect(options.days.map((d: any) => d.id)).not.toContain(day.id);
+    expect((await owner.api.post(`/api/creative/quotes/${q.reference}`, { data: { accept: true, accept_terms: true } })).status()).toBe(409);
+
+    // The reservation payment through SumUp; the day stays unconfirmed for staff to check
+    await webhook(await payAtSumUp(owner.api, bookingRef));
+    expect((await getBooking(owner.api, bookingRef)).reservationStatus).toBe('reserved');
+    expect((await sql`SELECT status FROM creative_production_days WHERE id = ${day.id}`)[0].status).toBe('open');
+
+    // After acceptance the date and models are locked; a price change is an amendment the customer accepts again
+    const moved = await admin.put(`/api/admin/creative/quotes/${q.id}/version`, { data: quoteVersion(testDate(), { model_talent_ids: [model.id] }) });
+    expect(moved.status()).toBe(409);
+    const amended = await admin.put(`/api/admin/creative/quotes/${q.id}/version`, {
+      data: quoteVersion(date, { model_talent_ids: [model.id], discount_pence: 0, lines: [{ description: 'Half-day private production', quantity: 1, unit_pence: 170_000 }] }),
+    });
+    expect(amended.ok(), await amended.text()).toBeTruthy();
+    expect((await sendQuote(admin, q.id)).ok()).toBeTruthy();
+    const amendment = (await (await owner.api.get(`/api/creative/quotes/${q.reference}`)).json()).data;
+    expect(amendment).toMatchObject({ amendment: true, open: true, bookingReference: bookingRef });
+    expect((await owner.api.post(`/api/creative/quotes/${q.reference}`, { data: { accept: true, accept_terms: true } })).ok()).toBeTruthy();
+    const after = await getBooking(owner.api, bookingRef);
+    expect(after).toMatchObject({ totalPence: 170_000, paidPence: 46_500 });
+    expect(after.items.map((i: any) => i.name)).toEqual(['Half-day private production']);
+
+    // A total below what's been paid can't be accepted
+    await admin.put(`/api/admin/creative/quotes/${q.id}/version`, {
+      data: quoteVersion(date, { model_talent_ids: [model.id], discount_pence: 0, lines: [{ description: 'Smaller', quantity: 1, unit_pence: 40_000 }] }),
+    });
+    await sendQuote(admin, q.id);
+    expect((await owner.api.post(`/api/creative/quotes/${q.reference}`, { data: { accept: true, accept_terms: true } })).status()).toBe(409);
+    expect((await getBooking(owner.api, bookingRef)).totalPence).toBe(170_000);
+  });
+
+  test('declined, expired, and a model taken before acceptance', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const model = await creativeModel(admin);
+    const date = testDate();
+    const owner = await customer();
+
+    // Declined: the team is told, the hold released
+    const a = await draftQuote(admin, owner.email, quoteVersion(date, { model_talent_ids: [model.id] }));
+    await sendQuote(admin, a.id);
+    const dec = await owner.api.post(`/api/creative/quotes/${a.reference}`, { data: { accept: false, reason: 'Over budget' } });
+    expect(dec.ok(), await dec.text()).toBeTruthy();
+    expect((await sql`SELECT status FROM creative_quotations WHERE id = ${a.id}`)[0].status).toBe('declined');
+    expect((await quoteHolds(a.id)).map((h) => h.status)).toEqual(['released']);
+    expect(await notificationsFor(watcher.id, `creative_quote_answer:${a.id}:1`)).toBe(1);
+    expect((await owner.api.post(`/api/creative/quotes/${a.reference}`, { data: { accept: true, accept_terms: true } })).status()).toBe(409);
+
+    // Expired: can't be accepted, and the hourly job marks it
+    const b = await draftQuote(admin, owner.email, quoteVersion(date, { model_talent_ids: [] }));
+    await sendQuote(admin, b.id);
+    await sql`UPDATE creative_quotation_versions SET expires_at = now() - interval '1 minute' WHERE quotation_id = ${b.id}`;
+    expect((await owner.api.post(`/api/creative/quotes/${b.reference}`, { data: { accept: true, accept_terms: true } })).status()).toBe(409);
+    await runCreativeChecks();
+    expect((await sql`SELECT status FROM creative_quotations WHERE id = ${b.id}`)[0].status).toBe('expired');
+
+    // Not held, and the model is booked elsewhere meanwhile: accepting creates nothing and tells the team
+    const c = await draftQuote(admin, owner.email, quoteVersion(date, { model_talent_ids: [model.id] }), { hold_models: false });
+    await sendQuote(admin, c.id);
+    expect(await quoteHolds(c.id)).toHaveLength(0);
+    const other = await createDay(admin, date, { when: { date, start: '09:00', end: '13:00' } });
+    expect((await admin.post(`/api/admin/creative/days/${other}/roster`, { data: { talent_id: model.id } })).status()).toBe(201);
+    const lost = await owner.api.post(`/api/creative/quotes/${c.reference}`, { data: { accept: true, accept_terms: true } });
+    expect(lost.status()).toBe(409);
+    expect((await lost.json()).code).toBe('QUOTE_MODEL_UNAVAILABLE');
+    expect(await sql`SELECT 1 FROM creative_bookings WHERE quotation_id = ${c.id}`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM creative_production_days WHERE quotation_id = ${c.id}`).toHaveLength(0);
+    expect(await notificationsFor(watcher.id, `creative_quote_model_lost:${c.id}`)).toBe(1);
+
+    // With holds, sending fails while the model isn't free, and names them
+    const d = await draftQuote(admin, owner.email, quoteVersion(date, { model_talent_ids: [model.id] }));
+    const busy = await sendQuote(admin, d.id);
+    expect(busy.status()).toBe(409);
+    expect((await busy.json()).error).toContain(model.name);
+    expect((await sql`SELECT sent_at FROM creative_quotation_versions WHERE quotation_id = ${d.id}`)[0].sent_at).toBeNull();
+
+    // Staff only
+    const manager = await createTeamUser('manager');
+    expect((await (await teamApi(manager.email, manager.password)).get('/api/admin/creative/quotes')).status()).toBe(403);
+  });
+
+  test('extra payment requests: paid once by card, shown on the receipt; cancelled ones can’t be paid', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { slug, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0], { method: 'remote' });
+    const base = `/api/admin/creative/bookings/${b.id}/payment-requests`;
+
+    const made = await admin.post(base, { data: { reason: 'Return postage for your garments', amount_pence: 1_200, due_date: londonDay(7 * 86_400_000) } });
+    expect(made.status(), await made.text()).toBe(201);
+    const requestId = (await made.json()).data.id as string;
+    const manager = await createTeamUser('manager');
+    expect((await (await teamApi(manager.email, manager.password)).post(base, { data: { reason: 'Nope', amount_pence: 1_000 } })).status()).toBe(403);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('data-testid="payment-request"');
+
+    // Two payment pages opened, both paid: counted once, the second flagged for a refund
+    const pay = `/api/creative/bookings/${b.reference}/payment-requests/${requestId}`;
+    const open = async () => {
+      const res = await owner.api.post(pay);
+      expect(res.ok(), await res.text()).toBeTruthy();
+      return (await res.json()).data.url.split('/pay/')[1] as string;
+    };
+    const first = await open();
+    const second = await open();
+    await settle(first, 'paid');
+    await webhook(first);
+    await webhook(first);
+    let now = await getBooking(owner.api, b.reference);
+    expect(now.totalPence).toBe(b.totalPence + 1_200);
+    expect(now.paidPence).toBe(b.paidPence + 1_200);
+    expect(now.items.filter((i: any) => i.kind === 'extra')).toHaveLength(1);
+    expect(await notificationsFor(watcher.id, `creative_extra_paid:${requestId}`)).toBe(1);
+    expect((await owner.api.post(pay)).status()).toBe(409);
+    await settle(second, 'paid');
+    await webhook(second);
+    now = await getBooking(owner.api, b.reference);
+    expect(now.items.filter((i: any) => i.kind === 'extra')).toHaveLength(1);
+    expect(now.totalPence).toBe(b.totalPence + 1_200);
+    expect((await sql`SELECT resolution_note FROM creative_bookings WHERE id = ${b.id}`)[0].resolution_note).toMatch(/Refund/);
+
+    const receipt = await html(owner.api, `/creative/bookings/${b.reference}/receipt`);
+    expect(receipt).toContain('Return postage for your garments');
+    expect(receipt).toContain('Additional payment');
+    expect((await admin.delete(`${base}/${requestId}`)).status()).toBe(409);
+
+    // Cancelled before paying
+    const other = (await (await admin.post(base, { data: { reason: 'Additional edit', amount_pence: 3_000 } })).json()).data.id as string;
+    expect((await admin.delete(`${base}/${other}`)).ok()).toBeTruthy();
+    expect((await owner.api.post(`/api/creative/bookings/${b.reference}/payment-requests/${other}`)).status()).toBe(409);
+    // Someone else's booking
+    const stranger = await customer();
+    expect((await stranger.api.post(`/api/creative/bookings/${b.reference}/payment-requests/${requestId}`)).status()).toBe(404);
+  });
+});

@@ -33,7 +33,7 @@ export function creativeErrorResponse(error: unknown): Response {
     const status =
       error.code === 'NOT_FOUND'
         ? 404
-        : ['SCHEDULE_CONFLICT', 'TALENT_SUSPENDED', 'ALREADY_ON_DAY', 'SLUG_TAKEN', 'DAY_CLOSED', 'SLOTS_OVERLAP', 'SLOT_BOOKED', 'MODEL_UNAVAILABLE', 'SUBSTITUTION_CLOSED'].includes(error.code)
+        : ['SCHEDULE_CONFLICT', 'TALENT_SUSPENDED', 'ALREADY_ON_DAY', 'SLUG_TAKEN', 'DAY_CLOSED', 'SLOTS_OVERLAP', 'SLOT_BOOKED', 'MODEL_UNAVAILABLE', 'SUBSTITUTION_CLOSED', 'QUOTE_LOCKED', 'QUOTE_CLOSED', 'QUOTE_HOLD_CONFLICT', 'TOTAL_BELOW_PAID', 'REQUEST_CLOSED'].includes(error.code)
           ? 409
           : 400;
     return errorResponse(error.message, status, undefined, error.code);

@@ -19,11 +19,15 @@ import { addonBookable, amountDueNow, effectiveDepositBp, newBookingReference, p
 import type { BookingRequest } from '../../creative/booking-schemas';
 import { publicDayState, type PublicDayState } from '../../creative/public-status';
 import { createHostedCheckout, getCheckout, judgeOnlineCheckout } from '../../services/sumup';
-import { notifyCreativeBookingPaid } from '../../notifications/notify';
+import { notifyCreativeAdmins, notifyCreativeBookingPaid } from '../../notifications/notify';
+import { creativeExtraPaid } from '../../notifications/team-messages';
 import { checkDayMinimumForBooking } from './creative-production';
 
 export type BookingErrorCode =
   | 'NOT_FOUND'
+  | 'QUOTE_CLOSED'
+  | 'QUOTE_MODEL_UNAVAILABLE'
+  | 'REQUEST_CLOSED'
   | 'PACKAGE_UNAVAILABLE'
   | 'METHOD_UNAVAILABLE'
   | 'BOOKING_CLOSED'
@@ -95,6 +99,9 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   GARMENTS_NOT_RETURNED: ['Record the return first', 409],
   ISSUE_INVALID: ['Check the issue details', 400],
   SWAP_UNAVAILABLE: ['This change has already been answered or is no longer open', 409],
+  QUOTE_CLOSED: ['This quotation can no longer be accepted. Please contact us for an updated one.', 409],
+  QUOTE_MODEL_UNAVAILABLE: ['A model in this quotation is no longer free on that date. We’ve been told and will send you an updated quotation.', 409],
+  REQUEST_CLOSED: ['This payment request has already been paid or cancelled', 409],
 };
 
 export class BookingError extends Error {
@@ -522,6 +529,7 @@ export interface CustomerBooking {
   paymentDeadline: string | null;
   items: { kind: string; name: string; unitPence: number; quantity: number; totalPence: number }[];
   subtotalPence: number;
+  discountPence: number;
   vatPence: number;
   totalPence: number;
   depositPence: number;
@@ -570,6 +578,7 @@ function mapCustomerBooking(r: any, items: any[], payments: any[], refunds: any[
     paymentDeadline: iso(r.payment_deadline),
     items: items.map((i) => ({ kind: i.kind, name: i.name, unitPence: i.unit_pence, quantity: i.quantity, totalPence: i.total_pence })),
     subtotalPence: r.subtotal_pence,
+    discountPence: r.discount_pence ?? 0,
     vatPence: r.vat_pence,
     totalPence: r.total_pence,
     depositPence: r.deposit_pence,
@@ -751,7 +760,7 @@ interface PaymentRecord {
   counted: boolean;
 }
 
-export type CreativePaymentResult = 'reserved' | 'needs_resolution' | 'overpaid' | 'duplicate' | 'pending' | 'failed' | 'expired';
+export type CreativePaymentResult = 'reserved' | 'needs_resolution' | 'overpaid' | 'extra_paid' | 'duplicate' | 'pending' | 'failed' | 'expired';
 
 /** Read one payment page back from SumUp and record what it means (safe to call any number of times) */
 export async function confirmCreativeCheckout(record: PaymentRecord): Promise<CreativePaymentResult> {
@@ -763,6 +772,10 @@ export async function confirmCreativeCheckout(record: PaymentRecord): Promise<Cr
   if (outcome.state === 'paid') {
     const rows = await sql`SELECT creative_payment_received(${record.checkout_id}, ${outcome.transactionCode}) AS result`;
     const result = rows[0].result as CreativePaymentResult;
+    if (result === 'extra_paid') {
+      await tellAdminsExtraPaid(record.checkout_id);
+      return result;
+    }
     if (result !== 'duplicate') await tellAdmins(record.booking_id, result as 'reserved' | 'needs_resolution' | 'overpaid');
     if (result === 'reserved') await checkDayMinimumForBooking(record.booking_id);
     return result;
@@ -773,6 +786,48 @@ export async function confirmCreativeCheckout(record: PaymentRecord): Promise<Cr
     return outcome.state;
   }
   return 'pending';
+}
+
+async function tellAdminsExtraPaid(checkoutId: string): Promise<void> {
+  const r = (
+    await sql`
+      SELECT q.id, q.reason, q.amount_pence, b.id AS booking_id, b.reference
+      FROM creative_payments p JOIN creative_payment_requests q ON q.id = p.request_id JOIN creative_bookings b ON b.id = p.booking_id
+      WHERE p.checkout_id = ${checkoutId}
+    `
+  )[0];
+  if (r) await notifyCreativeAdmins(creativeExtraPaid({ requestId: r.id, bookingId: r.booking_id, reference: r.reference, reason: r.reason, amountPence: r.amount_pence }));
+}
+
+/** Pay an extra payment request (4d): once only; the booking must still be live */
+export async function startRequestPayment(customerId: string, reference: string, requestId: string, origin: string): Promise<{ url: string }> {
+  const rows = await sql`
+    SELECT q.*, b.reference, b.currency, b.payment_attempts, b.reservation_status, b.id AS bid
+    FROM creative_payment_requests q JOIN creative_bookings b ON b.id = q.booking_id
+    WHERE q.id = ${requestId} AND b.reference = ${reference} AND b.customer_id = ${customerId}
+  `;
+  const q = rows[0];
+  if (!q) throw new BookingError('NOT_FOUND');
+  if (q.status !== 'open') throw new BookingError('REQUEST_CLOSED');
+  if (!['reserved', 'needs_resolution', 'postponed'].includes(q.reservation_status)) throw new BookingError('INVALID_STATUS');
+  const attempt = q.payment_attempts + 1;
+  const payRef = `vtc-${q.bid}-${attempt}`;
+  const checkout = await createHostedCheckout({
+    reference: payRef,
+    amountCents: q.amount_pence,
+    currency: q.currency,
+    description: `VersaTalent Creative ${q.reference} (${q.reason})`.slice(0, 120),
+    redirectUrl: `${origin}/creative/bookings/${q.reference}?paid=1`,
+    returnUrl: `${origin}/api/webhooks/sumup-online`,
+  });
+  await sql.transaction([
+    sql`
+      INSERT INTO creative_payments (booking_id, kind, amount_pence, currency, checkout_id, reference, request_id)
+      VALUES (${q.bid}, 'extra', ${q.amount_pence}, ${q.currency}, ${checkout.id}, ${payRef}, ${q.id})
+    `,
+    sql`UPDATE creative_bookings SET payment_attempts = ${attempt}, updated_at = now() WHERE id = ${q.bid}`,
+  ]);
+  return { url: checkout.url };
 }
 
 async function tellAdmins(bookingId: string, outcome: 'reserved' | 'needs_resolution' | 'overpaid'): Promise<void> {
@@ -841,6 +896,7 @@ export interface AdminBooking {
   dayStatus: string;
   sessionStartsAt: string;
   sessionEndsAt: string;
+  discountPence: number;
   totalPence: number;
   depositPence: number;
   paidPence: number;
@@ -881,6 +937,7 @@ function mapAdminBooking(r: any): AdminBooking {
     dayStatus: r.day_status,
     sessionStartsAt: iso(r.session_starts_at)!,
     sessionEndsAt: iso(r.session_ends_at)!,
+    discountPence: r.discount_pence ?? 0,
     totalPence: r.total_pence,
     depositPence: r.deposit_pence,
     paidPence: r.paid_pence,

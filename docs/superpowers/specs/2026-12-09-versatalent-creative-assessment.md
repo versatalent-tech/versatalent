@@ -367,6 +367,21 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
     - Tests:
       - 5 end-to-end tests in "Creative running the day": crew and expenses with receipts; model pay; the call sheet and who can open it; a model who can't make it with customers who chose them (one accepts, one declines); a fixed cast swapped straight in;
       - 4 unit tests (`src/lib/creative/running.test.ts`).
+  - *4d as built (10 Dec 2026), plan in `docs/superpowers/plans/2026-12-10-creative-4d-quotations.md`:*
+    - Migration `058_creative_quotations.sql`:
+      - `creative_quotations` (reference VTQ-XXXXXX, the customer's email, the package it's based on, status, whether models are held) and `creative_quotation_versions` (production details, price lines, internal costs, discount, reservation payment, expiry, terms; sent, accepted and declined times).
+      - `creative_payment_requests`: extra payments asked of a customer on a booking (reason, amount, optional due date; open, paid or cancelled). Payments of kind `extra` point at their request.
+      - `creative_quote_accept()`: accepts a version in one locked step. The first acceptance creates a private, unpublished production day with one session, adds the models, and makes a booking held for payment. Later acceptances are amendments: they replace the quoted lines and totals, and are refused if the new total is below what's been paid.
+      - `creative_payment_received()` handles extra payments: a request is counted once; a second payment for the same request is flagged for a refund.
+    - Quotes are drafted and versioned. Saving after sending makes a new version, which the customer sees only once it's sent. Sending holds the models in the central schedule until the expiry (if the quote is set to hold them) and releases the previous version's holds; a model who isn't free stops the send and is named.
+    - Only a customer signed in with the quote's email can see it. Internal costs and the margin are never shown to customers. The quote page is printable and states that VersaTalent Management Ltd is not VAT registered.
+    - Accepting needs the terms ticked. If a model was booked elsewhere meanwhile, nothing is created and the team is told. Declines (with an optional reason) and acceptances alert the team. The hourly job marks quotes expired.
+    - After acceptance, the date, times, studio, method and models are locked on the quote (they change on the day page); price changes go to the customer as an amendment. The private day stays unconfirmed until staff check the studio, crew and models.
+    - Extra payment requests on a reserved, postponed or needs-resolution booking, with ready-made reasons ("Return postage for your garments", filled with the return charge, and "Additional edit"). Staff tell the customer with an email link; the customer pays by card from the booking page; the payment adds an item to the booking and shows on the receipt. Open requests can be cancelled.
+    - Admin: a "Quotations" tab (list, and an editor with live totals and margin), "Create quotation" on private production enquiries, and extra payment requests in the booking panel. Customer: the quote page, "Payment requested" on the booking page, and quotes on the account page. Discounts now show on the receipt and the admin booking.
+    - Tests:
+      - 3 end-to-end tests in "Creative quotations": the full life of a quote (holds, versions, who can see it, acceptance, payment, amendment, locked fields, a total below what's paid); declined, expired, a model lost before acceptance and a send blocked by a busy model; extra payment requests (paid once, on the receipt, cancelled, staff only);
+      - 4 unit tests (`src/lib/creative/quotes.test.ts`).
 
 **Phase 5 — Content delivery (Spec A Phase 3)**
 - R2 storage, proof galleries, selection allowances, paid extra edits, secure downloads, licences.

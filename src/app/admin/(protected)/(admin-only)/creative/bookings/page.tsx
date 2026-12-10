@@ -12,6 +12,7 @@ import type { AdminBooking } from "@/lib/db/repositories/creative-bookings";
 import { BookingAdminActions } from "@/components/creative/admin/BookingActions";
 import { BriefPanel } from "@/components/creative/admin/BriefPanel";
 import { GarmentPanel } from "@/components/creative/admin/GarmentPanel";
+import { PaymentRequestsPanel } from "@/components/creative/admin/PaymentRequestsPanel";
 
 const RES_STYLES: Record<string, string> = {
   held: "bg-blue-100 text-blue-800",
@@ -86,6 +87,7 @@ function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
           {b.items?.map((i) => (
             <tr key={i.name} className="border-b"><td className="py-1">{i.quantity > 1 ? `${i.name} × ${i.quantity}` : i.name}</td><td className="py-1 text-right">{money(i.totalPence)}</td></tr>
           ))}
+          {b.discountPence > 0 && <tr><td className="py-1">Discount</td><td className="py-1 text-right">−{money(b.discountPence)}</td></tr>}
           <tr className="font-semibold"><td className="py-1">Total</td><td className="py-1 text-right">{money(b.totalPence)}</td></tr>
           <tr><td className="py-1 text-gray-600">{b.paymentChoice === "deposit" ? "Deposit" : "Paying in full"}</td><td className="py-1 text-right text-gray-600">{money(b.paymentChoice === "deposit" ? b.depositPence : b.totalPence)}</td></tr>
           <tr><td className="py-1">Paid</td><td className="py-1 text-right">{money(b.paidPence)}</td></tr>
@@ -133,6 +135,14 @@ function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
       )}
       <BriefPanel key={`${b.id}:${version}`} bookingId={b.id} />
       {b.method === "remote" && <GarmentPanel key={`g:${b.id}:${version}`} bookingId={b.id} email={b.customer.email} name={b.customer.name} />}
+      <PaymentRequestsPanel
+        key={`r:${b.id}:${version}`}
+        bookingId={b.id}
+        reference={b.reference}
+        customer={{ name: b.customer.name, email: b.customer.email }}
+        live={["reserved", "needs_resolution", "postponed"].includes(b.reservationStatus)}
+        remote={b.method === "remote"}
+      />
       <BookingAdminActions booking={b} onDone={reload} />
       <p className="mt-5 text-xs text-gray-500">
         Confirm, postpone or cancel a whole day from its page in Production days: its bookings follow. Production days are never confirmed by payments.
