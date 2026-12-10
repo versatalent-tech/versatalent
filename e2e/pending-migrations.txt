@@ -6,3 +6,4 @@
 050_talent_schedule_portal.sql
 051_creative_catalogue.sql
 052_creative_public.sql
+053_creative_bookings.sql

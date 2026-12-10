@@ -294,7 +294,11 @@ export async function listPublicDays(bookingOn: boolean, now: Date = new Date())
     SELECT d.id, d.title, d.theme, d.public_description, d.starts_at, d.ends_at, d.status, d.methods, d.casting_policy,
            d.booking_deadline, d.garment_deadline, l.city, l.name AS location_name,
            (SELECT count(*) FROM creative_time_slots s WHERE s.day_id = d.id AND s.kind = 'session')::int AS total_sessions,
-           (SELECT count(*) FROM creative_time_slots s WHERE s.day_id = d.id AND s.kind = 'session' AND s.status = 'open')::int AS open_sessions,
+           (SELECT count(*) FROM creative_time_slots s WHERE s.day_id = d.id AND s.kind = 'session' AND s.status = 'open'
+              AND NOT EXISTS (
+                SELECT 1 FROM creative_bookings b
+                WHERE b.slot_id = s.id AND (b.reservation_status = 'reserved' OR (b.reservation_status = 'held' AND b.hold_expires_at > now()))
+              ))::int AS open_sessions,
            (SELECT coalesce(array_agg(DISTINCT round(extract(epoch FROM s.ends_at - s.starts_at) / 60)::int), '{}')
               FROM creative_time_slots s WHERE s.day_id = d.id AND s.kind = 'session') AS session_minutes,
            (SELECT coalesce(json_agg(json_build_object('slug', p.slug, 'name', v.name) ORDER BY p.display_order), '[]')

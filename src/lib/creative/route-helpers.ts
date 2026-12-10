@@ -32,7 +32,7 @@ export function creativeErrorResponse(error: unknown): Response {
     const status =
       error.code === 'NOT_FOUND'
         ? 404
-        : ['SCHEDULE_CONFLICT', 'TALENT_SUSPENDED', 'ALREADY_ON_DAY', 'SLUG_TAKEN', 'DAY_CLOSED', 'SLOTS_OVERLAP'].includes(error.code)
+        : ['SCHEDULE_CONFLICT', 'TALENT_SUSPENDED', 'ALREADY_ON_DAY', 'SLUG_TAKEN', 'DAY_CLOSED', 'SLOTS_OVERLAP', 'SLOT_BOOKED'].includes(error.code)
           ? 409
           : 400;
     return errorResponse(error.message, status, undefined, error.code);

@@ -217,7 +217,7 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
   - Brand fonts (Bebas Neue, Montserrat) apply to `/creative` only.
   - Private production enquiries and availability or waiting-list requests are stored for admins, and the team is told through the bell.
   - **As built (10 Dec 2026).** Migration `052_creative_public.sql`: editable page content, FAQs, testimonials and portfolio (publishing needs recorded consent, enforced in the database), `creative_enquiries` for private production and availability requests, and featured models.
-    - Pages: `/creative`, `/packages`, `/calendar`, `/models`, `/how-it-works`, `/portfolio`, `/private-production`, `/availability`. Hidden (404) until `creative_public` is on; the site menu shows "Creative" only then. Booking pages (`/creative/booking`, `/creative/dashboard`) come in 3c.
+    - Pages: `/creative`, `/packages`, `/calendar`, `/models`, `/how-it-works`, `/portfolio`, `/private-production`, `/availability`. Hidden (404) until `creative_public` is on; the site menu shows "Creative" only then. Booking pages come in 3c (built as `/creative/book` and `/creative/account`).
     - Public statuses come from real figures (`src/lib/creative/public-status.ts`): with booking off an open day shows "Awaiting confirmation"; "Limited availability" only when 2 or fewer sessions are left.
     - Enquiries: validated, a hidden bot field, 5 an hour per connection; admins get a bell notification. They never reserve anything. Admin inbox with date filters and overlapping availability requests; replies by hand (mailto).
     - Admin "Website" tab edits every content block. Public queries select only public fields: no rates, commission, notes or addresses.
@@ -233,6 +233,18 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
     - A payment counts only once it has been read back from SumUp, with idempotent references.
     - The webhook reuses `confirmAnyCheckout`.
     - Late payment either re-holds the slot or marks the booking `needs_resolution`.
+  - *3c as built (10 Dec 2026), plan in `docs/superpowers/plans/2026-12-10-creative-3c-booking.md`:*
+    - Changed from the plan: customers have their own `creative_customers` table, not a role on `users`, because `users.email` is unique and members and talents already have rows there. The session role `customer` uses its own `creative_session` cookie and carries a session version, so disabling an account or resetting its password signs out every session.
+    - Migration `053_creative_bookings.sql`: customers, reset tokens, bookings (`VTC-XXXXXX`), item snapshots, models, payments.
+      - At most one held or reserved booking per session (partial unique index); a booked session can't be deleted, so a booked day can't be replanned.
+      - `creative_booking_hold`: checks the day is still open, holds the session and each chosen model for 15 minutes (`schedule_reserve`, inside the model's roster entry). It can be renewed 4 times at most.
+      - `creative_payment_received`: counts each SumUp payment once. Paid in time: reserved, and model entries become provisional (confirmed if the day is). Paid late: holds the session again if it is free, otherwise `needs_resolution` for the team. Payments never confirm the production day.
+      - Draft booking terms seeded into the website content (editable in admin Website). **They need the owner's review before launch.**
+    - Customer pages: `/creative/book` (wizard: package, method, date and session, models, collection details, extras, review, account, payment), `/creative/account`, `/creative/account/reset`, `/creative/bookings/VTC-…`. Prices are worked out on the server only; supplier costs never reach the public.
+    - Sign-ups are limited to 5 per connection every 15 minutes, wrong passwords to 5 per email, bad reset links to 5 per connection. None of these count against team sign-ins.
+    - Admin: Bookings (read-only, "needs you" first) and Customers (search, one-time password link, disable or enable) tabs. Admins are notified of each reservation or problem payment.
+    - Not in 3c: paying the balance, refunds, postponing, cancelling and confirming days (3d); uploads (Phase 4).
+    - Tests: 9 end-to-end tests in `e2e/tests/creative.spec.ts` (switch, accounts and throttling, deposit and full payment against the pretend SumUp, duplicate webhooks, privacy between customers, model holds, late payment, hold renewals, reset links, disabling); 9 pricing unit tests.
 - **3d — Dashboards and production control**
   - Customer dashboard: bookings, statuses, amounts paid and due, pay the balance, printable confirmation, and a calendar file.
   - Admin:

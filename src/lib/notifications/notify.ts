@@ -30,7 +30,7 @@ import { pushConfigured, sendPush } from './push';
 import {
   TEAM_LINKS,
   bookingResponse,
-  creativeEnquiryReceived,
+  creativeEnquiryReceived, creativeBookingPaid,
   enquiryReceived,
   feeRequestDecided,
   feeRequestWaiting,
@@ -228,6 +228,14 @@ export async function notifyEnquiry(e: { form: string; name: string; subject: st
 export async function notifyCreativeEnquiry(e: Parameters<typeof creativeEnquiryReceived>[0]): Promise<void> {
   try {
     await notifyTeam(await activeAdmins(), null, creativeEnquiryReceived(e));
+  } catch (error) {
+    console.error('Notification failed:', error);
+  }
+}
+
+export async function notifyCreativeBookingPaid(b: Parameters<typeof creativeBookingPaid>[0]): Promise<void> {
+  try {
+    await notifyTeam(await activeAdmins(), null, creativeBookingPaid(b));
   } catch (error) {
     console.error('Notification failed:', error);
   }

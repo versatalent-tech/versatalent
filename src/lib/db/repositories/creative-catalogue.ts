@@ -27,6 +27,7 @@ export type CreativeErrorCode =
   | 'NOT_ELIGIBLE'
   | 'ALREADY_ON_DAY'
   | 'DAY_CLOSED'
+  | 'SLOT_BOOKED'
   | 'SLOT_OUTSIDE_DAY'
   | 'SLOTS_OVERLAP'
   | 'SESSIONS_OUTSIDE'
@@ -42,6 +43,7 @@ const MESSAGES: Record<CreativeErrorCode, string> = {
   NOT_ELIGIBLE: 'This talent is not set up for Creative yet. Turn on "Available for Creative" in their Creative profile.',
   ALREADY_ON_DAY: 'This model is already on the day',
   DAY_CLOSED: 'This day is cancelled or completed, so it can no longer change',
+  SLOT_BOOKED: 'Customers have booked or are paying for sessions on this day, so its sessions can no longer be replanned',
   SLOT_OUTSIDE_DAY: 'A session would fall outside the day',
   SLOTS_OVERLAP: 'Sessions overlap',
   SESSIONS_OUTSIDE: 'Booked sessions would fall outside the new times',

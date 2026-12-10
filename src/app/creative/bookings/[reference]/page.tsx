@@ -1,0 +1,188 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { isFeatureEnabled } from "@/lib/db/repositories/platform-settings";
+import { confirmPendingBookingPayments, getCustomerBooking } from "@/lib/db/repositories/creative-bookings";
+import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
+import { PAYMENT_LABELS } from "@/lib/creative/booking-schemas";
+import { gbp, longDate, shortTime, METHOD_NAMES, PageIntro } from "@/components/creative/public/ui";
+import { PayButton, PaymentCheck, SignInToSee } from "@/components/creative/public/BookingActions";
+
+export const metadata: Metadata = { title: "Your booking", robots: { index: false } };
+
+const PRODUCTION_LABELS: Record<string, string> = {
+  open: "Awaiting confirmation",
+  confirmed: "Confirmed",
+  closed: "Awaiting confirmation",
+  postponed: "Postponed",
+  cancelled: "Cancelled",
+  completed: "Completed",
+};
+
+export default async function BookingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ reference: string }>;
+  searchParams: Promise<{ paid?: string; payerror?: string }>;
+}) {
+  if (!(await isFeatureEnabled("creative_booking"))) notFound();
+  const [{ reference }, query, customer] = await Promise.all([params, searchParams, getCustomerSession()]);
+  if (!/^VTC-[A-Z0-9]{6}$/.test(reference)) notFound();
+
+  if (!customer) {
+    return (
+      <>
+        <PageIntro title="Your booking" />
+        <div className="mx-auto max-w-6xl px-5 pb-24 md:px-8">
+          <SignInToSee />
+        </div>
+      </>
+    );
+  }
+
+  // Back from SumUp: read the payment back from SumUp (returning here alone never counts as paid)
+  if (query.paid === "1") await confirmPendingBookingPayments(customer.id, reference);
+  const b = await getCustomerBooking(customer.id, reference);
+  if (!b) notFound();
+
+  const pendingPayment = b.payments.some((p) => p.outcome === "pending");
+  const paid = b.paidPence > 0;
+  const production = b.reservationStatus === "reserved" ? PRODUCTION_LABELS[b.dayStatus] ?? "Awaiting confirmation" : null;
+
+  return (
+    <>
+      <PageIntro title={`Booking ${b.reference}`}>
+        {b.packageName} · {b.dayTitle} · {longDate(b.sessionStartsAt)}, {shortTime(b.sessionStartsAt)}–{shortTime(b.sessionEndsAt)}
+      </PageIntro>
+      <div className="mx-auto max-w-6xl space-y-10 px-5 pb-24 md:px-8">
+        <section aria-label="Status" className="grid gap-4 md:grid-cols-2">
+          <div className="border border-white/15 p-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Payment</p>
+            <p className="mt-2 font-creative-display text-3xl tracking-wide" data-testid="payment-status">
+              {paid ? (b.paidPence >= b.totalPence ? "Paid in full" : "Deposit received") : PAYMENT_LABELS[b.paymentStatus]}
+            </p>
+            <p className="mt-1 text-sm text-gray-300">
+              Paid {gbp(b.paidPence)} of {gbp(b.totalPence)}
+              {b.balancePence > 0 && paid ? ` · ${gbp(b.balancePence)} to pay${b.paymentDeadline ? ` by ${longDate(b.paymentDeadline)}` : ""}` : ""}
+            </p>
+          </div>
+          <div className="border border-white/15 p-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Production date</p>
+            <p className="mt-2 font-creative-display text-3xl tracking-wide" data-testid="production-status">
+              {production ?? (b.reservationStatus === "needs_resolution" ? "We’ll be in touch" : "Not reserved yet")}
+            </p>
+            <p className="mt-1 text-sm text-gray-300">
+              {production === "Confirmed"
+                ? "VersaTalent has confirmed this production."
+                : production
+                  ? "Your session is reserved. The production goes ahead once VersaTalent confirms the day; this page will show it."
+                  : "Your session is reserved only once your payment is received."}
+            </p>
+          </div>
+        </section>
+
+        {query.paid === "1" && pendingPayment && !paid && <PaymentCheck reference={b.reference} />}
+
+        {b.reservationStatus === "needs_resolution" && (
+          <div role="status" className="border border-gold/60 p-5">
+            <p className="font-semibold">We’ve received your payment and need to sort something out</p>
+            <p className="mt-1 text-sm text-gray-300">
+              Your session was no longer available by the time the payment arrived. Our team will contact you to offer another session or a full refund. Nothing more is taken from you.
+            </p>
+          </div>
+        )}
+
+        {b.reservationStatus === "held" && b.holdLive && b.dueNowPence > 0 && !(query.paid === "1" && pendingPayment) && (
+          <div className="space-y-3 border border-white/15 p-5">
+            <p>
+              Your session is held until <strong>{shortTime(b.holdExpiresAt!)}</strong>. Pay {gbp(b.dueNowPence)} to reserve it.
+            </p>
+            {query.payerror === "1" && <p className="text-sm text-red-300">We couldn’t open the payment page just now. Please try again.</p>}
+            <PayButton reference={b.reference} label={`Pay ${gbp(b.dueNowPence)}`} />
+          </div>
+        )}
+
+        {(b.reservationStatus === "expired" || (b.reservationStatus === "held" && !b.holdLive)) && b.dueNowPence > 0 && !pendingPayment && (
+          <div className="space-y-3 border border-white/15 p-5">
+            <p>Your 15-minute hold ran out before payment. If the session is still free, you can hold it again and pay now.</p>
+            <PayButton reference={b.reference} label={`Hold again and pay ${gbp(b.dueNowPence)}`} />
+            <p className="text-sm text-gray-400">
+              Or <Link href="/creative/book" className="text-gold underline">start a new booking</Link>.
+            </p>
+          </div>
+        )}
+
+        <section aria-labelledby="details-heading" className="grid gap-8 md:grid-cols-2">
+          <div>
+            <h2 id="details-heading" className="font-creative-display text-3xl tracking-wide">Details</h2>
+            <dl className="mt-4 grid grid-cols-[150px_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-gray-400">Taking part</dt>
+              <dd>{METHOD_NAMES[b.method]}</dd>
+              <dt className="text-gray-400">Session</dt>
+              <dd>
+                {longDate(b.sessionStartsAt)}, {shortTime(b.sessionStartsAt)}–{shortTime(b.sessionEndsAt)}
+              </dd>
+              {b.location && (
+                <>
+                  <dt className="text-gray-400">Where</dt>
+                  <dd>{b.location}</dd>
+                </>
+              )}
+              {b.method === "remote" && b.garmentDeadline && (
+                <>
+                  <dt className="text-gray-400">Send products by</dt>
+                  <dd>{longDate(b.garmentDeadline)}</dd>
+                </>
+              )}
+              <dt className="text-gray-400">Models</dt>
+              <dd>{b.models.length ? b.models.join(", ") : "Our team will confirm casting"}</dd>
+              <dt className="text-gray-400">Brand</dt>
+              <dd>{String(b.details.brand ?? "")}</dd>
+            </dl>
+          </div>
+          <div>
+            <h2 className="font-creative-display text-3xl tracking-wide">Price</h2>
+            <dl className="mt-4 space-y-1 text-sm">
+              {b.items.map((i) => (
+                <div key={i.name} className="flex justify-between gap-4">
+                  <dt className="text-gray-300">{i.quantity > 1 ? `${i.name} × ${i.quantity}` : i.name}</dt>
+                  <dd>{gbp(i.totalPence)}</dd>
+                </div>
+              ))}
+              <div className="flex justify-between gap-4 text-gray-400">
+                <dt>VAT</dt>
+                <dd>{b.vatPence ? gbp(b.vatPence) : "None (not VAT registered)"}</dd>
+              </div>
+              <div className="flex justify-between gap-4 border-t border-white/15 pt-2 font-semibold">
+                <dt>Total</dt>
+                <dd>{gbp(b.totalPence)}</dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-gray-300">Paid</dt>
+                <dd>{gbp(b.paidPence)}</dd>
+              </div>
+              {b.refundedPence > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-gray-300">Refunded</dt>
+                  <dd>{gbp(b.refundedPence)}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        </section>
+
+        <details className="border border-white/15 p-5">
+          <summary className="cursor-pointer font-semibold text-gold focus:outline-none focus-visible:ring-2 focus-visible:ring-gold">The terms you accepted</summary>
+          <p className="mt-2 text-xs text-gray-400">Accepted {longDate(b.termsAcceptedAt)}, {shortTime(b.termsAcceptedAt)}</p>
+          <div className="mt-3 whitespace-pre-line text-sm leading-relaxed text-gray-300">{b.termsText}</div>
+        </details>
+
+        <p className="text-sm text-gray-400">
+          Questions about your booking? <Link href="/creative#contact" className="text-gold underline">Contact us</Link> and quote {b.reference}.{" "}
+          <Link href="/creative/account" className="text-gold underline">All your bookings</Link>
+        </p>
+      </div>
+    </>
+  );
+}

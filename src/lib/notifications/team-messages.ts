@@ -40,6 +40,7 @@ export const TEAM_LINKS = {
   membershipCards: '/admin/membership-cards',
   founding: '/admin/founding-members',
   creativeEnquiries: '/admin/creative/enquiries',
+  creativeBookings: '/admin/creative/bookings',
 } as const;
 
 /** taskLink: the CRM task list for those who can open it, else the dashboard (road managers' "Your tasks") */
@@ -153,6 +154,29 @@ export function creativeEnquiryReceived(e: { id: string; kind: 'private_producti
     body: [e.name, e.brand].filter(Boolean).join(' · '),
     link: `${TEAM_LINKS.creativeEnquiries}?id=${e.id}`,
     dedupeKey: `creative_enquiry:${e.id}`,
+  });
+}
+
+/**
+ * A Creative booking after a verified payment: a new conditional reservation,
+ * or one an admin must sort out (paid after its session was lost, or paid twice).
+ */
+export function creativeBookingPaid(b: {
+  id: string;
+  reference: string;
+  outcome: 'reserved' | 'needs_resolution' | 'overpaid';
+  customer: string;
+  day: string;
+  dayStartsAt: string;
+}): NotificationMessage {
+  const title =
+    b.outcome === 'reserved' ? 'New Creative reservation' : b.outcome === 'overpaid' ? 'Creative booking paid twice: refund one' : 'Creative booking needs you';
+  return message({
+    kind: 'creative_booking',
+    title,
+    body: [b.reference, b.customer, b.day, when(b.dayStartsAt)].join(' · '),
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.id}`,
+    dedupeKey: `creative_booking:${b.id}:${b.outcome}`,
   });
 }
 

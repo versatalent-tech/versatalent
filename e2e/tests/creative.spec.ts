@@ -23,6 +23,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createTalent, createTeamUser, sql, uniq } from '../support/db';
 import { adminApi, anonymousApi, teamApi } from '../support/auth';
+import { settle } from '../support/sumup';
 
 const setFlag = (enabled: boolean, key = 'creative_admin') => sql`UPDATE feature_flags SET enabled = ${enabled} WHERE key = ${key}`;
 
@@ -729,5 +730,321 @@ test.describe('Creative public pages', () => {
     await page.getByRole('button', { name: 'Register my availability' }).click();
     await expect(page.getByTestId('enquiry-sent')).toContainText('doesn’t reserve');
     expect((await sql`SELECT earliest_date::text AS d FROM creative_enquiries WHERE email = ${email}`)[0].d).toBe(day.date);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Step 3c: customer accounts, online booking and payment (pretend SumUp)
+// ---------------------------------------------------------------------------
+
+const CUSTOMER_PASSWORD = 'E2e-Booking-2031';
+
+/** A new customer, signed in (registers through the API) */
+async function customer(name = 'E2E Customer') {
+  // Sign-ups are limited per connection; the tests all come from one
+  await sql`DELETE FROM login_attempts WHERE email LIKE 'creative-register:%'`;
+  const api = await anonymousApi();
+  const email = `${uniq('customer')}@example.com`;
+  const res = await api.post('/api/creative/account/register', { data: { name, email, password: CUSTOMER_PASSWORD, brand: 'E2E Brand' } });
+  expect(res.status(), await res.text()).toBe(201);
+  return { api, email };
+}
+
+/** A published package and an open, published day offering it, with its session ids */
+async function bookableDay(admin: APIRequestContext, over: Record<string, unknown> = {}, pkgOver: Record<string, unknown> = {}) {
+  const slug = uniq('e2e-book');
+  const created = await admin.post('/api/admin/creative/packages', { data: { slug, version: version(pkgOver) } });
+  expect(created.status(), await created.text()).toBe(201);
+  const pkgId = (await created.json()).data.id as string;
+  expect((await admin.patch(`/api/admin/creative/packages/${pkgId}`, { data: { status: 'published' } })).ok()).toBeTruthy();
+  const day = await publishedDay(admin, pkgId, over);
+  const sessions = (await sql`SELECT id FROM creative_time_slots WHERE day_id = ${day.id} AND kind = 'session' ORDER BY starts_at`).map((r) => r.id as string);
+  expect(sessions.length).toBeGreaterThan(1);
+  return { slug, pkgId, day, sessions };
+}
+
+const bookingBody = (slug: string, slotId: string, over: Record<string, unknown> = {}) => ({
+  package_slug: slug,
+  method: 'in_person',
+  slot_id: slotId,
+  models: [],
+  model_preferences: null,
+  details: { brand: 'E2E Brand', outfits: 2 },
+  addons: [],
+  payment_choice: 'deposit',
+  accept_terms: true,
+  ...over,
+});
+
+async function book(api: APIRequestContext, body: Record<string, unknown>) {
+  const res = await api.post('/api/creative/bookings', { data: body });
+  expect(res.status(), await res.text()).toBe(201);
+  const { reference } = (await res.json()).data as { reference: string };
+  return (await (await api.get(`/api/creative/bookings/${reference}`)).json()).data as {
+    id: string; reference: string; reservationStatus: string; totalPence: number; depositPence: number; dueNowPence: number;
+  };
+}
+
+/** Open the payment page, settle it at the pretend SumUp, and send SumUp's webhook */
+async function payAtSumUp(api: APIRequestContext, reference: string, result: 'paid' | 'failed' = 'paid') {
+  const res = await api.post(`/api/creative/bookings/${reference}/pay`);
+  expect(res.ok(), await res.text()).toBeTruthy();
+  const checkoutId = (await res.json()).data.url.split('/pay/')[1] as string;
+  await settle(checkoutId, result);
+  return checkoutId;
+}
+
+async function webhook(checkoutId: string) {
+  const anon = await anonymousApi();
+  const res = await anon.post('/api/webhooks/sumup-online', { data: { event_type: 'CHECKOUT_STATUS_CHANGED', id: checkoutId } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+}
+
+const getBooking = async (api: APIRequestContext, reference: string) => (await (await api.get(`/api/creative/bookings/${reference}`)).json()).data;
+
+test.describe('Creative online booking', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('is hidden until switched on', async () => {
+    const anon = await anonymousApi();
+    await setFlag(false, 'creative_booking');
+    expect((await anon.get('/api/creative/booking-options')).status()).toBe(404);
+    expect((await anon.post('/api/creative/account/register', { data: {} })).status()).toBe(404);
+    expect((await anon.get('/creative/book')).status()).toBe(404);
+    expect((await anon.get('/creative/account')).status()).toBe(404);
+    expect(await html(anon, '/creative')).not.toContain('href="/creative/book"');
+
+    await setFlag(true, 'creative_booking');
+    expect((await anon.get('/api/creative/booking-options')).ok()).toBeTruthy();
+    expect((await anon.get('/creative/book')).ok()).toBeTruthy();
+    expect(await html(anon, '/creative')).toContain('href="/creative/book"');
+  });
+
+  test('customers create an account, sign in and out, and repeated wrong passwords are stopped', async () => {
+    const { api, email } = await customer();
+    expect((await (await api.get('/api/creative/account/me')).json()).data.email).toBe(email);
+
+    const anon = await anonymousApi();
+    const again = await anon.post('/api/creative/account/register', { data: { name: 'Again', email: email.toUpperCase(), password: CUSTOMER_PASSWORD } });
+    expect(again.status()).toBe(409);
+    const weak = await anon.post('/api/creative/account/register', { data: { name: 'Weak', email: `${uniq('weak')}@example.com`, password: 'short' } });
+    expect(weak.status()).toBe(400);
+
+    expect((await api.post('/api/creative/account/logout')).ok()).toBeTruthy();
+    expect((await (await api.get('/api/creative/account/me')).json()).data).toBeNull();
+    // A customer is not a member of the team
+    expect((await api.get('/api/admin/creative/bookings')).status()).toBeGreaterThanOrEqual(401);
+
+    for (let i = 0; i < 5; i++) {
+      expect((await anon.post('/api/creative/account/login', { data: { email, password: 'Wrong-Password-1' } })).status()).toBe(401);
+    }
+    const throttled = await anon.post('/api/creative/account/login', { data: { email, password: CUSTOMER_PASSWORD } });
+    expect(throttled.status()).toBe(429);
+    await sql`DELETE FROM login_attempts WHERE email = ${`creative:${email}`}`;
+    expect((await anon.post('/api/creative/account/login', { data: { email, password: CUSTOMER_PASSWORD } })).ok()).toBeTruthy();
+  });
+
+  test('a customer books a session and pays a deposit; the session is theirs and the day stays unconfirmed', async () => {
+    const admin = await adminApi();
+    const { slug, day, sessions } = await bookableDay(admin);
+    const first = await customer('First Customer');
+    const second = await customer('Second Customer');
+
+    // The price comes from the server, never the browser
+    const booking = await book(first.api, bookingBody(slug, sessions[0], { total_pence: 1 }));
+    expect(booking.reference).toMatch(/^VTC-[A-Z0-9]{6}$/);
+    expect(booking.reservationStatus).toBe('held');
+    expect(booking.totalPence).toBe(39900);
+    expect(booking.dueNowPence).toBe(19950);
+
+    // While it's held nobody else can take that session
+    const taken = await second.api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[0]) });
+    expect(taken.status()).toBe(409);
+    expect(await taken.text()).toContain('someone has just taken');
+    const options = (await (await second.api.get('/api/creative/booking-options')).json()).data;
+    const listed = options.days.find((d: any) => d.id === day.id);
+    expect(listed.sessions.find((s: any) => s.id === sessions[0]).free).toBe(false);
+    expect(listed.sessions.find((s: any) => s.id === sessions[1]).free).toBe(true);
+    // Supplier costs never reach the public
+    expect(JSON.stringify(options)).not.toMatch(/cost_pence|costPence|supplier/i);
+
+    // Returning from SumUp alone proves nothing; the payment is read back from SumUp
+    const checkoutId = await payAtSumUp(first.api, booking.reference);
+    expect((await getBooking(first.api, booking.reference)).paidPence).toBe(0);
+    await webhook(checkoutId);
+    const paid = await getBooking(first.api, booking.reference);
+    expect(paid.reservationStatus).toBe('reserved');
+    expect(paid.paymentStatus).toBe('deposit_paid');
+    expect(paid.paidPence).toBe(19950);
+    expect(paid.balancePence).toBe(19950);
+
+    // The same webhook again counts nothing twice
+    await webhook(checkoutId);
+    expect((await getBooking(first.api, booking.reference)).paidPence).toBe(19950);
+    expect((await sql`SELECT count(*)::int AS n FROM creative_payments WHERE checkout_id = ${checkoutId} AND counted`)[0].n).toBe(1);
+
+    // Payment never confirms the production day
+    expect((await detail(admin, day.id)).day.status).toBe('open');
+    const page = await html(first.api, `/creative/bookings/${booking.reference}`);
+    expect(page).toContain('Deposit received');
+    expect(page).toContain('Awaiting confirmation');
+
+    // The team sees it in Bookings
+    const list = (await (await admin.get('/api/admin/creative/bookings')).json()).data;
+    expect(list.find((b: any) => b.reference === booking.reference).paidPence).toBe(19950);
+
+    // Customers only ever see their own bookings
+    expect((await second.api.get(`/api/creative/bookings/${booking.reference}`)).status()).toBe(404);
+    expect((await second.api.post(`/api/creative/bookings/${booking.reference}/pay`)).status()).toBe(404);
+    expect((await (await anonymousApi()).get(`/api/creative/bookings/${booking.reference}`)).status()).toBe(401);
+    expect(await html(second.api, '/creative/account')).not.toContain(booking.reference);
+    expect(await html(first.api, '/creative/account')).toContain(booking.reference);
+
+    // The day's sessions can't be replanned under a booking
+    const replan = await admin.put(`/api/admin/creative/days/${day.id}/slots`, { data: { session_minutes: 60, breaks: [] } });
+    expect(replan.status()).toBe(409);
+    expect(await replan.text()).toContain('booked');
+  });
+
+  test('paying in full, and a declined payment leaves the session held', async () => {
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const { api } = await customer();
+    const booking = await book(api, bookingBody(slug, sessions[1], { payment_choice: 'full' }));
+    expect(booking.dueNowPence).toBe(39900);
+
+    const declined = await payAtSumUp(api, booking.reference, 'failed');
+    await webhook(declined);
+    const after = await getBooking(api, booking.reference);
+    expect(after.reservationStatus).toBe('held');
+    expect(after.paidPence).toBe(0);
+
+    await webhook(await payAtSumUp(api, booking.reference));
+    const paid = await getBooking(api, booking.reference);
+    expect(paid.paymentStatus).toBe('paid');
+    expect(paid.balancePence).toBe(0);
+  });
+
+  test('chosen models are held with the session and kept once it is paid', async () => {
+    const admin = await adminApi();
+    const model = await creativeModel(admin);
+    const { slug, day, sessions } = await bookableDay(admin, { casting_policy: 'customer_choice' });
+    expect((await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } })).status()).toBe(201);
+    const { api } = await customer();
+
+    const none = await api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[0]) });
+    expect(none.status()).toBe(400);
+    const booking = await book(api, bookingBody(slug, sessions[0], { models: [model.id] }));
+    const entry = async () =>
+      (await sql`SELECT e.status, e.category FROM creative_booking_models m JOIN talent_schedule_entries e ON e.id = m.schedule_entry_id WHERE m.booking_id = ${booking.id}`)[0];
+    expect(await entry()).toMatchObject({ status: 'hold', category: 'creative_session' });
+
+    await webhook(await payAtSumUp(api, booking.reference));
+    expect((await entry()).status).toBe('provisional');
+  });
+
+  test('a payment after the hold ran out and someone else took the session needs the team', async () => {
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const late = await customer('Late Payer');
+    const other = await customer('Other Customer');
+
+    const booking = await book(late.api, bookingBody(slug, sessions[0]));
+    const res = await late.api.post(`/api/creative/bookings/${booking.reference}/pay`);
+    const checkoutId = (await res.json()).data.url.split('/pay/')[1];
+    // The 15 minutes pass before the customer pays
+    await sql`UPDATE creative_bookings SET hold_expires_at = now() - interval '1 minute' WHERE id = ${booking.id}`;
+    const taker = await book(other.api, bookingBody(slug, sessions[0]));
+    expect(taker.reservationStatus).toBe('held');
+
+    await settle(checkoutId, 'paid');
+    await webhook(checkoutId);
+    const after = await getBooking(late.api, booking.reference);
+    expect(after.reservationStatus).toBe('needs_resolution');
+    expect(after.paidPence).toBe(19950);
+    expect(await html(late.api, `/creative/bookings/${booking.reference}`)).toContain('full refund');
+    // The other customer keeps the session
+    expect((await getBooking(other.api, taker.reference)).reservationStatus).toBe('held');
+    const needs = (await (await admin.get('/api/admin/creative/bookings?status=needs_resolution')).json()).data;
+    expect(needs.map((b: any) => b.reference)).toContain(booking.reference);
+  });
+
+  test('a hold that ran out can be held again while the session is free, a few times at most', async () => {
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const { api } = await customer();
+    const booking = await book(api, bookingBody(slug, sessions[2] ?? sessions[1]));
+    for (let attempt = 2; attempt <= 4; attempt++) {
+      await sql`UPDATE creative_bookings SET hold_expires_at = now() - interval '1 minute' WHERE id = ${booking.id}`;
+      expect((await api.post(`/api/creative/bookings/${booking.reference}/pay`)).ok()).toBeTruthy();
+      const b = await getBooking(api, booking.reference);
+      expect(b.holdLive).toBe(true);
+    }
+    expect((await sql`SELECT hold_count FROM creative_bookings WHERE id = ${booking.id}`)[0].hold_count).toBe(4);
+    await sql`UPDATE creative_bookings SET hold_expires_at = now() - interval '1 minute' WHERE id = ${booking.id}`;
+    const limit = await api.post(`/api/creative/bookings/${booking.reference}/pay`);
+    expect(limit.status()).toBe(409);
+  });
+
+  test('a forgotten password is reset with a one-time link from an admin, which signs out other sessions', async () => {
+    const admin = await adminApi();
+    const { api, email } = await customer();
+    const id = (await sql`SELECT id FROM creative_customers WHERE email = ${email}`)[0].id as string;
+
+    const manager = await createTeamUser('manager');
+    const managerApi = await teamApi(manager.email, manager.password);
+    expect((await managerApi.post(`/api/admin/creative/customers/${id}/reset-link`)).ok()).toBeFalsy();
+
+    const first = await admin.post(`/api/admin/creative/customers/${id}/reset-link`);
+    expect(first.status()).toBe(201);
+    const firstToken = new URL((await first.json()).data.url).searchParams.get('token')!;
+    const created = await admin.post(`/api/admin/creative/customers/${id}/reset-link`);
+    const token = new URL((await created.json()).data.url).searchParams.get('token')!;
+    // Only a hash is kept, and a new link stops the earlier one
+    expect((await sql`SELECT count(*)::int AS n FROM creative_customer_tokens WHERE token_hash = ${token}`)[0].n).toBe(0);
+    await sql`DELETE FROM login_attempts WHERE email LIKE 'creative-reset:%'`;
+    const anon = await anonymousApi();
+    expect((await anon.get(`/api/creative/account/reset?token=${firstToken}`)).status()).toBe(400);
+    expect((await anon.get(`/api/creative/account/reset?token=${token}`)).ok()).toBeTruthy();
+    expect(await html(anon, `/creative/account/reset?token=${token}`)).toContain('Set a new password');
+
+    const newPassword = 'E2e-Reset-2031';
+    expect((await anon.post('/api/creative/account/reset', { data: { token, password: newPassword } })).ok()).toBeTruthy();
+    // Used once only, and the customer's other sessions are signed out
+    expect((await anon.post('/api/creative/account/reset', { data: { token, password: 'E2e-Again-2031' } })).status()).toBe(400);
+    expect((await (await api.get('/api/creative/account/me')).json()).data).toBeNull();
+    const fresh = await anonymousApi();
+    expect((await fresh.post('/api/creative/account/login', { data: { email, password: CUSTOMER_PASSWORD } })).status()).toBe(401);
+    expect((await fresh.post('/api/creative/account/login', { data: { email, password: newPassword } })).ok()).toBeTruthy();
+
+    // A link older than 24 hours no longer works
+    const old = await admin.post(`/api/admin/creative/customers/${id}/reset-link`);
+    const oldToken = new URL((await old.json()).data.url).searchParams.get('token')!;
+    await sql`UPDATE creative_customer_tokens SET expires_at = now() - interval '1 minute' WHERE customer_id = ${id} AND used_at IS NULL`;
+    expect((await anon.get(`/api/creative/account/reset?token=${oldToken}`)).status()).toBe(400);
+    expect((await sql`SELECT count(*)::int AS n FROM audit_log WHERE entity_id = ${id} AND action LIKE '%reset%'`)[0].n).toBeGreaterThan(0);
+    await sql`DELETE FROM login_attempts WHERE email LIKE 'creative-reset:%' OR email = ${`creative:${email}`}`;
+  });
+
+  test('a disabled account is signed out and cannot sign in until enabled', async () => {
+    const admin = await adminApi();
+    const { api, email } = await customer();
+    const id = (await sql`SELECT id FROM creative_customers WHERE email = ${email}`)[0].id as string;
+    expect((await admin.patch(`/api/admin/creative/customers/${id}`, { data: { status: 'disabled' } })).ok()).toBeTruthy();
+    expect((await (await api.get('/api/creative/account/me')).json()).data).toBeNull();
+    const anon = await anonymousApi();
+    expect((await anon.post('/api/creative/account/login', { data: { email, password: CUSTOMER_PASSWORD } })).status()).toBe(401);
+    expect((await admin.patch(`/api/admin/creative/customers/${id}`, { data: { status: 'active' } })).ok()).toBeTruthy();
+    expect((await anon.post('/api/creative/account/login', { data: { email, password: CUSTOMER_PASSWORD } })).ok()).toBeTruthy();
+    const found = (await (await admin.get(`/api/admin/creative/customers?q=${encodeURIComponent(email)}`)).json()).data;
+    expect(found).toHaveLength(1);
+    expect(JSON.stringify(found)).not.toContain('password');
+    await sql`DELETE FROM login_attempts WHERE email = ${`creative:${email}`}`;
   });
 });

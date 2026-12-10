@@ -327,6 +327,18 @@ export default function CreativeWebsitePage() {
                 )}
               </Block>
             )}
+            {c.booking_terms && (
+              <Block title="Booking terms" contentKey="booking_terms" value={c.booking_terms} onSaved={reload}>
+                {(d, set) => (
+                  <>
+                    <p className="text-xs text-gray-500">
+                      Shown before payment; customers tick to accept them. Each booking keeps a copy of the text the customer accepted, so changes apply to new bookings only. Leave a blank line between paragraphs.
+                    </p>
+                    <Field label="Terms"><Textarea rows={16} value={d.text} onChange={(e) => set({ ...d, text: e.target.value })} /></Field>
+                  </>
+                )}
+              </Block>
+            )}
           </div>
           <div className="space-y-6">
             <ItemList kind="faqs" title="FAQs" items={data.faqs} describe={(f) => f.question} reload={reload} />

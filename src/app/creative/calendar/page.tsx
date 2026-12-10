@@ -53,7 +53,9 @@ export default async function CreativeCalendarPage({ searchParams }: { searchPar
                       key={d.id}
                       day={d}
                       action={
-                        d.state.status === "cancelled" || d.state.status === "postponed" || d.state.status === "closed" || d.state.status === "fully_booked" ? undefined : (
+                        d.state.status === "cancelled" || d.state.status === "postponed" || d.state.status === "closed" || d.state.status === "fully_booked" ? undefined : d.state.bookable ? (
+                          <CtaLink href={`/creative/book?day=${d.id}${chosen ? `&package=${chosen.slug}` : ""}`}>Book a session</CtaLink>
+                        ) : (
                           <CtaLink href={`/creative/availability?date=${londonDay(d.startsAt)}${chosen ? `&package=${chosen.slug}` : ""}`} variant="outline">
                             Register interest for this date
                           </CtaLink>

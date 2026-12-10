@@ -19,6 +19,7 @@ export type NotificationKind =
   | 'member_joined'
   | 'founding_joined'
   | 'creative_enquiry'
+  | 'creative_booking'
   // Central schedule (talents and team)
   | 'schedule_request'
   | 'schedule_emergency'

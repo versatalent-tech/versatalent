@@ -92,7 +92,7 @@ export function PortfolioGrid({ items }: { items: PortfolioItem[] }) {
 
 export function ContactBlock({ contact }: { contact: SiteContent["contact"] }) {
   return (
-    <section aria-labelledby="contact-heading" className="border-t border-white/10 bg-charcoal py-16">
+    <section id="contact" aria-labelledby="contact-heading" className="scroll-mt-28 border-t border-white/10 bg-charcoal py-16">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 md:flex-row md:items-end md:justify-between md:px-8">
         <div>
           <h2 id="contact-heading" className="font-creative-display text-4xl tracking-wide text-white">

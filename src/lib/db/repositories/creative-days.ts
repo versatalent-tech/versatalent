@@ -266,7 +266,7 @@ export async function updateDay(id: string, d: DayDetailsInput, when: { start: D
   });
 }
 
-/** Replace a day's slots with a new plan. Only while no customer holds a slot (bookings arrive in step 3c). */
+/** Replace a day's slots with a new plan. Refused (SLOT_BOOKED) once a customer holds or has reserved a session. */
 export async function replaceSlots(id: string, slots: PlannedSlot[], actor: AuditActor): Promise<void> {
   const day = await getDayRow(id);
   if (!day) throw new CreativeError('NOT_FOUND');

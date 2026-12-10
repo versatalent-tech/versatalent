@@ -14,8 +14,9 @@ const LINKS = [
 ];
 
 /** The Creative section's own menu, under the site header */
-export function CreativeNav() {
+export function CreativeNav({ bookingOn = false }: { bookingOn?: boolean }) {
   const pathname = usePathname();
+  const links = bookingOn ? [...LINKS, { href: "/creative/book", label: "Book" }, { href: "/creative/account", label: "Your account" }] : LINKS;
   return (
     <nav aria-label="VersaTalent Creative" className="border-b border-white/10 bg-black">
       <div className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto px-5 md:px-8">
@@ -23,7 +24,7 @@ export function CreativeNav() {
           VersaTalent <span className="text-gold">Creative</span>
         </Link>
         <ul className="flex flex-shrink-0 gap-5 text-xs font-semibold uppercase tracking-wider">
-          {LINKS.map((l) => {
+          {links.map((l) => {
             const active = l.href === "/creative" ? pathname === "/creative" : pathname.startsWith(l.href);
             return (
               <li key={l.href}>

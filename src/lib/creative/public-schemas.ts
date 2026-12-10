@@ -31,7 +31,7 @@ const order = z.number().int().min(0).max(10000).optional().default(0);
 // Page content
 // ---------------------------------------------------------------------------
 
-export const CONTENT_KEYS = ['hero', 'intro', 'methods', 'how_it_works', 'private_production', 'contact'] as const;
+export const CONTENT_KEYS = ['hero', 'intro', 'methods', 'how_it_works', 'private_production', 'contact', 'booking_terms'] as const;
 export type ContentKey = (typeof CONTENT_KEYS)[number];
 
 export const contentSchemas = {
@@ -57,6 +57,7 @@ export const contentSchemas = {
     email: z.string().trim().max(200).email().nullable().optional().or(z.literal('')).transform((v) => (v ? v : null)),
     phone: optText(40),
   }),
+  booking_terms: z.object({ text: text(12000).min(50, 'The terms are too short') }),
 } satisfies Record<ContentKey, z.ZodTypeAny>;
 
 export type SiteContent = { [K in ContentKey]: z.output<(typeof contentSchemas)[K]> };
