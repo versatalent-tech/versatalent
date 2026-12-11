@@ -278,6 +278,28 @@ export function creativeProofComment(b: { bookingId: string; reference: string; 
   });
 }
 
+/** A customer sent their choice of photographs (once per sending) */
+export function creativeSelectionSent(b: { bookingId: string; reference: string; customer: string; selected: number; extra: string | null; at: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Photo selection received',
+    body: `${[b.reference, b.customer].join(' · ')} · ${b.selected} chosen${b.extra ? ` · ${b.extra}` : ''}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_selection:${b.bookingId}:${b.at}`,
+  });
+}
+
+/** A selection not sent 24 hours before its deadline, or not sent by it (once each per deadline) */
+export function creativeSelectionDue(b: { bookingId: string; reference: string; customer: string; dueAt: string; passed: boolean }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: b.passed ? 'Photo selection deadline passed' : 'Photo selection due within a day',
+    body: `${[b.reference, b.customer].join(' · ')} · due ${ukDay(b.dueAt)} ${ukTime(b.dueAt)}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_selection_${b.passed ? 'lapsed' : 'due'}:${b.bookingId}:${b.dueAt}`,
+  });
+}
+
 /** A customer asked to change a locked brief */
 export function creativeBriefChangeRequested(b: { bookingId: string; reference: string; customer: string; at: string }): NotificationMessage {
   return message({

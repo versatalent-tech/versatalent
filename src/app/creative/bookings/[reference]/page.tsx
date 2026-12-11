@@ -98,7 +98,7 @@ export default async function BookingPage({
               <h2 id="proofs-card-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Your proofs</h2>
               <p className="mt-2 font-creative-display text-3xl tracking-wide">{gallery.count} to review</p>
               <p className="mt-1 text-sm text-gray-300">
-                Mark your favourites and tell us what you think{gallery.selectionDueAt ? ` by ${longDate(gallery.selectionDueAt)}, ${shortTime(gallery.selectionDueAt)}` : ""}.
+                Choose the photographs to edit{gallery.selectionDueAt ? ` by ${longDate(gallery.selectionDueAt)}, ${shortTime(gallery.selectionDueAt)}` : ""}.
               </p>
             </div>
             <Link href={`/creative/bookings/${b.reference}/proofs`} className="border border-gold bg-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-black hover:bg-transparent hover:text-gold">

@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Eye, EyeOff, Heart, Loader2, Mail, MessageSquare, Play, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Copy, Eye, EyeOff, Gift, Heart, Loader2, Mail, MessageSquare, Play, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, api, errorMessage } from "@/components/crm/shared";
-import { Pill, londonDateTime } from "./shared";
+import { Pill, gbp, londonDateTime } from "./shared";
 import { EDITING_STATUS_LABELS, IMAGE_MAX_BYTES, PREVIEW_LONG_EDGE, THUMB_LONG_EDGE, VIDEO_MAX_BYTES, VIDEO_TYPES } from "@/lib/creative/gallery";
 import type { RegisteredProof, StaffGallery } from "@/lib/db/repositories/creative-galleries";
 
@@ -84,6 +84,31 @@ const inWeek = () => {
   return d.toISOString().slice(0, 16);
 };
 
+const SELECTION_LABELS: Record<StaffGallery["selection"]["state"], string> = {
+  choosing: "Customer choosing",
+  sent: "Selection received",
+  awaiting_payment: "Waiting for payment for extra edits",
+  price_to_confirm: "Over the allowance: price to confirm",
+  paid: "Extra edits paid",
+};
+
+function paymentMailto(g: StaffGallery) {
+  const s = g.selection;
+  const link = `${window.location.origin}/creative/bookings/${g.reference}`;
+  const body = [
+    `Hello ${g.customer.name},`,
+    "",
+    `Thank you for choosing your photographs. You chose ${s.extraPhotos} more than your package includes, so the extra edits come to ${gbp(s.extraPence)}.`,
+    "",
+    `You can pay by card on your booking page: ${link}`,
+    "We’ll edit the extra photographs as soon as it’s paid. If you’d rather change your choice, you can do that from your proofs page until your deadline.",
+    "",
+    "Best wishes,",
+    "VersaTalent Creative",
+  ].join("\n");
+  return `mailto:${encodeURIComponent(g.customer.email)}?subject=${encodeURIComponent(`Your extra edits – ${g.reference}`)}&body=${encodeURIComponent(body)}`;
+}
+
 function mailto(g: StaffGallery) {
   const link = `${window.location.origin}/creative/bookings/${g.reference}/proofs`;
   const subject = `Your proofs are ready – ${g.reference}`;
@@ -116,6 +141,8 @@ export function GalleryPanel({ bookingId }: { bookingId: string }) {
   const [busy, setBusy] = useState(false);
   const [due, setDue] = useState(inWeek);
   const [dragging, setDragging] = useState(false);
+  const [included, setIncluded] = useState("");
+  const [copied, setCopied] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const base = `/api/admin/creative/bookings/${bookingId}/gallery`;
 
@@ -260,7 +287,16 @@ export function GalleryPanel({ bookingId }: { bookingId: string }) {
               <div className="space-y-1 p-2 text-xs">
                 <p className="flex items-center justify-between gap-1">
                   <span className="font-medium">{p.reference}</span>
-                  {p.favourite && <Heart className="h-3.5 w-3.5 text-gold" fill="currentColor" aria-label="Customer favourite" />}
+                  <span className="flex items-center gap-1">
+                    {p.selected && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-gold px-1 text-[10px] font-semibold uppercase text-black">
+                        <Check className="h-3 w-3" aria-hidden />
+                        Chosen
+                      </span>
+                    )}
+                    {p.complimentary && <span className="rounded bg-green-100 px-1 text-[10px] font-semibold uppercase text-green-800">Free</span>}
+                    {p.favourite && <Heart className="h-3.5 w-3.5 text-gold" fill="currentColor" aria-label="Customer favourite" />}
+                  </span>
                 </p>
                 {p.status === "uploading" && <p className="text-amber-700">Upload not finished</p>}
                 {p.comment && (
@@ -279,6 +315,19 @@ export function GalleryPanel({ bookingId }: { bookingId: string }) {
                   <button type="button" className="rounded p-1 hover:bg-gray-100" disabled={busy} aria-label={p.hidden ? `Show ${p.reference} to the customer` : `Hide ${p.reference} from the customer`} onClick={() => act(() => api(`${base}/proofs/${p.id}`, { method: "PATCH", json: { hidden: !p.hidden } }), p.hidden ? "Shown to the customer" : "Hidden from the customer")}>
                     {p.hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
+                  {p.kind === "image" && (
+                    <button
+                      type="button"
+                      className={`rounded p-1 hover:bg-gray-100 ${p.complimentary ? "text-green-700" : ""}`}
+                      disabled={busy}
+                      aria-pressed={p.complimentary}
+                      aria-label={p.complimentary ? `${p.reference} counts towards the allowance again` : `Give ${p.reference} free of charge`}
+                      title="Complimentary: doesn’t count towards the allowance"
+                      onClick={() => act(() => api(`${base}/proofs/${p.id}`, { method: "PATCH", json: { complimentary: !p.complimentary } }), p.complimentary ? "Counts again" : "Marked complimentary")}
+                    >
+                      <Gift className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="ml-auto rounded p-1 text-red-700 hover:bg-red-50"
@@ -295,6 +344,74 @@ export function GalleryPanel({ bookingId }: { bookingId: string }) {
         </ul>
       )}
 
+      {(() => {
+        const s = g.selection;
+        const chosen = g.proofs.filter((p) => p.selected && p.kind === "image" && !p.hidden).map((p) => p.reference);
+        return (
+          <div className="space-y-2 rounded border p-3 text-sm" data-testid="selection-panel">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="font-semibold">Selection</h4>
+              <Pill className={s.state === "choosing" ? "bg-gray-100 text-gray-800" : s.state === "awaiting_payment" || s.state === "price_to_confirm" ? "bg-amber-100 text-amber-900" : "bg-green-100 text-green-800"}>
+                {SELECTION_LABELS[s.state]}
+              </Pill>
+            </div>
+            <p>
+              Included <strong>{s.allowance.included}</strong>
+              {s.overridden ? ` (set by ${g.allowanceSetBy}${g.allowanceSetAt ? `, ${londonDateTime(g.allowanceSetAt)}` : ""}; the package and add-ons give ${s.fromBooking})` : " (package and add-ons)"}
+              {s.allowance.paidExtras > 0 ? ` + ${s.allowance.paidExtras} paid extra` : ""} · chosen <strong>{s.selected}</strong>
+              {s.complimentary > 0 ? ` + ${s.complimentary} free` : ""}
+              {s.over > 0 ? ` · ${s.over} over${s.estimate ? ` (${gbp(s.estimate.pence)})` : ""}` : ""}
+              {s.submittedAt ? ` · sent ${londonDateTime(s.submittedAt)}` : ""}
+              {s.request ? ` · extra payment ${gbp(s.request.amountPence)} ${s.request.status}` : ""}
+            </p>
+            {!s.overridden && s.fromBooking === 0 && (
+              <p className="rounded bg-amber-50 p-2 text-amber-900" role="note">
+                Nothing included from the package. For a private production, set how many photographs the quote includes before opening the gallery.
+              </p>
+            )}
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="Included photographs">
+                <Input type="number" min={0} max={9999} className="w-28" placeholder={String(s.allowance.included)} value={included} onChange={(e) => setIncluded(e.target.value)} />
+              </Field>
+              <Button size="sm" variant="outline" disabled={busy || included === ""} onClick={() => act(() => api(base, { method: "PATCH", json: { action: "allowance", included: Number(included) } }), "Included photographs updated").then(() => setIncluded(""))}>
+                Set
+              </Button>
+              {s.overridden && (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => api(base, { method: "PATCH", json: { action: "allowance", included: null } }), "Back to the package and add-ons")}>
+                  Use the package’s
+                </Button>
+              )}
+              {s.submittedAt && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => window.confirm("Let the customer choose again? An unpaid extra payment is cancelled.") && act(() => api(base, { method: "PATCH", json: { action: "reopen_selection" } }), "The customer can choose again")}>
+                  Reopen the selection
+                </Button>
+              )}
+              {s.state === "awaiting_payment" && (
+                <Button asChild size="sm" variant="outline">
+                  <a href={paymentMailto(g)}>
+                    <Mail className="mr-1 h-4 w-4" />
+                    Email: payment for extra edits
+                  </a>
+                </Button>
+              )}
+            </div>
+            {chosen.length > 0 && (
+              <p className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                <span>Chosen: {chosen.join(", ")}</span>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-blue-700 underline"
+                  onClick={() => navigator.clipboard.writeText(chosen.join("\n")).then(() => setCopied(true))}
+                >
+                  <Copy className="h-3 w-3" aria-hidden />
+                  {copied ? "Copied" : "Copy the list for the editor"}
+                </button>
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
       <div className="flex flex-wrap items-end gap-2 rounded border p-3">
         {g.status === "open" ? (
           <>
@@ -309,6 +426,17 @@ export function GalleryPanel({ bookingId }: { bookingId: string }) {
             </Button>
             <Button size="sm" variant="outline" disabled={busy || active} onClick={() => act(() => api(base, { method: "PATCH", json: { action: "close" } }), "Gallery closed")}>
               Close the gallery
+            </Button>
+            <Field label="New deadline">
+              <Input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />
+            </Field>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || !due}
+              onClick={() => act(() => api(base, { method: "PATCH", json: { action: "open", selection_due_at: new Date(due).toISOString() } }), "Deadline changed")}
+            >
+              Change the deadline
             </Button>
           </>
         ) : (

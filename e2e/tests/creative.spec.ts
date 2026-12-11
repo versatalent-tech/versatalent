@@ -2646,3 +2646,157 @@ test.describe('Creative proof galleries', () => {
     expect((await owner.api.patch(`${mine}/proofs/${pid}`, { data: { favourite: false } })).status()).toBe(409);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 5b: selections and paid extra edits
+// ---------------------------------------------------------------------------
+
+/** A reserved booking whose day is completed, with `images` proofs (and a video) in an open gallery */
+async function openGallery(admin: APIRequestContext, images: number, pkgOver: Record<string, unknown> = {}) {
+  const { slug, day, sessions } = await bookableDay(admin, {}, pkgOver);
+  const owner = await customer();
+  const b = await paidBooking(owner.api, slug, sessions[0]);
+  const proofs: string[] = [];
+  for (let i = 0; i < images; i++) proofs.push((await addImageProof(admin, b.id, `look-${i + 1}.jpg`)).id);
+  const video = Buffer.concat([VIDEO_HEAD, Buffer.alloc(512, 1)]);
+  const base = `/api/admin/creative/bookings/${b.id}/gallery`;
+  const v = (await (await admin.post(`${base}/proofs`, { data: { kind: 'video', filename: 'reel.mp4', content_type: 'video/mp4', size: video.length } })).json()).data;
+  await putTo(v.upload.url, video, 'video/mp4');
+  expect((await admin.post(`${base}/proofs/${v.id}/confirm`)).ok()).toBeTruthy();
+  await sql`UPDATE creative_production_days SET status = 'completed' WHERE id = ${day.id}`;
+  const opened = await admin.patch(base, { data: { action: 'open' } });
+  expect(opened.ok(), await opened.text()).toBeTruthy();
+  return { b, owner, proofs, videoId: v.id as string, base, mine: `/api/creative/bookings/${b.reference}/gallery` };
+}
+
+test.describe('Creative selections', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('choosing within and beyond the allowance, and paying for extra edits (Spec A tests 23, 27, 28)', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { b, owner, proofs, videoId, base, mine } = await openGallery(admin, 8);
+    const choose = (id: string, selected = true) => owner.api.patch(`${mine}/proofs/${id}`, { data: { selected } });
+    const view = async () => (await (await owner.api.get(mine)).json()).data;
+
+    // The package includes 5 photographs
+    let g = await view();
+    expect(g.selection).toMatchObject({ allowance: { included: 5, paidExtras: 0, total: 5 }, selected: 0, over: 0, state: 'choosing', canChoose: true });
+    expect((await choose(videoId)).status()).toBe(400);
+    expect((await owner.api.post(`${mine}/selection`, { data: { action: 'send' } })).status()).toBe(400);
+
+    // 7 chosen: 2 over, priced at the cheapest mix (2 × £20)
+    for (const id of proofs.slice(0, 7)) expect((await choose(id)).ok()).toBeTruthy();
+    g = await view();
+    expect(g.selection).toMatchObject({ selected: 7, over: 2, estimate: { photos: 2, pence: 4000 } });
+    // A complimentary proof doesn't count
+    await admin.patch(`${base}/proofs/${proofs[0]}`, { data: { complimentary: true } });
+    g = await view();
+    expect(g.selection).toMatchObject({ selected: 6, complimentary: 1, over: 1, estimate: { pence: 2000 } });
+    // What staff set replaces the package's allowance; and back again
+    expect((await (await admin.patch(base, { data: { action: 'allowance', included: 3 } })).json()).data.selection).toMatchObject({ allowance: { included: 3 }, overridden: true, over: 3 });
+    expect((await view()).selection.estimate.pence).toBe(6000);
+    await admin.patch(base, { data: { action: 'allowance', included: null } });
+
+    // Sent with 1 over: a payment request for it; nothing can change meanwhile
+    const sent = await owner.api.post(`${mine}/selection`, { data: { action: 'send' } });
+    expect(sent.ok(), await sent.text()).toBeTruthy();
+    expect((await sent.json()).data.selection).toMatchObject({ state: 'awaiting_payment', extraPhotos: 1, extraPence: 2000, canChoose: false, canReopen: true });
+    expect((await choose(proofs[7])).status()).toBe(409);
+    expect(await notificationsFor(watcher.id, `creative_selection:${b.id}:`)).toBe(1);
+    expect((await (await admin.get(base)).json()).data.editingStatus).toBe('selection_submitted');
+    const firstRequest = (await sql`SELECT request_id FROM creative_galleries WHERE booking_id = ${b.id}`)[0].request_id as string;
+    expect((await sql`SELECT reason, amount_pence, status FROM creative_payment_requests WHERE id = ${firstRequest}`)[0]).toMatchObject({ reason: '1 additional edited photograph', amount_pence: 2000, status: 'open' });
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('1 additional edited photograph');
+
+    // Changing their mind cancels the unpaid request
+    const changed = await owner.api.post(`${mine}/selection`, { data: { action: 'change' } });
+    expect((await changed.json()).data.selection).toMatchObject({ state: 'choosing', canChoose: true, request: null });
+    expect((await sql`SELECT status FROM creative_payment_requests WHERE id = ${firstRequest}`)[0].status).toBe('cancelled');
+
+    // 8 chosen, none free: 3 over, £60; the extra editing waits for payment
+    await admin.patch(`${base}/proofs/${proofs[0]}`, { data: { complimentary: false } });
+    await choose(proofs[7]);
+    const again = (await (await owner.api.post(`${mine}/selection`, { data: { action: 'send' } })).json()).data.selection;
+    expect(again).toMatchObject({ state: 'awaiting_payment', extraPhotos: 3, extraPence: 6000, request: { status: 'open', amountPence: 6000 } });
+    expect((await (await admin.get(base)).json()).data.selection.state).toBe('awaiting_payment');
+    const before = await getBooking(owner.api, b.reference);
+    const pay = await owner.api.post(`/api/creative/bookings/${b.reference}/payment-requests/${again.request.id}`);
+    expect(pay.ok(), await pay.text()).toBeTruthy();
+    const checkout = (await pay.json()).data.url.split('/pay/')[1] as string;
+    await settle(checkout, 'paid');
+    await webhook(checkout);
+    g = await view();
+    expect(g.selection).toMatchObject({ state: 'paid', canReopen: false, allowance: { total: 8, paidExtras: 3 } });
+    const after = await getBooking(owner.api, b.reference);
+    expect(after.totalPence).toBe(before.totalPence + 6000);
+    expect(after.items.find((i: any) => i.kind === 'extra').name).toBe('3 additional edited photographs');
+    // Paid can't be taken back by the customer
+    expect((await owner.api.post(`${mine}/selection`, { data: { action: 'change' } })).status()).toBe(409);
+
+    // Staff reopen: what was paid stays paid
+    const reopened = (await (await admin.patch(base, { data: { action: 'reopen_selection' } })).json()).data;
+    expect(reopened.selection).toMatchObject({ state: 'choosing', allowance: { total: 8, paidExtras: 3 }, over: 0 });
+    expect(reopened.editingStatus).toBe('proofs_ready');
+    const resent = (await (await owner.api.post(`${mine}/selection`, { data: { action: 'send' } })).json()).data.selection;
+    expect(resent).toMatchObject({ state: 'sent', extraPhotos: 0, request: null });
+  });
+
+  test('deadlines, reminders, a price to confirm, and nobody else', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    // A package whose only add-on isn't photographs: going over can't be priced online
+    const video = (await sql`SELECT id FROM creative_addons WHERE slug = 'extra-video'`)[0].id as string;
+    const { b, owner, proofs, base, mine } = await openGallery(admin, 3, { photos: 1, addon_ids: [video] });
+    await owner.api.patch(`${mine}/proofs/${proofs[0]}`, { data: { selected: true } });
+    await owner.api.patch(`${mine}/proofs/${proofs[1]}`, { data: { selected: true } });
+    let g = (await (await owner.api.get(mine)).json()).data;
+    expect(g.selection).toMatchObject({ allowance: { total: 1 }, over: 1, estimate: null });
+
+    // Nobody else
+    const stranger = await customer('E2E Stranger');
+    expect((await stranger.api.post(`${mine}/selection`, { data: { action: 'send' } })).status()).toBe(404);
+    expect((await stranger.api.patch(`${mine}/proofs/${proofs[2]}`, { data: { selected: true } })).status()).toBe(404);
+    const road = await createTeamUser('road_manager');
+    expect((await (await teamApi(road.email, road.password)).patch(base, { data: { action: 'allowance', included: 50 } })).status()).toBe(403);
+    await admin.patch(`${base}/proofs/${proofs[2]}`, { data: { hidden: true } });
+    expect((await owner.api.patch(`${mine}/proofs/${proofs[2]}`, { data: { selected: true } })).status()).toBe(404);
+
+    // Reminders: once within a day of the deadline, once when it passes
+    await sql`UPDATE creative_galleries SET selection_due_at = now() + interval '2 hours' WHERE booking_id = ${b.id}`;
+    await runCreativeChecks();
+    await runCreativeChecks();
+    expect(await notificationsFor(watcher.id, `creative_selection_due:${b.id}:`)).toBe(1);
+    await sql`UPDATE creative_galleries SET selection_due_at = now() - interval '1 minute' WHERE booking_id = ${b.id}`;
+    await runCreativeChecks();
+    await runCreativeChecks();
+    expect(await notificationsFor(watcher.id, `creative_selection_lapsed:${b.id}:`)).toBe(1);
+    // After the deadline nothing changes
+    expect((await owner.api.patch(`${mine}/proofs/${proofs[0]}`, { data: { selected: false } })).status()).toBe(409);
+    expect((await owner.api.post(`${mine}/selection`, { data: { action: 'send' } })).status()).toBe(409);
+    expect((await (await owner.api.get(mine)).json()).data.selection.canChoose).toBe(false);
+
+    // Staff extend it: sent with a price to confirm, no payment asked
+    const extended = await admin.patch(base, { data: { action: 'open', selection_due_at: new Date(Date.now() + 3 * 86_400_000).toISOString() } });
+    expect(extended.ok(), await extended.text()).toBeTruthy();
+    const sent = (await (await owner.api.post(`${mine}/selection`, { data: { action: 'send' } })).json()).data.selection;
+    expect(sent).toMatchObject({ state: 'price_to_confirm', request: null, canReopen: true });
+    expect((await sql`SELECT count(*)::int AS n FROM creative_payment_requests WHERE booking_id = ${b.id}`)[0].n).toBe(0);
+    g = (await (await admin.get(base)).json()).data;
+    expect(g.selection.state).toBe('price_to_confirm');
+    // Staff give the extra one free instead: the customer sends again within the allowance
+    await admin.patch(base, { data: { action: 'reopen_selection' } });
+    await admin.patch(`${base}/proofs/${proofs[1]}`, { data: { complimentary: true } });
+    const ok = (await (await owner.api.post(`${mine}/selection`, { data: { action: 'send' } })).json()).data.selection;
+    expect(ok).toMatchObject({ state: 'sent', selected: 1, complimentary: 1, over: 0 });
+  });
+});

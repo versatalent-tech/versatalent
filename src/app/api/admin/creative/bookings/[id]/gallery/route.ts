@@ -3,7 +3,7 @@ import { creativeAdminContext, creativeErrorResponse, isUuid } from '@/lib/creat
 import { parseBody } from '@/lib/crm/route-helpers';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { galleryActionSchema } from '@/lib/creative/gallery';
-import { galleryAction, getStaffGallery } from '@/lib/db/repositories/creative-galleries';
+import { galleryAction, getStaffGallery, setAllowance, staffReopenSelection } from '@/lib/db/repositories/creative-galleries';
 
 export const dynamic = 'force-dynamic';
 type Params = { params: Promise<{ id: string }> };
@@ -21,7 +21,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   }
 }
 
-/** PATCH { action: open, selection_due_at? } | { action: close } */
+/** PATCH { action: open, selection_due_at? } | { action: close } | { action: reopen_selection } | { action: allowance, included } */
 export async function PATCH(request: NextRequest, { params }: Params) {
   const ctx = await creativeAdminContext();
   if ('response' in ctx) return ctx.response;
@@ -29,8 +29,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (!isUuid(id)) return ApiErrors.NotFound('Booking');
   const body = await parseBody(request, galleryActionSchema);
   if ('response' in body) return body.response;
+  const a = body.data;
   try {
-    return successResponse(await galleryAction(id, body.data, ctx.actor), body.data.action === 'open' ? 'Proofs opened to the customer' : 'Gallery closed');
+    if (a.action === 'reopen_selection') return successResponse(await staffReopenSelection(id, ctx.actor), 'The customer can choose again');
+    if (a.action === 'allowance') return successResponse(await setAllowance(id, a.included, ctx.actor), 'Included photographs updated');
+    return successResponse(await galleryAction(id, a, ctx.actor), a.action === 'open' ? 'Proofs opened to the customer' : 'Gallery closed');
   } catch (error) {
     return creativeErrorResponse(error);
   }

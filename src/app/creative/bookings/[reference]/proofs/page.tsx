@@ -40,7 +40,7 @@ export default async function ProofsPage({ params }: { params: Promise<{ referen
     <>
       <PageIntro title="Your proofs">
         Booking {reference}.{" "}
-        {g?.selectionDueAt ? `Mark your favourites and leave comments by ${longDate(g.selectionDueAt)}, ${shortTime(g.selectionDueAt)}.` : ""}
+        {g?.selectionDueAt ? `Choose the photographs you’d like edited by ${longDate(g.selectionDueAt)}, ${shortTime(g.selectionDueAt)}. You can mark favourites and leave comments too.` : ""}
       </PageIntro>
       <div className="mx-auto max-w-6xl space-y-6 px-5 pb-24 md:px-8">
         <p>

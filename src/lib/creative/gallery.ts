@@ -66,18 +66,23 @@ export type ProofUpload = z.output<typeof proofUploadSchema>;
 export const galleryActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('open'), selection_due_at: z.iso.datetime({ offset: true }).optional() }),
   z.object({ action: z.literal('close') }),
+  z.object({ action: z.literal('reopen_selection') }),
+  z.object({ action: z.literal('allowance'), included: z.number().int().min(0).max(9999).nullable() }),
 ]);
 
 export const proofStaffPatchSchema = z
-  .object({ hidden: z.boolean().optional(), move: z.enum(['earlier', 'later']).optional() })
-  .refine((v) => v.hidden !== undefined || v.move !== undefined, 'Nothing to change');
+  .object({ hidden: z.boolean().optional(), move: z.enum(['earlier', 'later']).optional(), complimentary: z.boolean().optional() })
+  .refine((v) => v.hidden !== undefined || v.move !== undefined || v.complimentary !== undefined, 'Nothing to change');
 
 export const proofCustomerPatchSchema = z
   .object({
     favourite: z.boolean().optional(),
     comment: z.string().trim().max(1000, 'Comments can be up to 1,000 characters').nullable().optional(),
+    selected: z.boolean().optional(),
   })
-  .refine((v) => v.favourite !== undefined || v.comment !== undefined, 'Nothing to change');
+  .refine((v) => v.favourite !== undefined || v.comment !== undefined || v.selected !== undefined, 'Nothing to change');
+
+export const selectionActionSchema = z.object({ action: z.enum(['send', 'change']) });
 
 /** Why a gallery can't open yet, or null when it can */
 export function cannotOpen(g: { dayCompleted: boolean; reservationStatus: string; visibleReady: number }): string | null {

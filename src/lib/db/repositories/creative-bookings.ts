@@ -66,7 +66,10 @@ export type BookingErrorCode =
   | 'GALLERY_CANNOT_OPEN'
   | 'PROOF_UPLOAD_INVALID'
   | 'PROOF_LIMIT'
-  | 'MEDIA_STORAGE_OFF';
+  | 'MEDIA_STORAGE_OFF'
+  | 'SELECTION_CLOSED'
+  | 'SELECTION_EMPTY'
+  | 'SELECTION_VIDEO';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -109,6 +112,9 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   PROOF_UPLOAD_INVALID: ['That file didn’t arrive as expected. Please upload it again.', 400],
   PROOF_LIMIT: ['This gallery already has the most proofs allowed', 409],
   MEDIA_STORAGE_OFF: ['Media storage isn’t set up yet', 503],
+  SELECTION_CLOSED: ['Your selection can’t be changed now. Contact us if you need to change it.', 409],
+  SELECTION_EMPTY: ['Choose at least one photograph first', 400],
+  SELECTION_VIDEO: ['Videos aren’t chosen here: your package’s edited videos come as agreed', 400],
   QUOTE_CLOSED: ['This quotation can no longer be accepted. Please contact us for an updated one.', 409],
   QUOTE_MODEL_UNAVAILABLE: ['A model in this quotation is no longer free on that date. We’ve been told and will send you an updated quotation.', 409],
   REQUEST_CLOSED: ['This payment request has already been paid or cancelled', 409],

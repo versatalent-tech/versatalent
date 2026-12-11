@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Heart, Loader2, MessageSquare, Play, X } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronLeft, ChevronRight, Heart, Loader2, MessageSquare, Play, X } from "lucide-react";
 import { FormError, buttonClass, inputClass } from "./AccountForms";
-import type { CustomerGallery, Proof } from "@/lib/db/repositories/creative-galleries";
+import type { CustomerGallery, Proof, Selection } from "@/lib/db/repositories/creative-galleries";
+
+const gbp = (pence: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", minimumFractionDigits: pence % 100 ? 2 : 0 }).format(pence / 100);
 
 async function send(url: string, init?: RequestInit) {
   const res = await fetch(url, { cache: "no-store", ...init }).catch(() => null);
@@ -25,27 +28,59 @@ export function ProofGallery({ initial }: { initial: CustomerGallery }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [onlyFavourites, setOnlyFavourites] = useState(false);
+  // Proofs with a change on its way; and a counter so only the latest reply is shown
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const latest = useRef(0);
   const base = `/api/creative/bookings/${g.reference}/gallery`;
 
   const refresh = useCallback(() => {
-    send(base).then(setG).catch((e) => setError(e.message));
+    const n = ++latest.current;
+    send(base)
+      .then((data) => n === latest.current && setG(data))
+      .catch((e) => setError(e.message));
   }, [base]);
   useEffect(() => {
     const t = setInterval(refresh, REFRESH_MS);
     return () => clearInterval(t);
   }, [refresh]);
 
-  const update = async (p: Proof, change: { favourite?: boolean; comment?: string | null }) => {
-    setBusy(p.id);
+  const selection = async (action: "send" | "change") => {
+    setBusy(action);
     setError(null);
     try {
-      setG(await send(`${base}/proofs/${p.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) }));
+      const n = ++latest.current;
+      const data = await send(`${base}/selection`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      if (n === latest.current) setG(data);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const update = async (p: Proof, change: { favourite?: boolean; comment?: string | null; selected?: boolean }) => {
+    setPending((s) => new Set(s).add(p.id));
+    setError(null);
+    // Show a tick or heart at once; the reply brings the counts
+    if (change.selected !== undefined || change.favourite !== undefined) {
+      const { comment: _comment, ...flags } = change;
+      setG((cur) => ({ ...cur, proofs: cur.proofs.map((x) => (x.id === p.id ? { ...x, ...flags } : x)) }));
+    }
+    const n = ++latest.current;
+    try {
+      const data = await send(`${base}/proofs/${p.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change) });
+      if (n === latest.current) setG(data);
       return true;
     } catch (e) {
       setError((e as Error).message);
+      refresh();
       return false;
     } finally {
-      setBusy(null);
+      setPending((s) => {
+        const next = new Set(s);
+        next.delete(p.id);
+        return next;
+      });
     }
   };
 
@@ -55,6 +90,7 @@ export function ProofGallery({ initial }: { initial: CustomerGallery }) {
   return (
     <div className="space-y-6">
       {error && <FormError>{error}</FormError>}
+      <SelectionBar s={g.selection} reference={g.reference} busy={busy} onSend={() => selection("send")} saving={pending.size > 0} onChange={() => selection("change")} />
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-300">
         <p>
           {g.proofs.length} proof{g.proofs.length === 1 ? "" : "s"} · {favourites} favourite{favourites === 1 ? "" : "s"}
@@ -82,9 +118,18 @@ export function ProofGallery({ initial }: { initial: CustomerGallery }) {
                   </span>
                 )}
               </button>
+              {p.selected && (
+                <span className="absolute left-2 top-2 inline-flex items-center gap-1 bg-gold px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-black">
+                  <Check className="h-3 w-3" aria-hidden />
+                  {p.complimentary ? "Chosen · free" : "Chosen"}
+                </span>
+              )}
               <div className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs text-gray-300">
                 <span>{p.reference.slice(-3)}{p.comment ? <MessageSquare className="ml-1 inline h-3 w-3 text-gold" aria-label="Commented" /> : null}</span>
-                <FavouriteButton proof={p} busy={busy === p.id} onToggle={() => update(p, { favourite: !p.favourite })} />
+                <span className="flex items-center gap-1">
+                  {p.kind === "image" && g.selection.canChoose && <ChooseButton proof={p} busy={pending.has(p.id)} onToggle={() => update(p, { selected: !p.selected })} />}
+                  <FavouriteButton proof={p} busy={pending.has(p.id)} onToggle={() => update(p, { favourite: !p.favourite })} />
+                </span>
               </div>
             </li>
           ))}
@@ -95,13 +140,97 @@ export function ProofGallery({ initial }: { initial: CustomerGallery }) {
         <Lightbox
           proofs={g.proofs}
           index={open}
-          busy={busy}
+          pending={pending}
           onIndex={setOpen}
           onClose={() => setOpen(null)}
           onUpdate={update}
+          canChoose={g.selection.canChoose}
         />
       )}
     </div>
+  );
+}
+
+/** Where the choice stands, what going over costs, and sending it */
+function SelectionBar({
+  s,
+  reference,
+  busy,
+  saving,
+  onSend,
+  onChange,
+}: {
+  s: Selection;
+  reference: string;
+  busy: string | null;
+  saving: boolean;
+  onSend: () => void;
+  onChange: () => void;
+}) {
+  const total = s.selected + s.complimentary;
+  return (
+    <section aria-labelledby="selection-heading" className="sticky top-[120px] z-30 border border-gold/60 bg-black/95 p-4 backdrop-blur" data-testid="selection-bar">
+      <h2 id="selection-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">
+        Your photographs to edit
+      </h2>
+      {s.state === "choosing" ? (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-200" aria-live="polite">
+            <strong className="text-white">{s.selected}</strong> of {s.allowance.total} included chosen
+            {s.complimentary > 0 ? ` · ${s.complimentary} free` : ""}
+            {s.over > 0
+              ? s.estimate
+                ? ` · ${s.over} extra: ${gbp(s.estimate.pence)}${s.estimate.photos > s.over ? ` (covers ${s.estimate.photos}, so you can choose ${s.estimate.photos - s.over} more)` : ""}`
+                : ` · ${s.over} extra: we’ll send you a price`
+              : s.selected < s.allowance.total
+                ? ` · ${s.allowance.total - s.selected} more to choose`
+                : ""}
+          </p>
+          {s.canChoose && (
+            <button type="button" onClick={onSend} disabled={busy !== null || saving || total === 0} className={buttonClass}>
+              {busy === "send" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {s.over > 0 && s.estimate ? `Send, and pay ${gbp(s.estimate.pence)}` : "Send my selection"}
+            </button>
+          )}
+          {!s.canChoose && <p className="w-full text-sm text-gray-400">The deadline has passed. Contact us if you still need to choose.</p>}
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-200" aria-live="polite">
+          <p>
+            {s.state === "awaiting_payment" && (
+              <>
+                Selection sent: {total} photographs. Pay {gbp(s.extraPence)} for the {s.extraPhotos} extra and we’ll edit them with the rest.{" "}
+                <Link href={`/creative/bookings/${reference}`} className="text-gold underline">Pay on your booking page</Link>
+              </>
+            )}
+            {s.state === "price_to_confirm" && <>Selection sent: {total} photographs. We’ll send you a price for the {s.over} beyond what’s included.</>}
+            {s.state === "paid" && <>Selection sent and the extra edits paid. We’re editing your {total} photographs.</>}
+            {s.state === "sent" && <>Selection sent: {total} photographs. We’re editing them now.</>}
+          </p>
+          {s.canReopen && (
+            <button type="button" onClick={onChange} disabled={busy !== null} className="border border-white/30 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:border-gold">
+              Change my selection
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ChooseButton({ proof, busy, onToggle, large = false }: { proof: Proof; busy: boolean; onToggle: () => void; large?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={busy}
+      aria-pressed={proof.selected}
+      aria-label={proof.selected ? `Unchoose ${proof.reference}` : `Choose ${proof.reference} to edit`}
+      className={`inline-flex items-center gap-1 ${large ? "border border-white/25 px-3 py-2 text-sm" : "border border-white/20 px-1.5 py-0.5"} ${proof.selected ? "border-gold bg-gold text-black" : "text-gray-200 hover:text-white"}`}
+    >
+      <Check className="h-4 w-4" aria-hidden />
+      {large ? (proof.selected ? "Chosen to edit" : "Choose to edit") : <span className="sr-only">{proof.selected ? "Chosen" : "Choose"}</span>}
+    </button>
   );
 }
 
@@ -124,17 +253,19 @@ function FavouriteButton({ proof, busy, onToggle, large = false }: { proof: Proo
 function Lightbox({
   proofs,
   index,
-  busy,
+  pending,
   onIndex,
   onClose,
   onUpdate,
+  canChoose,
 }: {
   proofs: Proof[];
   index: number;
-  busy: string | null;
+  pending: ReadonlySet<string>;
   onIndex: (i: number) => void;
   onClose: () => void;
-  onUpdate: (p: Proof, change: { favourite?: boolean; comment?: string | null }) => Promise<boolean>;
+  onUpdate: (p: Proof, change: { favourite?: boolean; comment?: string | null; selected?: boolean }) => Promise<boolean>;
+  canChoose: boolean;
 }) {
   const p = proofs[index];
   const [comment, setComment] = useState(p.comment ?? "");
@@ -190,7 +321,10 @@ function Lightbox({
       </div>
       <div className="mx-auto mt-3 w-full max-w-2xl space-y-2">
         <div className="flex items-center justify-between gap-3">
-          <FavouriteButton proof={p} busy={busy === p.id} onToggle={() => onUpdate(p, { favourite: !p.favourite })} large />
+          <span className="flex flex-wrap items-center gap-2">
+            {p.kind === "image" && canChoose && <ChooseButton proof={p} busy={pending.has(p.id)} onToggle={() => onUpdate(p, { selected: !p.selected })} large />}
+            <FavouriteButton proof={p} busy={pending.has(p.id)} onToggle={() => onUpdate(p, { favourite: !p.favourite })} large />
+          </span>
           {p.kind === "video" && <span className="text-xs uppercase tracking-wider text-gray-400">Preview</span>}
         </div>
         <form
@@ -211,7 +345,7 @@ function Lightbox({
               className={`${inputClass} mt-0`}
             />
           </label>
-          <button type="submit" className={buttonClass} disabled={busy === p.id || comment.trim() === (p.comment ?? "")}>
+          <button type="submit" className={buttonClass} disabled={pending.has(p.id) || comment.trim() === (p.comment ?? "")}>
             Save comment
           </button>
         </form>
