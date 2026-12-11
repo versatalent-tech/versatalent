@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, api, errorMessage, selectClass } from "@/components/crm/shared";
-import { Pill, gbp, londonDate, londonDateTime, londonTime, pct, type CatalogueData } from "./shared";
+import { Pill, useCreativeViewer, gbp, londonDate, londonDateTime, londonTime, pct, type CatalogueData } from "./shared";
 import { QUOTE_STATUS_LABELS, quoteMargin, quoteTotals, type QuoteStatus } from "@/lib/creative/quotes";
 import type { AdminQuote } from "@/lib/db/repositories/creative-quotes";
 
@@ -113,6 +113,8 @@ export function QuoteEditor({ id, catalogue }: { id: string; catalogue: Catalogu
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sentLink, setSentLink] = useState<{ url: string; mailto: string } | null>(null);
+  // Internal costs and the margin are admins' (the server leaves them out for managers and keeps them on save)
+  const money = !!useCreativeViewer()?.money;
 
   const load = useCallback(async () => {
     try {
@@ -303,7 +305,7 @@ export function QuoteEditor({ id, catalogue }: { id: string; catalogue: Catalogu
           </p>
         </fieldset>
 
-        <fieldset disabled={closed} className="rounded-lg border border-dashed bg-gray-50 p-4">
+        {money && <fieldset disabled={closed} className="rounded-lg border border-dashed bg-gray-50 p-4">
           <legend className="px-1 text-sm font-semibold">Internal costs (staff only)</legend>
           {draft.internal_costs.map((c, i) => (
             <div key={i} className="mb-2 flex gap-2">
@@ -317,7 +319,7 @@ export function QuoteEditor({ id, catalogue }: { id: string; catalogue: Catalogu
             Costs {gbp(totals.costsPence)} · contribution {gbp(totals.contributionPence)} · margin {totals.marginBp === null ? "—" : pct(totals.marginBp)}
             {totals.marginBp !== null && totals.marginBp < target && ` (below the ${pct(target)} target)`}
           </p>
-        </fieldset>
+        </fieldset>}
 
         <fieldset disabled={closed} className="rounded-lg border bg-white p-4">
           <legend className="px-1 text-sm font-semibold">Terms</legend>

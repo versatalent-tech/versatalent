@@ -27,7 +27,7 @@ const putSchema = z.object({ key: z.enum(CONTENT_KEYS), value: z.unknown() });
 
 // PUT /api/admin/creative/content - save one block { key, value }
 export async function PUT(request: NextRequest) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const body = await parseBody(request, putSchema);
   if ('response' in body) return body.response;

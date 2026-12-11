@@ -45,11 +45,12 @@ export type Permission =
   | 'portal.manage' // admins only: talent logins, artist perks, profile approvals
   | 'venue.manage' // POS, NFC, VIP, content: the existing admin sections
   | 'settings.manage' // admins only: platform settings and feature flags
-  // VersaTalent Creative: admins only until Finance and Production Staff roles are added
+  // VersaTalent Creative (step 4e): managers run productions; road managers see their crew days
   | 'creative.view'
-  | 'creative.manage' // packages, production days, bookings, quotations
-  | 'creative.finance' // payments, refunds, costs, model and supplier pay, reports
-  | 'creative.production'; // assigned productions, briefs, media uploads
+  | 'creative.manage' // running productions: days' rosters and crew, bookings, briefs, garments, quotations
+  | 'creative.setup' // admins only: catalogue, website content, creating and editing days, publishing
+  | 'creative.finance' // admins only: payments, refunds, costs, margins, model and supplier pay
+  | 'creative.production'; // call sheets and garments of the days someone is on as crew
 
 const ROLE_PERMISSIONS: Record<TeamRole, readonly Permission[] | '*'> = {
   admin: '*',
@@ -68,8 +69,11 @@ const ROLE_PERMISSIONS: Record<TeamRole, readonly Permission[] | '*'> = {
     'crm.view',
     'crm.edit',
     'enquiries.view',
+    'creative.view',
+    'creative.manage',
+    'creative.production',
   ],
-  road_manager: ['dashboard.view', 'talents.view', 'events.view', 'bookings.view', 'bookings.logistics', 'availability.view', 'availability.edit'],
+  road_manager: ['dashboard.view', 'talents.view', 'events.view', 'bookings.view', 'bookings.logistics', 'availability.view', 'availability.edit', 'creative.production'],
 };
 
 export function isTeamRole(role: string | undefined | null): role is TeamRole {

@@ -7,7 +7,7 @@ import { createPackage } from '@/lib/db/repositories/creative-catalogue';
 
 // POST /api/admin/creative/packages - a new package (starts as a draft)
 export async function POST(request: NextRequest) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const body = await parseBody(request, packageCreateSchema);
   if ('response' in body) return body.response;

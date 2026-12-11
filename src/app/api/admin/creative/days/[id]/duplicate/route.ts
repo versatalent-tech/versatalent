@@ -8,7 +8,7 @@ import { londonLocalToInstant } from '@/lib/time/london';
 
 // POST /api/admin/creative/days/[id]/duplicate - copy the day and its session plan to another date (as a draft, without models)
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Production day');

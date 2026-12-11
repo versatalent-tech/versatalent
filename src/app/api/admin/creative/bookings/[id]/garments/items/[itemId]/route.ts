@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { creativeAdminContext, creativeErrorResponse, isUuid } from '@/lib/creative/route-helpers';
+import { creativeGarmentContext, creativeErrorResponse, isUuid } from '@/lib/creative/route-helpers';
 import { parseBody } from '@/lib/crm/route-helpers';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { getAdminGarments, removeGarment, updateGarment } from '@/lib/db/repositories/creative-garments';
@@ -9,10 +9,10 @@ type Params = { params: Promise<{ id: string; itemId: string }> };
 
 // PUT { item } - staff correct an item
 export async function PUT(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
-  if ('response' in ctx) return ctx.response;
   const { id, itemId } = await params;
   if (!isUuid(id) || !isUuid(itemId)) return ApiErrors.NotFound('Item');
+  const ctx = await creativeGarmentContext(id, 'manage');
+  if ('response' in ctx) return ctx.response;
   const body = await parseBody(request, garmentItemSchema);
   if ('response' in body) return body.response;
   try {
@@ -24,10 +24,10 @@ export async function PUT(request: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(_request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
-  if ('response' in ctx) return ctx.response;
   const { id, itemId } = await params;
   if (!isUuid(id) || !isUuid(itemId)) return ApiErrors.NotFound('Item');
+  const ctx = await creativeGarmentContext(id, 'manage');
+  if ('response' in ctx) return ctx.response;
   try {
     await removeGarment({ bookingId: id, actor: ctx.actor }, itemId);
     return successResponse(await getAdminGarments(id), 'Removed');

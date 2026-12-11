@@ -8,7 +8,7 @@ type Params = { params: Promise<{ id: string; expenseId: string }> };
 
 // POST (multipart: file) - attach or replace the receipt
 export async function POST(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id, expenseId } = await params;
   if (!isUuid(id) || !isUuid(expenseId)) return ApiErrors.NotFound('Expense');
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, { params }: Params) {
 
 // GET - download the receipt (never shown inline)
 export async function GET(_request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id, expenseId } = await params;
   if (!isUuid(id) || !isUuid(expenseId)) return ApiErrors.NotFound('Receipt');

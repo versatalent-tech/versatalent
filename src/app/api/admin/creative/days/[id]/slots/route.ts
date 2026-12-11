@@ -14,7 +14,7 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZo
 
 // PUT /api/admin/creative/days/[id]/slots - lay out the day's sessions (replaces the current plan)
 export async function PUT(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Production day');
@@ -45,7 +45,7 @@ const slotStatusSchema = z.object({ slot_id: z.string().uuid(), status: z.enum([
 
 // PATCH /api/admin/creative/days/[id]/slots - open or close one slot
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Production day');

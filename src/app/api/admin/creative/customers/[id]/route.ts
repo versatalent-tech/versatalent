@@ -7,7 +7,7 @@ const bodySchema = z.object({ status: z.enum(['active', 'disabled']) });
 
 // PATCH /api/admin/creative/customers/:id { status } - disabling signs the customer out everywhere
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Customer');

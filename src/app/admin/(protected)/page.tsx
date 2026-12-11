@@ -190,6 +190,26 @@ function NextBookingsCard({ bookings }: { bookings: Booking[] }) {
   );
 }
 
+/**
+ * VersaTalent Creative for managers (running productions) and road managers
+ * (their crew days), shown only while Creative is switched on: the endpoint
+ * refuses when it's off or the person has no access.
+ */
+function CreativeQuickLink({ manager }: { manager: boolean }) {
+  const [on, setOn] = useState(false);
+  const href = manager ? "/admin/creative" : "/admin/productions";
+  useEffect(() => {
+    fetch(manager ? "/api/admin/creative/viewer" : "/api/admin/creative/my-days").then((r) => setOn(r.ok)).catch(() => setOn(false));
+  }, [manager]);
+  if (!on) return null;
+  return (
+    <Link href={href} className="flex items-center gap-3 rounded-lg border bg-white p-4 transition-shadow hover:shadow-md">
+      <Camera className="h-5 w-5 flex-shrink-0 text-gold" />
+      <span className="font-medium">{manager ? "VersaTalent Creative" : "My productions"}</span>
+    </Link>
+  );
+}
+
 function AttentionList({ items }: { items: DashboardAttentionItem[] }) {
   return (
     <section>
@@ -283,6 +303,7 @@ function ScopedView({
       <section>
         <h2 className="mb-3 text-lg font-semibold">{canUseCrm ? "Bookings & sales" : "Bookings"}</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <CreativeQuickLink manager={canUseCrm} />
           {SECTIONS[0].links
             .filter((link) => canUseCrm || link.href === "/admin/bookings" || link.href === "/admin/availability")
             .map((link) => {

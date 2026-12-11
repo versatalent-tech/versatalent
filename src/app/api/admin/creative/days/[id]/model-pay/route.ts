@@ -7,7 +7,7 @@ import { confirmModelPay } from '@/lib/db/repositories/creative-running';
 
 // POST { roster_id, confirm } - confirm a model's pay for the day (or undo it)
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Day');

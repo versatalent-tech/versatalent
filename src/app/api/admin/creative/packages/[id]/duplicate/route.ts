@@ -7,7 +7,7 @@ import { duplicatePackage } from '@/lib/db/repositories/creative-catalogue';
 
 // POST /api/admin/creative/packages/[id]/duplicate - a draft copy under a new address
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Package');

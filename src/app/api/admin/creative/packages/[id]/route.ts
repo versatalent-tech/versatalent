@@ -9,7 +9,7 @@ type Params = { params: Promise<{ id: string }> };
 
 // GET /api/admin/creative/packages/[id] - a package with every version
 export async function GET(_request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Package');
@@ -19,7 +19,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
 
 // PUT /api/admin/creative/packages/[id] - save an edit as a new version (existing bookings keep theirs)
 export async function PUT(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Package');
@@ -35,7 +35,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
 
 // PATCH /api/admin/creative/packages/[id] - publish, unpublish, archive, feature or reorder
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Package');

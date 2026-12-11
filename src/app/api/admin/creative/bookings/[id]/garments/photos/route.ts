@@ -1,15 +1,15 @@
 import { NextRequest } from 'next/server';
-import { creativeAdminContext, creativeErrorResponse, isUuid } from '@/lib/creative/route-helpers';
+import { creativeGarmentContext, creativeErrorResponse, isUuid } from '@/lib/creative/route-helpers';
 import { addGarmentPhoto } from '@/lib/db/repositories/creative-garments';
 import { MAX_BRIEF_FILE_BYTES } from '@/lib/creative/brief';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 
 // POST (multipart: file, kind = product|condition|issue, garment_id?, issue_id?) - staff photos
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
-  if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Booking');
+  const ctx = await creativeGarmentContext(id, 'handle');
+  if ('response' in ctx) return ctx.response;
   const form = await request.formData().catch(() => null);
   const file = form?.get('file');
   if (!(file instanceof File) || file.size === 0) return ApiErrors.BadRequest('Choose a photo');

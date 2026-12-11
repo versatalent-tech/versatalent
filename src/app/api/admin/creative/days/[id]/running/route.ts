@@ -1,3 +1,4 @@
+import { runningForRole } from '@/lib/creative/access';
 import { NextRequest } from 'next/server';
 import { creativeAdminContext, creativeErrorResponse, isUuid } from '@/lib/creative/route-helpers';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
@@ -30,7 +31,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const options = Object.fromEntries(
       await Promise.all(substitutions.filter((s) => s.status === 'open' && !s.replacement).map(async (s) => [s.id, await replacementOptions(s.id)]))
     );
-    return successResponse({ assignments, expenses, modelPay, finance, substitutions, replacementOptions: options, suppliers, team });
+    return successResponse(runningForRole({ assignments, expenses, modelPay, finance, substitutions, replacementOptions: options, suppliers, team }, ctx.session.role));
   } catch (error) {
     return creativeErrorResponse(error);
   }

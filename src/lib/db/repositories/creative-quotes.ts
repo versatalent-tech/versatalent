@@ -419,6 +419,12 @@ export async function expireQuotes(now = new Date()): Promise<number> {
 }
 
 // ---------------------------------------------------------------------------
+/** The internal costs of a quote's latest version (kept when someone who can't see them saves) */
+export async function latestInternalCosts(id: string): Promise<InternalCost[]> {
+  const rows = await sql`SELECT internal_costs FROM creative_quotation_versions WHERE quotation_id = ${id} ORDER BY version DESC LIMIT 1`;
+  return (rows[0]?.internal_costs as InternalCost[] | undefined) ?? [];
+}
+
 // Customer
 // ---------------------------------------------------------------------------
 

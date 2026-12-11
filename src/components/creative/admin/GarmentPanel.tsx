@@ -145,7 +145,11 @@ function IssueEditor({ issue, base, onDone }: { issue: GarmentIssue; base: strin
 }
 
 /** Garments for a remote booking: receive, condition, issues, return */
-export function GarmentPanel({ bookingId, email, name }: { bookingId: string; email: string; name: string }) {
+/**
+ * Staff garment handling for one booking. In crew mode (road managers on the day, step 4e)
+ * there are no customer emails and no outcomes or amounts on issues: those stay with managers.
+ */
+export function GarmentPanel({ bookingId, email = "", name = "", crew = false }: { bookingId: string; email?: string; name?: string; crew?: boolean }) {
   const [v, setV] = useState<GarmentView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -203,9 +207,9 @@ export function GarmentPanel({ bookingId, email, name }: { bookingId: string; em
   const open = v.issues.filter((i) => i.status !== "closed");
 
   return (
-    <section aria-labelledby="garments-admin-heading" className="mt-5 space-y-3" data-testid="garment-panel">
+    <section aria-labelledby={`garments-admin-heading-${bookingId}`} className="mt-5 space-y-3" data-testid="garment-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id="garments-admin-heading" className="font-semibold">Garments</h3>
+        <h3 id={`garments-admin-heading-${bookingId}`} className="font-semibold">Garments</h3>
         <Pill className={STATUS_STYLES[v.status]}>{GARMENT_STATUS_LABELS[v.status].replace("Waiting for you to send them", "Waiting for the customer")}</Pill>
         <span className="text-sm text-gray-600">
           {v.dueAt && `due ${londonDateTime(v.dueAt)} · `}declared {gbp(v.declaredTotalPence)} (cover {gbp(v.settings.liabilityCapPence)})
@@ -220,7 +224,7 @@ export function GarmentPanel({ bookingId, email, name }: { bookingId: string; em
         {s?.returnedAt && <li>Returned {londonDateTime(s.returnedAt)} · {s.returnPackaging ? `${s.returnPackaging} · ` : ""}{s.returnCourier ? `${s.returnCourier} ` : ""}{s.returnTracking}{s.returnConfirmedAt ? ` · arrived ${londonDateTime(s.returnConfirmedAt)}` : ""}</li>}
       </ul>
 
-      <div className="flex flex-wrap gap-2">
+      {!crew && <div className="flex flex-wrap gap-2">
         {(
           [
             ["instructions", "Email: how to send"],
@@ -236,7 +240,7 @@ export function GarmentPanel({ bookingId, email, name }: { bookingId: string; em
             </a>
           </Button>
         ))}
-      </div>
+      </div>}
 
       {!received && (
         <div className="flex flex-wrap items-end gap-2">
@@ -253,7 +257,7 @@ export function GarmentPanel({ bookingId, email, name }: { bookingId: string; em
         <p className="text-sm text-gray-600">No items registered yet.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[560px] text-sm">
             <thead>
               <tr className="text-left text-gray-500">
                 <th className="py-1 pr-2 font-medium">Item</th>
@@ -356,7 +360,14 @@ export function GarmentPanel({ bookingId, email, name }: { bookingId: string; em
             <ul className="space-y-2">
               {v.issues.map((i) => (
                 <li key={i.id}>
-                  <IssueEditor key={`${i.id}:${i.status}:${i.outcome}`} issue={i} base={base} onDone={(text, ok) => (setMsg({ ok, text }), ok && load())} />
+                  {crew ? (
+                    <p className="rounded border p-2 text-sm">
+                      <strong>{ISSUE_KIND_LABELS[i.kind as keyof typeof ISSUE_KIND_LABELS] ?? i.kind}</strong>
+                      {i.garmentName && ` · ${i.garmentName}`}: {i.description} <span className="text-gray-500">({i.status})</span>
+                    </p>
+                  ) : (
+                    <IssueEditor key={`${i.id}:${i.status}:${i.outcome}`} issue={i} base={base} onDone={(text, ok) => (setMsg({ ok, text }), ok && load())} />
+                  )}
                   <p className="mt-1 flex flex-wrap gap-2 text-xs">
                     {v.photos.filter((p) => p.issueId === i.id).map((p) => (
                       <a key={p.id} href={`/api/creative/garment-photos/${p.id}`} className="inline-flex items-center gap-1 underline">

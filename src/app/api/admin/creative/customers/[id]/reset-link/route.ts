@@ -8,7 +8,7 @@ import { ApiErrors, successResponse } from '@/lib/utils/api-response';
  * a new password (24 hours). Shown once, to send by hand; earlier links stop working.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Customer');

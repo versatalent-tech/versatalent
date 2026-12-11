@@ -26,7 +26,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
 
 // PATCH /api/admin/creative/days/[id]/roster/[rosterId] - paid hours for the model on this day
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id, rosterId } = await params;
   if (!isUuid(id) || !isUuid(rosterId)) return ApiErrors.NotFound('Model');

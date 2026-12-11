@@ -2,22 +2,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { can, type Permission } from './permissions.ts';
 
-const NEW_ADMIN_ONLY: Permission[] = [
-  'availability.manage',
-  'settings.manage',
-  'creative.view',
-  'creative.manage',
-  'creative.finance',
-  'creative.production',
-];
+const NEW_ADMIN_ONLY: Permission[] = ['availability.manage', 'settings.manage', 'creative.setup', 'creative.finance'];
 
 test('admins can do everything new', () => {
   for (const p of [...NEW_ADMIN_ONLY, 'availability.view' as const]) assert.equal(can('admin', p), true, p);
 });
 
-test('Creative, settings and availability management are admin-only for now', () => {
+test('Creative setup, Creative money, settings and availability management are admin-only', () => {
   for (const role of ['manager', 'road_manager', 'staff', 'artist', 'vip', undefined, null, '']) {
     for (const p of NEW_ADMIN_ONLY) assert.equal(can(role, p), false, `${role} ${p}`);
+  }
+});
+
+test('Creative 4e: managers run productions; road managers only their crew days', () => {
+  for (const p of ['creative.view', 'creative.manage', 'creative.production'] as const) assert.equal(can('manager', p), true, p);
+  assert.equal(can('road_manager', 'creative.production'), true);
+  for (const p of ['creative.view', 'creative.manage'] as const) assert.equal(can('road_manager', p), false, p);
+  for (const role of ['staff', 'artist', 'vip', undefined]) {
+    for (const p of ['creative.view', 'creative.manage', 'creative.production'] as const) assert.equal(can(role, p), false, `${role} ${p}`);
   }
 });
 

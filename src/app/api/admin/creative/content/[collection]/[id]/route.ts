@@ -15,7 +15,7 @@ async function target(params: Params['params']) {
 
 // PUT /api/admin/creative/content/[collection]/[id]
 export async function PUT(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const t = await target(params);
   if (!t) return ApiErrors.NotFound('Item');
@@ -31,7 +31,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
 
 // DELETE /api/admin/creative/content/[collection]/[id]
 export async function DELETE(_request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const t = await target(params);
   if (!t) return ApiErrors.NotFound('Item');

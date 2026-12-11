@@ -85,7 +85,7 @@ export default async function BookingPage({
         {b.packageName} · {b.dayTitle} · {longDate(b.sessionStartsAt)}, {shortTime(b.sessionStartsAt)}–{shortTime(b.sessionEndsAt)}
       </PageIntro>
       <div className="mx-auto max-w-6xl space-y-10 px-5 pb-24 md:px-8">
-        <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} briefApproved={brief?.status === "approved" || !!brief?.approved}
+        <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} briefApproved={brief?.status === "approved" || !!brief?.approved} balancePaid={b.paidPence - b.refundedPence >= b.totalPence}
           garments={garments?.applies ? { received: !!garments.shipment?.receivedAt, returned: !!garments.shipment?.returnConfirmedAt } : undefined}
         />
 

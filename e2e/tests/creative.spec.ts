@@ -165,7 +165,7 @@ const detail = async (admin: APIRequestContext, id: string) => (await (await adm
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Creative admin', () => {
-  test('is hidden until switched on, and only admins reach it', async () => {
+  test('is hidden until switched on; managers get it without money, road managers not at all', async () => {
     const admin = await adminApi();
     const manager = await createTeamUser('manager');
     const managerApi = await teamApi(manager.email, manager.password);
@@ -179,8 +179,13 @@ test.describe('Creative admin', () => {
     await setFlag(true);
     expect((await admin.get('/api/admin/creative/catalogue')).status()).toBe(200);
     expect((await anon.get('/api/admin/creative/catalogue')).status()).toBe(401);
-    expect((await managerApi.get('/api/admin/creative/catalogue')).status()).toBe(403);
+    // Step 4e: managers read the catalogue without commission, margins or model rates; setup stays with admins
+    const forManager = await managerApi.get('/api/admin/creative/catalogue');
+    expect(forManager.status()).toBe(200);
+    expect((await forManager.json()).data.defaults).toMatchObject({ commissionBp: null, targetMarginBp: null, hourlyPence: null });
     expect((await managerApi.post('/api/admin/creative/days', { data: dayBody(testDate()) })).status()).toBe(403);
+    const road = await createTeamUser('road_manager');
+    expect((await (await teamApi(road.email, road.password)).get('/api/admin/creative/catalogue')).status()).toBe(403);
   });
 
   test('the launch catalogue is seeded from the spec, with estimates marked', async () => {
@@ -669,13 +674,15 @@ test.describe('Creative public pages', () => {
     expect((await sql`SELECT internal_notes FROM creative_enquiries WHERE id = ${row.id}`)[0].internal_notes).toBe('Call back Tuesday');
   });
 
-  test('page content is admin-only; testimonials and portfolio need consent', async () => {
+  test('page content is edited by admins only; testimonials and portfolio need consent', async () => {
     const admin = await adminApi();
     const anon = await anonymousApi();
     const manager = await createTeamUser('manager');
     const managerApi = await teamApi(manager.email, manager.password);
-    expect((await managerApi.get('/api/admin/creative/content')).status()).toBe(403);
-    expect((await managerApi.get('/api/admin/creative/enquiries')).status()).toBe(403);
+    // Managers read it (quotes use the booking terms) and answer enquiries, but don't edit the website
+    expect((await managerApi.get('/api/admin/creative/content')).status()).toBe(200);
+    expect((await managerApi.put('/api/admin/creative/content', { data: { key: 'intro', value: { heading: 'x', text: 'y' } } })).status()).toBe(403);
+    expect((await managerApi.get('/api/admin/creative/enquiries')).status()).toBe(200);
     expect((await anon.put('/api/admin/creative/content', { data: { key: 'intro', value: { heading: 'x', text: 'y' } } })).status()).toBe(401);
 
     // Edit the introduction
@@ -1851,7 +1858,10 @@ test.describe('Creative running the day', () => {
     expect((await running(admin, day.id)).finance.actual.modelPence).toBe(0);
     const manager = await createTeamUser('manager');
     const mgr = await teamApi(manager.email, manager.password);
-    expect((await mgr.get(`/api/admin/creative/days/${day.id}/running`)).status()).toBe(403);
+    // Managers run the day without model pay, expenses or costs
+    const forManager = (await (await mgr.get(`/api/admin/creative/days/${day.id}/running`)).json()).data;
+    expect(forManager).toMatchObject({ modelPay: [], expenses: [], finance: null });
+    expect((await mgr.post(`/api/admin/creative/days/${day.id}/model-pay`, { data: { roster_id: line.rosterId, confirm: true } })).status()).toBe(403);
   });
 
   test('the call sheet: admins and the day’s crew only, with no customer contact details', async () => {
@@ -2191,8 +2201,9 @@ test.describe('Creative quotations', () => {
     expect((await sql`SELECT sent_at FROM creative_quotation_versions WHERE quotation_id = ${d.id}`)[0].sent_at).toBeNull();
 
     // Staff only
-    const manager = await createTeamUser('manager');
-    expect((await (await teamApi(manager.email, manager.password)).get('/api/admin/creative/quotes')).status()).toBe(403);
+    // Managers make quotations; road managers don't
+    const road = await createTeamUser('road_manager');
+    expect((await (await teamApi(road.email, road.password)).get('/api/admin/creative/quotes')).status()).toBe(403);
   });
 
   test('extra payment requests: paid once by card, shown on the receipt; cancelled ones can’t be paid', async () => {
@@ -2207,8 +2218,8 @@ test.describe('Creative quotations', () => {
     const made = await admin.post(base, { data: { reason: 'Return postage for your garments', amount_pence: 1_200, due_date: londonDay(7 * 86_400_000) } });
     expect(made.status(), await made.text()).toBe(201);
     const requestId = (await made.json()).data.id as string;
-    const manager = await createTeamUser('manager');
-    expect((await (await teamApi(manager.email, manager.password)).post(base, { data: { reason: 'Nope', amount_pence: 1_000 } })).status()).toBe(403);
+    const road = await createTeamUser('road_manager');
+    expect((await (await teamApi(road.email, road.password)).post(base, { data: { reason: 'Nope', amount_pence: 1_000 } })).status()).toBe(403);
     expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('data-testid="payment-request"');
 
     // Two payment pages opened, both paid: counted once, the second flagged for a refund
@@ -2248,5 +2259,196 @@ test.describe('Creative quotations', () => {
     // Someone else's booking
     const stranger = await customer();
     expect((await stranger.api.post(`/api/creative/bookings/${b.reference}/payment-requests/${requestId}`)).status()).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Step 4e: team access and money owed
+// ---------------------------------------------------------------------------
+
+test.describe('Creative team access', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('managers run productions without refunds, margins or model pay', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const managerUser = await createTeamUser('manager');
+    const mgr = await teamApi(managerUser.email, managerUser.password);
+    const { slug, day, sessions, pkgId } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0]);
+    const model = await creativeModel(admin);
+    expect((await mgr.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } })).status()).toBe(201);
+
+    // The day: no costing, prices, model rates or takings for managers
+    const forAdmin = (await (await admin.get(`/api/admin/creative/days/${day.id}`)).json()).data;
+    expect(forAdmin.costing).not.toBeNull();
+    const forMgr = (await (await mgr.get(`/api/admin/creative/days/${day.id}`)).json()).data;
+    expect(forMgr).toMatchObject({ costing: null, scenarios: [], breakEven: [] });
+    expect(forMgr.day).toMatchObject({ studioPence: null, equipmentPence: null, minMarginBp: null, depositBp: null });
+    expect(forMgr.roster[0]).toMatchObject({ name: model.name, hourlyPence: null, commissionBp: null });
+    expect(forMgr.bookingSummary.paidPence).toBeNull();
+    expect(JSON.stringify(forMgr.confirmation)).not.toMatch(/margin|revenue/i);
+    const around = (ms: number) => encodeURIComponent(new Date(new Date(forAdmin.day.startsAt).getTime() + ms).toISOString());
+    const list = (await (await mgr.get(`/api/admin/creative/days?from=${around(-86_400_000)}&to=${around(86_400_000)}`)).json()).data;
+    expect(list.find((d: any) => d.id === day.id)).toMatchObject({ studioPence: null, minRevenuePence: null });
+
+    // Setup and money are refused on the server
+    const date = forAdmin.day.startsAt.slice(0, 10);
+    expect((await mgr.put(`/api/admin/creative/days/${day.id}`, { data: dayBody(date) })).status()).toBe(403);
+    expect((await mgr.patch(`/api/admin/creative/days/${day.id}`, { data: { published: false } })).status()).toBe(403);
+    expect((await mgr.patch(`/api/admin/creative/days/${day.id}`, { data: { status: 'postponed' } })).status()).toBe(403);
+    expect((await mgr.patch(`/api/admin/creative/days/${day.id}`, { data: { status: 'confirmed', override_reason: 'Because' } })).status()).toBe(403);
+    expect((await mgr.put(`/api/admin/creative/days/${day.id}/slots`, { data: { session_minutes: 45, breaks: [] } })).status()).toBe(403);
+    expect((await mgr.post(`/api/admin/creative/days/${day.id}/duplicate`, { data: { date: testDate() } })).status()).toBe(403);
+    expect((await mgr.patch(`/api/admin/creative/packages/${pkgId}`, { data: { status: 'archived' } })).status()).toBe(403);
+    expect((await mgr.post(`/api/admin/creative/days/${day.id}/expenses`, { data: { category: 'catering', description: 'Lunch', amount_pence: 1000, stage: 'actual' } })).status()).toBe(403);
+    expect((await mgr.post(`/api/admin/creative/bookings/${b.id}/refunds`, { data: { amount_pence: 100, reference: uniq('R'), reason: 'nope' } })).status()).toBe(403);
+    expect((await mgr.post(`/api/admin/creative/bookings/${b.id}/payments`, { data: { amount_pence: 100, reference: uniq('BACS') } })).status()).toBe(403);
+    expect((await mgr.post(`/api/admin/creative/bookings/${b.id}/cancel`, { data: { reason: 'nope' } })).status()).toBe(403);
+
+    // A booking without its refunds
+    const booking = (await (await mgr.get(`/api/admin/creative/bookings/${b.id}`)).json()).data;
+    expect(booking.reference).toBe(b.reference);
+    expect(booking.refunds).toBeUndefined();
+    expect(booking).toMatchObject({ refundedPence: null, refundDuePence: null });
+
+    // Confirming: a day whose costs need checking goes to an admin, without showing the margin
+    await sql`UPDATE creative_production_days SET studio_pence = 5000000, margin_override_reason = NULL WHERE id = ${day.id}`;
+    const blocked = await mgr.patch(`/api/admin/creative/days/${day.id}`, { data: { status: 'confirmed' } });
+    expect(blocked.status()).toBe(409);
+    const blockedBody = await blocked.json();
+    expect(blockedBody.code).toBe('ADMIN_NEEDED');
+    expect(JSON.stringify(blockedBody)).not.toMatch(/\d+%|£/);
+    await sql`UPDATE creative_production_days SET studio_pence = 0 WHERE id = ${day.id}`;
+    const confirmed = await mgr.patch(`/api/admin/creative/days/${day.id}`, { data: { status: 'confirmed' } });
+    expect(confirmed.ok(), await confirmed.text()).toBeTruthy();
+
+    // Quotations: no internal costs or margin; a manager's save keeps the admin's costs
+    const q = await draftQuote(admin, owner.email, quoteVersion(testDate()));
+    const quote = (await (await mgr.get(`/api/admin/creative/quotes/${q.id}`)).json()).data;
+    expect(quote.versions[0]).toMatchObject({ internalCosts: [], margin: null });
+    expect(JSON.stringify(quote)).not.toContain('SECRET-COST');
+    const saved = await mgr.put(`/api/admin/creative/quotes/${q.id}/version`, { data: { ...quoteVersion(testDate()), internal_costs: [], discount_pence: 0 } });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+    const kept = (await sql`SELECT internal_costs FROM creative_quotation_versions WHERE quotation_id = ${q.id} ORDER BY version DESC LIMIT 1`)[0].internal_costs;
+    expect(JSON.stringify(kept)).toContain('SECRET-COST');
+
+    // Call sheets for every day
+    expect((await mgr.get(`/admin/call-sheets/${day.id}`)).status()).toBe(200);
+    // Who the screens are for
+    expect((await (await mgr.get('/api/admin/creative/viewer')).json()).data).toMatchObject({ role: 'manager', setup: false, money: false });
+  });
+
+  test('road managers see only the call sheets and garments of their crew days', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const roadUser = await createTeamUser('road_manager');
+    const road = await teamApi(roadUser.email, roadUser.password);
+    const a = await bookableDay(admin);
+    const b = await bookableDay(admin);
+    const owner = await customer();
+    const mine = await paidBooking(owner.api, a.slug, a.sessions[0], { method: 'remote' });
+    const other = await paidBooking(owner.api, b.slug, b.sessions[0], { method: 'remote' });
+    const date = (await sql`SELECT to_char(starts_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') AS d FROM creative_production_days WHERE id = ${a.day.id}`)[0].d as string;
+    const crew = await admin.post(`/api/admin/creative/days/${a.day.id}/crew`, { data: crewBody(date, { user_id: roadUser.id, name: 'Rita Road', role: 'runner', status: 'booked' }) });
+    expect(crew.status(), await crew.text()).toBe(201);
+
+    // My productions: their day only, garments by reference and brand, no customer details
+    const days = (await (await road.get('/api/admin/creative/my-days')).json()).data;
+    expect(days.map((d: any) => d.id)).toEqual([a.day.id]);
+    expect(days[0].garments.map((g: any) => g.reference)).toEqual([mine.reference]);
+    expect(JSON.stringify(days)).not.toContain(owner.email);
+    expect(await html(road, '/admin/productions')).not.toContain('Not found');
+
+    // Garments on their day: see and handle; adding items stays with managers; another day: refused
+    const base = (id: string) => `/api/admin/creative/bookings/${id}/garments`;
+    expect((await road.get(base(mine.id))).status()).toBe(200);
+    expect((await road.patch(base(mine.id), { data: { expected_on: date } })).status()).toBe(200);
+    expect((await road.post(base(mine.id), { data: { name: 'Coat', sku: null, size: null, colour: null, quantity: 1, declared_value_pence: 1000, handling_notes: null } })).status()).toBe(403);
+    expect((await road.get(base(other.id))).status()).toBe(403);
+    expect((await road.patch(base(other.id), { data: { expected_on: date } })).status()).toBe(403);
+
+    // Call sheets: their day only
+    expect((await road.get(`/admin/call-sheets/${a.day.id}`)).status()).toBe(200);
+    expect((await road.get(`/admin/call-sheets/${b.day.id}`)).status()).toBe(404);
+
+    // Nothing else of Creative
+    for (const path of [`/api/admin/creative/bookings/${mine.id}`, '/api/admin/creative/bookings', `/api/admin/creative/days/${a.day.id}`, '/api/admin/creative/quotes', '/api/admin/creative/money-owed', '/api/admin/creative/viewer', '/api/admin/creative/enquiries']) {
+      expect((await road.get(path)).status(), path).toBe(403);
+    }
+    // Taken off the crew: the day goes too
+    const assignmentId = (await sql`SELECT id FROM creative_assignments WHERE day_id = ${a.day.id} AND user_id = ${roadUser.id}`)[0].id as string;
+    await sql`UPDATE creative_assignments SET status = 'cancelled' WHERE id = ${assignmentId}`;
+    expect((await (await road.get('/api/admin/creative/my-days')).json()).data).toEqual([]);
+    expect((await road.get(base(mine.id))).status()).toBe(403);
+  });
+
+  test('money owed: balances and requests for managers, refunds due for admins too', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const managerUser = await createTeamUser('manager');
+    const mgr = await teamApi(managerUser.email, managerUser.password);
+    const { slug, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const late = await paidBooking(owner.api, slug, sessions[0]);
+    const soon = await paidBooking(owner.api, slug, sessions[1]);
+    const gone = await paidBooking(owner.api, slug, sessions[2]);
+    await sql`UPDATE creative_bookings SET payment_deadline = now() - interval '1 day' WHERE id = ${late.id}`;
+    await sql`UPDATE creative_bookings SET payment_deadline = now() + interval '3 days' WHERE id = ${soon.id}`;
+    const req = await admin.post(`/api/admin/creative/bookings/${soon.id}/payment-requests`, { data: { reason: 'Additional edit', amount_pence: 2_500, due_date: londonDay(-2 * 86_400_000) } });
+    expect(req.status(), await req.text()).toBe(201);
+    expect((await admin.post(`/api/admin/creative/bookings/${gone.id}/cancel`, { data: { reason: 'Customer asked' } })).ok()).toBeTruthy();
+
+    const mine = (lines: any[]) => lines.filter((l) => [late.reference, soon.reference, gone.reference].includes(l.reference));
+    const forAdmin = (await (await admin.get('/api/admin/creative/money-owed')).json()).data;
+    expect(forAdmin.refundsShown).toBe(true);
+    const lines = mine(forAdmin.lines);
+    expect(lines.find((l: any) => l.kind === 'balance' && l.reference === late.reference)).toMatchObject({ state: 'overdue', amountPence: late.totalPence - late.paidPence });
+    expect(lines.find((l: any) => l.kind === 'balance' && l.reference === soon.reference)).toMatchObject({ state: 'due_soon' });
+    expect(lines.find((l: any) => l.kind === 'request')).toMatchObject({ reference: soon.reference, amountPence: 2_500, state: 'overdue', reason: 'Additional edit' });
+    expect(lines.find((l: any) => l.kind === 'refund')).toMatchObject({ reference: gone.reference, amountPence: gone.paidPence });
+    expect(lines.find((l: any) => l.kind === 'balance' && l.reference === gone.reference)).toBeUndefined();
+
+    const forMgr = (await (await mgr.get('/api/admin/creative/money-owed')).json()).data;
+    expect(forMgr.refundsShown).toBe(false);
+    expect(forMgr.lines.filter((l: any) => l.kind === 'refund')).toEqual([]);
+    expect(mine(forMgr.lines).map((l: any) => l.kind).sort()).toEqual(['balance', 'balance', 'request']);
+
+    // Paying clears it
+    const pay = await owner.api.post(`/api/creative/bookings/${late.reference}/pay`);
+    expect(pay.ok(), await pay.text()).toBeTruthy();
+    const checkoutId = (await pay.json()).data.url.split('/pay/')[1] as string;
+    await settle(checkoutId, 'paid');
+    await webhook(checkoutId);
+    const after = mine((await (await admin.get('/api/admin/creative/money-owed')).json()).data.lines);
+    expect(after.find((l: any) => l.reference === late.reference)).toBeUndefined();
+  });
+
+  test('the customer’s progress runs to Ready for production, then Production completed', async () => {
+    const admin = await adminApi();
+    const { slug, day, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0], { payment_choice: 'full' });
+    const page = () => html(owner.api, `/creative/bookings/${b.reference}`);
+    let text = await page();
+    expect(text).toContain('Ready for production');
+    expect(text).not.toContain('Done: </span>Ready for production');
+    // Confirmed, paid in full and the brief approved: ready
+    await sql`UPDATE creative_production_days SET status = 'confirmed' WHERE id = ${day.id}`;
+    await sql`INSERT INTO creative_briefs (booking_id, status) VALUES (${b.id}, 'approved') ON CONFLICT (booking_id) DO UPDATE SET status = 'approved'`;
+    text = await page();
+    expect(text).toContain('Done: </span>Ready for production');
+    expect(text).not.toContain('Done: </span>Production completed');
+    await sql`UPDATE creative_production_days SET status = 'completed' WHERE id = ${day.id}`;
+    text = await page();
+    expect(text).toContain('Done: </span>Production completed');
   });
 });

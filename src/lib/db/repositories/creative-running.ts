@@ -717,8 +717,18 @@ export interface CallSheet {
 }
 
 /** Admins, and team members booked or proposed as crew on the day */
+/** On the crew (not cancelled) of the day this booking is on */
+export async function isCrewForBooking(userId: string, bookingId: string): Promise<boolean> {
+  const rows = await sql`
+    SELECT 1 FROM creative_bookings b JOIN creative_assignments a ON a.day_id = b.day_id
+    WHERE b.id = ${bookingId} AND a.user_id = ${userId} AND a.status <> 'cancelled' LIMIT 1
+  `;
+  return rows.length > 0;
+}
+
 export async function canOpenCallSheet(user: { id: string; role: string }, dayId: string): Promise<boolean> {
-  if (user.role === 'admin') return true;
+  // Admins and managers run productions; anyone else only for days they're crew on (step 4e)
+  if (user.role === 'admin' || user.role === 'manager') return true;
   const rows = await sql`SELECT 1 FROM creative_assignments WHERE day_id = ${dayId} AND user_id = ${user.id} AND status <> 'cancelled'`;
   return rows.length > 0;
 }
@@ -795,4 +805,53 @@ export async function getCallSheet(dayId: string): Promise<CallSheet | null> {
       };
     }),
   };
+}
+
+// ---------------------------------------------------------------------------
+// The days someone is on as crew (road managers' "My productions", step 4e)
+// ---------------------------------------------------------------------------
+
+export interface CrewDay {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  locationName: string | null;
+  role: string;
+  /** Remote bookings with garments: brand and reference only, never customers' contact details */
+  garments: { bookingId: string; reference: string; brand: string | null; status: string }[];
+}
+
+export async function listCrewDays(userId: string): Promise<CrewDay[]> {
+  const days = await sql`
+    SELECT DISTINCT ON (d.starts_at, d.id) d.id, d.title, d.starts_at, d.ends_at, d.status, l.name AS location_name, a.role
+    FROM creative_assignments a
+    JOIN creative_production_days d ON d.id = a.day_id
+    LEFT JOIN creative_locations l ON l.id = d.location_id
+    WHERE a.user_id = ${userId} AND a.status <> 'cancelled'
+      AND d.status NOT IN ('draft', 'cancelled') AND d.ends_at > now() - interval '14 days'
+    ORDER BY d.starts_at, d.id
+  `;
+  if (!days.length) return [];
+  const bookings = await sql`
+    SELECT b.id, b.reference, b.day_id, c.brand FROM creative_bookings b JOIN creative_customers c ON c.id = b.customer_id
+    WHERE b.day_id = ANY(${days.map((d) => d.id)}::uuid[]) AND b.method = 'remote'
+      AND b.reservation_status IN ('reserved', 'postponed', 'needs_resolution')
+    ORDER BY b.reference
+  `;
+  const { getAdminGarments } = await import('./creative-garments');
+  const statuses = new Map(await Promise.all(bookings.map(async (b) => [b.id as string, (await getAdminGarments(b.id)).status] as const)));
+  return days.map((d) => ({
+    id: d.id,
+    title: d.title,
+    startsAt: new Date(d.starts_at).toISOString(),
+    endsAt: new Date(d.ends_at).toISOString(),
+    status: d.status,
+    locationName: d.location_name,
+    role: d.role,
+    garments: bookings
+      .filter((b) => b.day_id === d.id)
+      .map((b) => ({ bookingId: b.id, reference: b.reference, brand: b.brand, status: statuses.get(b.id) ?? 'not_registered' })),
+  }));
 }

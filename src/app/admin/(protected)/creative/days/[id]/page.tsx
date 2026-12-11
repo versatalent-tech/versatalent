@@ -22,6 +22,7 @@ import {
   londonTime,
   pct,
   useCatalogue,
+  useCreativeViewer,
 } from "@/components/creative/admin/shared";
 import type { DayDetail } from "@/lib/db/repositories/creative-days";
 
@@ -55,6 +56,10 @@ export default function CreativeDayPage() {
   const [sessionMinutes, setSessionMinutes] = useState("45");
   const [breaks, setBreaks] = useState<{ start: string; minutes: string }[]>([]);
   const [talentId, setTalentId] = useState("");
+  // Day setup and money are admins'; managers run the day (the server enforces both)
+  const viewer = useCreativeViewer();
+  const setup = !!viewer?.setup;
+  const money = !!viewer?.money;
 
   const load = useCallback(async () => {
     try {
@@ -91,7 +96,7 @@ export default function CreativeDayPage() {
   const confirmDay = () => {
     if (!detail) return;
     let reason: string | null = null;
-    const atRisk = detail.costing.status === "below_warning" || (detail.costing.status === "no_revenue" && detail.costing.totalCostsPence > 0);
+    const atRisk = !!detail.costing && (detail.costing.status === "below_warning" || (detail.costing.status === "no_revenue" && detail.costing.totalCostsPence > 0));
     if (atRisk && !detail.day.marginOverrideReason) {
       reason = window.prompt(
         detail.costing.status === "no_revenue" ? "There are no paid bookings yet, so the day runs at a loss. Why go ahead? (recorded)" : "The expected margin is below the warning level. Why go ahead? (recorded)"
@@ -123,8 +128,8 @@ export default function CreativeDayPage() {
       }
       actions={
         <>
-          {!closed && <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil className="mr-2 h-4 w-4" />Edit</Button>}
-          <Button
+          {setup && !closed && <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil className="mr-2 h-4 w-4" />Edit</Button>}
+          {setup && <Button
             variant="outline"
             onClick={() => {
               const date = window.prompt("Copy to which date? (YYYY-MM-DD)");
@@ -132,7 +137,7 @@ export default function CreativeDayPage() {
             }}
           >
             <Copy className="mr-2 h-4 w-4" />Duplicate
-          </Button>
+          </Button>}
         </>
       }
     >
@@ -200,18 +205,18 @@ export default function CreativeDayPage() {
           </div>
           {!closed && (
             <div className="flex flex-wrap gap-2">
-              {day.status === "draft" && <Button size="sm" disabled={busy} onClick={() => setStatus({ status: "open" }, "Open for reservations")}>Open for reservations</Button>}
-              {day.status !== "draft" && !day.published && <Button size="sm" disabled={busy} onClick={() => setStatus({ published: true }, "Published")}>Publish</Button>}
-              {day.published && <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ published: false }, "Unpublished")}>Unpublish</Button>}
+              {setup && day.status === "draft" && <Button size="sm" disabled={busy} onClick={() => setStatus({ status: "open" }, "Open for reservations")}>Open for reservations</Button>}
+              {setup && day.status !== "draft" && !day.published && <Button size="sm" disabled={busy} onClick={() => setStatus({ published: true }, "Published")}>Publish</Button>}
+              {setup && day.published && <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ published: false }, "Unpublished")}>Unpublish</Button>}
               {day.status !== "confirmed" && day.status !== "draft" && <Button size="sm" disabled={busy} onClick={confirmDay}>Confirm production</Button>}
-              {(day.status === "open" || day.status === "confirmed") && <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ status: "closed" }, "Bookings closed")}>Close bookings</Button>}
-              {day.status !== "draft" && day.status !== "postponed" && <Button size="sm" variant="outline" disabled={busy} onClick={() => window.confirm(`Postpone this day?${detail.bookingSummary.reserved ? ` Its ${detail.bookingSummary.reserved} paid booking(s) become postponed: offer each customer another session from Bookings.` : ""}${detail.bookingSummary.held ? " Customers part-way through paying lose their hold." : ""}`) && setStatus({ status: "postponed" }, "Postponed")}>Postpone</Button>}
+              {setup && (day.status === "open" || day.status === "confirmed") && <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ status: "closed" }, "Bookings closed")}>Close bookings</Button>}
+              {setup && day.status !== "draft" && day.status !== "postponed" && <Button size="sm" variant="outline" disabled={busy} onClick={() => window.confirm(`Postpone this day?${detail.bookingSummary.reserved ? ` Its ${detail.bookingSummary.reserved} paid booking(s) become postponed: offer each customer another session from Bookings.` : ""}${detail.bookingSummary.held ? " Customers part-way through paying lose their hold." : ""}`) && setStatus({ status: "postponed" }, "Postponed")}>Postpone</Button>}
               {(day.status === "confirmed" || day.status === "closed") && new Date(day.endsAt) < new Date() && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => setStatus({ status: "completed" }, "Completed")}>Mark completed</Button>
               )}
-              <Button size="sm" variant="outline" className="text-red-700" disabled={busy} onClick={() => window.confirm(`Cancel this production day? Its models are freed.${detail.bookingSummary.reserved + detail.bookingSummary.postponed + detail.bookingSummary.needsResolution ? ` Every booking is cancelled, and ${gbp(detail.bookingSummary.paidPence)} paid shows as refunds due.` : ""} This can’t be undone.`) && setStatus({ status: "cancelled", published: false }, "Cancelled")}>
+              {setup && <Button size="sm" variant="outline" className="text-red-700" disabled={busy} onClick={() => window.confirm(`Cancel this production day? Its models are freed.${detail.bookingSummary.reserved + detail.bookingSummary.postponed + detail.bookingSummary.needsResolution ? ` Every booking is cancelled, and ${gbp(detail.bookingSummary.paidPence)} paid shows as refunds due.` : ""} This can’t be undone.`) && setStatus({ status: "cancelled", published: false }, "Cancelled")}>
                 Cancel day
-              </Button>
+              </Button>}
             </div>
           )}
         </div>
@@ -232,7 +237,7 @@ export default function CreativeDayPage() {
         {/* Sessions */}
         <section className="rounded-lg border bg-white p-4" aria-labelledby="sessions-heading">
           <h2 id="sessions-heading" className="mb-3 text-lg font-semibold">Sessions</h2>
-          {!closed && (
+          {setup && !closed && (
             <form
               className="mb-4 space-y-3 rounded bg-gray-50 p-3"
               onSubmit={(e) => {
@@ -267,7 +272,7 @@ export default function CreativeDayPage() {
                   <span className={s.kind === "break" ? "text-gray-500" : s.status === "closed" ? "text-gray-400 line-through" : undefined}>
                     {londonTime(s.startsAt)}–{londonTime(s.endsAt)} {s.kind === "break" ? "Break" : "Session"}
                   </span>
-                  {s.kind === "session" && !closed && (
+                  {setup && s.kind === "session" && !closed && (
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => api(`/api/admin/creative/days/${id}/slots`, { method: "PATCH", json: { slot_id: s.id, status: s.status === "open" ? "closed" : "open" } }), "Saved")}>
                       {s.status === "open" ? "Close" : "Reopen"}
                     </Button>
@@ -313,13 +318,13 @@ export default function CreativeDayPage() {
                   <div>
                     <div className="font-medium">{m.name}</div>
                     <div className="text-xs text-gray-500">
-                      {gbp(m.hourlyPence)}/h · {m.directEngagement ? "direct" : `${pct(m.commissionBp)} commission`} · schedule: {m.entryStatus ?? "—"}
+                      {money && `${gbp(m.hourlyPence)}/h · ${m.directEngagement ? "direct" : `${pct(m.commissionBp)} commission`} · `}schedule: {m.entryStatus ?? "—"}
                       {m.paidMinutes !== null && ` · ${m.paidMinutes / 60} paid hours`}
                     </div>
                   </div>
                   {!closed && (
                     <div className="flex gap-1">
-                      <Button
+                      {money && <Button
                         size="sm"
                         variant="ghost"
                         disabled={busy}
@@ -332,7 +337,7 @@ export default function CreativeDayPage() {
                         }}
                       >
                         Hours
-                      </Button>
+                      </Button>}
                       <Button size="sm" variant="ghost" className="text-red-700" disabled={busy} onClick={() => window.confirm(`Take ${m.name} off this day? Their time is freed.`) && run(() => api(`/api/admin/creative/days/${id}/roster/${m.id}`, { method: "DELETE" }), "Removed")}>
                         Remove
                       </Button>
@@ -345,8 +350,8 @@ export default function CreativeDayPage() {
         </section>
       </div>
 
-      {/* Costing */}
-      <section className="mt-6 rounded-lg border bg-white p-4" aria-labelledby="costing-heading">
+      {/* Costing (admins only: managers get no costing from the server) */}
+      {costing && <section className="mt-6 rounded-lg border bg-white p-4" aria-labelledby="costing-heading">
         <h2 id="costing-heading" className="text-lg font-semibold">Profitability</h2>
         <p className="mb-3 text-xs text-gray-500">
           Contribution before overheads and corporation tax — not profit. Model costs are net pay, so retained commission isn’t counted twice. Paid bookings appear here once online booking is on.
@@ -416,7 +421,7 @@ export default function CreativeDayPage() {
             )}
           </div>
         </div>
-      </section>
+      </section>}
 
       <DayRunning dayId={day.id} dayStartsAt={day.startsAt} dayEndsAt={day.endsAt} refreshKey={detail} />
 

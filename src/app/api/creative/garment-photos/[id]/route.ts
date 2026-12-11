@@ -4,6 +4,7 @@ import { getTeamSession } from '@/lib/middleware/auth';
 import { can } from '@/lib/auth/permissions';
 import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
 import { readGarmentPhoto } from '@/lib/db/repositories/creative-garments';
+import { isCrewForBooking } from '@/lib/db/repositories/creative-running';
 import { isValidUUID } from '@/lib/utils/validation';
 
 export const dynamic = 'force-dynamic';
@@ -19,10 +20,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (!isValidUUID(id)) return notFound();
   try {
     const [customer, team] = await Promise.all([getCustomerSession(), getTeamSession()]);
-    const staff = !!team && can(team.role, 'creative.manage') && (await isFeatureEnabled('creative_admin'));
-    if (!customer && !staff) return notFound();
+    const creativeOn = !!team && (await isFeatureEnabled('creative_admin'));
+    const staff = creativeOn && can(team!.role, 'creative.manage');
+    // Road managers: photos of bookings on the days they're crew on
+    const crew = creativeOn && !staff && can(team!.role, 'creative.production');
+    if (!customer && !staff && !crew) return notFound();
     const file = await readGarmentPhoto(id);
-    if (!file || !(staff || file.customerId === customer?.id)) return notFound();
+    const allowed = !!file && (staff || file.customerId === customer?.id || (crew && (await isCrewForBooking(team!.userId, file.bookingId))));
+    if (!file || !allowed) return notFound();
     const asciiName = file.filename.replace(/[^\x20-\x7e]/g, '_');
     return new NextResponse(file.data, {
       headers: {

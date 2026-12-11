@@ -7,7 +7,7 @@ import { saveLocation } from '@/lib/db/repositories/creative-catalogue';
 
 // PUT /api/admin/creative/locations/[id]
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Location');

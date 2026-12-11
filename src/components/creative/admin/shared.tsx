@@ -3,25 +3,46 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, FileText, Globe, Inbox, LayoutDashboard, MapPin, Package, PlusSquare, Users, Ticket, UserRound } from "lucide-react";
+import { CalendarDays, FileText, Globe, Inbox, PoundSterling, LayoutDashboard, MapPin, Package, PlusSquare, Users, Ticket, UserRound } from "lucide-react";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
 import { api, errorMessage } from "@/components/crm/shared";
 import type { CreativeAddon, CreativeLocation, CreativeModel, CreativePackage, CreativeSupplier } from "@/lib/db/repositories/creative-catalogue";
 
-const TABS = [
+const TABS: { href: string; label: string; icon: typeof CalendarDays; setup?: true }[] = [
   { href: "/admin/creative", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/creative/days", label: "Production days", icon: CalendarDays },
-  { href: "/admin/creative/packages", label: "Packages", icon: Package },
-  { href: "/admin/creative/addons", label: "Add-ons", icon: PlusSquare },
-  { href: "/admin/creative/models", label: "Models", icon: Users },
-  { href: "/admin/creative/places", label: "Studios & suppliers", icon: MapPin },
+  { href: "/admin/creative/packages", label: "Packages", icon: Package, setup: true },
+  { href: "/admin/creative/addons", label: "Add-ons", icon: PlusSquare, setup: true },
+  { href: "/admin/creative/models", label: "Models", icon: Users, setup: true },
+  { href: "/admin/creative/places", label: "Studios & suppliers", icon: MapPin, setup: true },
   { href: "/admin/creative/bookings", label: "Bookings", icon: Ticket },
+  { href: "/admin/creative/money-owed", label: "Money owed", icon: PoundSterling },
   { href: "/admin/creative/customers", label: "Customers", icon: UserRound },
   { href: "/admin/creative/enquiries", label: "Enquiries", icon: Inbox },
   { href: "/admin/creative/quotes", label: "Quotations", icon: FileText },
-  { href: "/admin/creative/website", label: "Website", icon: Globe },
+  { href: "/admin/creative/website", label: "Website", icon: Globe, setup: true },
 ];
+
+export interface CreativeViewer {
+  role: string;
+  /** Catalogue, website and day setup (admins) */
+  setup: boolean;
+  /** Refunds, costs, margins and model pay (admins) */
+  money: boolean;
+}
+
+let viewerCache: Promise<CreativeViewer | null> | null = null;
+
+/** What the signed-in team member may do in Creative; null while loading. The server checks every request regardless. */
+export function useCreativeViewer(): CreativeViewer | null {
+  const [viewer, setViewer] = useState<CreativeViewer | null>(null);
+  useEffect(() => {
+    viewerCache ??= api<CreativeViewer>("/api/admin/creative/viewer").catch(() => null);
+    viewerCache.then(setViewer);
+  }, []);
+  return viewer;
+}
 
 /** Page frame for VersaTalent Creative admin: header, title, actions and section tabs */
 export function CreativeShell({
@@ -36,6 +57,8 @@ export function CreativeShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const viewer = useCreativeViewer();
+  const tabs = TABS.filter((t) => !t.setup || viewer?.setup);
   const isActive = (href: string) => (href === "/admin/creative" ? pathname === href : pathname.startsWith(href));
   return (
     <SimpleMainLayout>
@@ -51,7 +74,7 @@ export function CreativeShell({
             {actions && <div className="flex flex-shrink-0 flex-wrap gap-2">{actions}</div>}
           </div>
           <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Creative sections">
-            {TABS.map((tab) => {
+            {tabs.map((tab) => {
               const Icon = tab.icon;
               return (
                 <Link

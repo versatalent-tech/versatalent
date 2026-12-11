@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { dayForRole } from '@/lib/creative/access';
 import { creativeAdminContext, creativeErrorResponse, dayInterval } from '@/lib/creative/route-helpers';
 import { parseBody } from '@/lib/crm/route-helpers';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
@@ -14,12 +15,12 @@ export async function GET(request: NextRequest) {
   if ('response' in ctx) return ctx.response;
   const range = readRange(request.nextUrl.searchParams);
   if (!range) return ApiErrors.BadRequest('Choose a date range of up to 400 days');
-  return successResponse(await listDays(range));
+  return successResponse((await listDays(range)).map((d) => dayForRole(d as unknown as Record<string, unknown>, ctx.session.role)));
 }
 
 // POST /api/admin/creative/days - a new production day (a draft until opened and published)
 export async function POST(request: NextRequest) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const body = await parseBody(request, dayCreateSchema);
   if ('response' in body) return body.response;

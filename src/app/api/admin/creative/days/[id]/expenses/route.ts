@@ -7,7 +7,7 @@ import { saveExpense, type ExpenseInput } from '@/lib/db/repositories/creative-r
 
 // POST /api/admin/creative/days/:id/expenses - add a cost line
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Day');

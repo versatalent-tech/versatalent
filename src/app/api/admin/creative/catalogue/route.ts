@@ -1,6 +1,7 @@
 import { creativeAdminContext } from '@/lib/creative/route-helpers';
 import { addonMarginWarning, listAddons, listCreativeModels, listLocations, listPackages, listSuppliers } from '@/lib/db/repositories/creative-catalogue';
 import { getFeatureFlags, getPlatformSettings } from '@/lib/db/repositories/platform-settings';
+import { catalogueForRole } from '@/lib/creative/access';
 import { successResponse } from '@/lib/utils/api-response';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,7 @@ export async function GET() {
     getFeatureFlags(),
   ]);
   const targetBp = Number(settings['creative.target_margin_bp'].value);
-  return successResponse({
+  return successResponse(catalogueForRole({
     packages,
     addons: addons.map((a) => ({ ...a, warning: addonMarginWarning(a, targetBp) })),
     locations,
@@ -35,5 +36,5 @@ export async function GET() {
       vatRegistered: settings['creative.vat_registered'].value,
     },
     flags: { public: flags.creative_public, booking: flags.creative_booking },
-  });
+  }, ctx.session.role));
 }

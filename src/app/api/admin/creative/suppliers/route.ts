@@ -7,7 +7,7 @@ import { saveSupplier } from '@/lib/db/repositories/creative-catalogue';
 
 // POST /api/admin/creative/suppliers
 export async function POST(request: NextRequest) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const body = await parseBody(request, supplierSchema);
   if ('response' in body) return body.response;

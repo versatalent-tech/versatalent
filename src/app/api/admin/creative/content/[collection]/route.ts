@@ -7,7 +7,7 @@ import { saveCollectionItem } from '@/lib/db/repositories/creative-public';
 
 // POST /api/admin/creative/content/[faqs|testimonials|portfolio]
 export async function POST(request: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { collection } = await params;
   if (!COLLECTIONS.includes(collection as Collection)) return ApiErrors.NotFound('List');

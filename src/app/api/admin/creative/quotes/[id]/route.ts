@@ -3,6 +3,7 @@ import { creativeAdminContext, creativeErrorResponse, isUuid } from '@/lib/creat
 import { parseBody } from '@/lib/crm/route-helpers';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { quoteCreateSchema } from '@/lib/creative/quotes';
+import { quoteForRole } from '@/lib/creative/access';
 import { getQuote, updateQuoteCustomer } from '@/lib/db/repositories/creative-quotes';
 
 type Params = { params: Promise<{ id: string }> };
@@ -15,7 +16,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
   if (!isUuid(id)) return ApiErrors.NotFound('Quotation');
   try {
     const q = await getQuote(id);
-    return q ? successResponse(q) : ApiErrors.NotFound('Quotation');
+    return q ? successResponse(quoteForRole(q as never, ctx.session.role)) : ApiErrors.NotFound('Quotation');
   } catch (error) {
     return creativeErrorResponse(error);
   }

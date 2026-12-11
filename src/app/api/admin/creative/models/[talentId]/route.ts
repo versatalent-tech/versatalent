@@ -7,7 +7,7 @@ import { saveModelProfile } from '@/lib/db/repositories/creative-catalogue';
 
 // PUT /api/admin/creative/models/[talentId] - a talent's Creative profile (rates apply to new days only)
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ talentId: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { talentId } = await params;
   if (!isUuid(talentId)) return ApiErrors.NotFound('Talent');

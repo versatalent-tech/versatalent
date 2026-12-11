@@ -1,5 +1,8 @@
 import { requireTeamPermission, type TeamSession } from '@/lib/middleware/auth';
-import type { Permission } from '@/lib/auth/permissions';
+import { can, type Permission } from '@/lib/auth/permissions';
+import { getTeamSession } from '@/lib/middleware/auth';
+import { isCrewForBooking } from '@/lib/db/repositories/creative-running';
+import { ApiErrors } from '@/lib/utils/api-response';
 import type { AuditActor } from '@/lib/db/repositories/audit-log';
 import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
 import { CreativeError } from '@/lib/db/repositories/creative-catalogue';
@@ -25,6 +28,25 @@ export async function creativeAdminContext(permission: Permission = 'creative.ma
     return { response: errorResponse('VersaTalent Creative is not switched on yet', 404, undefined, 'FEATURE_OFF') };
   }
   return { session: auth.session, actor: { userId: auth.session.userId, name: auth.session.name } };
+}
+
+/**
+ * Garments of one booking. Admins and managers may do anything; road
+ * managers (creative.production) only on the days they're crew on, and only
+ * to see and handle them (receiving, condition, photos, use, return):
+ * adding or deleting items and damage reports with amounts stay with managers.
+ */
+export async function creativeGarmentContext(bookingId: string, action: 'view' | 'handle' | 'manage'): Promise<CreativeContext | { response: Response }> {
+  const session = await getTeamSession();
+  if (!session) return { response: ApiErrors.Unauthorized('Please sign in') };
+  if (!(await isFeatureEnabled('creative_admin'))) {
+    return { response: errorResponse('VersaTalent Creative is not switched on yet', 404, undefined, 'FEATURE_OFF') };
+  }
+  const ok =
+    can(session.role, 'creative.manage') ||
+    (action !== 'manage' && can(session.role, 'creative.production') && (await isCrewForBooking(session.userId, bookingId)));
+  if (!ok) return { response: ApiErrors.Forbidden('You do not have access to this') };
+  return { session, actor: { userId: session.userId, name: session.name } };
 }
 
 /** Turn Creative, slot-plan and date errors into responses; anything else is rethrown */

@@ -13,7 +13,8 @@ interface Running {
   assignments: Assignment[];
   expenses: Expense[];
   modelPay: ModelPayLine[];
-  finance: RunningFinance;
+  /** Null for managers: costs, expenses and model pay are admins' */
+  finance: RunningFinance | null;
   substitutions: Substitution[];
   replacementOptions: Record<string, ReplacementOption[]>;
   suppliers: { id: string; name: string; category: string }[];
@@ -255,7 +256,7 @@ export function DayRunning({ dayId, dayStartsAt, dayEndsAt, refreshKey }: { dayI
       <Substitutions dayId={dayId} data={data} run={run} />
 
       {/* Finance */}
-      <section className="rounded-lg border bg-white p-4" aria-labelledby="running-finance-heading" data-testid="running-finance">
+      {f && <section className="rounded-lg border bg-white p-4" aria-labelledby="running-finance-heading" data-testid="running-finance">
         <h2 id="running-finance-heading" className="mb-1 text-lg font-semibold">Costs as the day runs</h2>
         <p className="mb-3 text-xs text-gray-500">
           Estimated is the plan above. Committed is what’s booked (crew, committed and actual costs, and model pay). Actual is what’s been paid or confirmed.
@@ -295,7 +296,7 @@ export function DayRunning({ dayId, dayStartsAt, dayEndsAt, refreshKey }: { dayI
           <strong>{gbp(f.actualContributionPence)}</strong> ({f.actualMarginBp === null ? "no revenue" : pct(f.actualMarginBp)})
         </p>
         {f.estimatedLinesPence > 0 && <p className="text-xs text-gray-500">Estimated lines ({gbp(f.estimatedLinesPence)}) are planning notes and aren’t counted as committed.</p>}
-      </section>
+      </section>}
 
       {/* Crew */}
       <section className="rounded-lg border bg-white p-4" aria-labelledby="crew-heading" data-testid="crew">
@@ -386,7 +387,7 @@ export function DayRunning({ dayId, dayStartsAt, dayEndsAt, refreshKey }: { dayI
       </section>
 
       {/* Expenses */}
-      <section className="rounded-lg border bg-white p-4" aria-labelledby="expenses-heading" data-testid="expenses">
+      {f && <section className="rounded-lg border bg-white p-4" aria-labelledby="expenses-heading" data-testid="expenses">
         <h2 id="expenses-heading" className="mb-3 text-lg font-semibold">Expenses</h2>
         {data.expenses.length > 0 && (
           <table className="mb-4 w-full text-sm">
@@ -493,10 +494,10 @@ export function DayRunning({ dayId, dayStartsAt, dayEndsAt, refreshKey }: { dayI
             });
           }}
         />
-      </section>
+      </section>}
 
       {/* Model pay */}
-      <section className="rounded-lg border bg-white p-4" aria-labelledby="model-pay-heading" data-testid="model-pay">
+      {f && <section className="rounded-lg border bg-white p-4" aria-labelledby="model-pay-heading" data-testid="model-pay">
         <h2 id="model-pay-heading" className="mb-1 text-lg font-semibold">Model pay</h2>
         <p className="mb-3 text-xs text-gray-500">
           Gross = hourly rate × paid hours; commission comes off (none for direct engagement); the usage payment is per paid booking, or the agreed amount when negotiated. Confirming makes it the actual cost.
@@ -563,7 +564,7 @@ export function DayRunning({ dayId, dayStartsAt, dayEndsAt, refreshKey }: { dayI
             </tbody>
           </table>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

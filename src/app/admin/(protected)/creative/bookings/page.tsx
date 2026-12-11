@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, api, errorMessage, formatMoney, selectClass } from "@/components/crm/shared";
-import { CreativeShell, FeatureOff, Pill, londonDateTime, londonTime } from "@/components/creative/admin/shared";
+import { CreativeShell, FeatureOff, Pill, londonDateTime, londonTime, useCreativeViewer } from "@/components/creative/admin/shared";
 import { PAYMENT_LABELS, RESERVATION_LABELS } from "@/lib/creative/booking-schemas";
 import type { AdminBooking } from "@/lib/db/repositories/creative-bookings";
 import { BookingAdminActions } from "@/components/creative/admin/BookingActions";
@@ -37,6 +37,8 @@ function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
   const [b, setB] = useState<AdminBooking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  // Refunds, recorded payments, cancelling and moving bookings are admins' (the server enforces it)
+  const seesMoney = !!useCreativeViewer()?.money;
   useEffect(() => {
     api<AdminBooking>(`/api/admin/creative/bookings/${id}`).then(setB).catch((e) => setError(errorMessage(e)));
   }, [id, version]);
@@ -143,7 +145,7 @@ function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
         live={["reserved", "needs_resolution", "postponed"].includes(b.reservationStatus)}
         remote={b.method === "remote"}
       />
-      <BookingAdminActions booking={b} onDone={reload} />
+      {seesMoney && <BookingAdminActions booking={b} onDone={reload} />}
       <p className="mt-5 text-xs text-gray-500">
         Confirm, postpone or cancel a whole day from its page in Production days: its bookings follow. Production days are never confirmed by payments.
       </p>
@@ -155,6 +157,7 @@ function BookingsInner() {
   const router = useRouter();
   const params = useSearchParams();
   const selectedId = params.get("id");
+  const seesMoney = !!useCreativeViewer()?.money;
   const customerId = params.get("customer");
   const dayId = params.get("day");
   const scope = `${customerId ? `&customer=${customerId}` : ""}${dayId ? `&day=${dayId}` : ""}`;
@@ -187,7 +190,7 @@ function BookingsInner() {
             <select className={selectClass} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="active">Current (not abandoned)</option>
               <option value="needs_resolution">Needs you</option>
-              <option value="refund_due">Refund due</option>
+              {seesMoney && <option value="refund_due">Refund due</option>}
               <option value="awaiting_reply">Waiting for a reply to an offer</option>
               <option value="balance_due">Balance to pay</option>
               <option value="postponed">Postponed</option>

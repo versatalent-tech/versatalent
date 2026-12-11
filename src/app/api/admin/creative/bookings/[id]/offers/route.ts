@@ -10,7 +10,7 @@ type Params = { params: Promise<{ id: string }> };
 
 // GET /api/admin/creative/bookings/:id/offers - sessions this booking could be offered
 export async function GET(_request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Booking');
@@ -23,7 +23,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
 
 // POST /api/admin/creative/bookings/:id/offers { slot_id, reply_by_date, reply_by_time (London), note }
 export async function POST(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Booking');

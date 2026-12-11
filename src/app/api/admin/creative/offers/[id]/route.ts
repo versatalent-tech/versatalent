@@ -10,7 +10,7 @@ type Params = { params: Promise<{ id: string }> };
 
 // PATCH /api/admin/creative/offers/:id { reply_by_date, reply_by_time } - a new reply-by date
 export async function PATCH(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Offer');
@@ -26,7 +26,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
 // DELETE /api/admin/creative/offers/:id - withdraw an open offer (frees the session)
 export async function DELETE(_request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Offer');

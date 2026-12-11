@@ -520,14 +520,14 @@ export async function removeGarmentPhoto(who: Who, photoId: string): Promise<voi
   await deleteDocumentFiles([rows[0].blob_key]);
 }
 
-export async function readGarmentPhoto(photoId: string): Promise<{ customerId: string; filename: string; contentType: string; data: ArrayBuffer } | null> {
+export async function readGarmentPhoto(photoId: string): Promise<{ customerId: string; bookingId: string; filename: string; contentType: string; data: ArrayBuffer } | null> {
   const rows = await sql`
-    SELECT p.blob_key, p.filename, p.content_type, b.customer_id
+    SELECT p.blob_key, p.filename, p.content_type, b.customer_id, b.id AS booking_id
     FROM creative_garment_photos p JOIN creative_bookings b ON b.id = p.booking_id WHERE p.id = ${photoId}
   `;
   if (!rows[0]) return null;
   const data = await readDocumentFile(rows[0].blob_key);
-  return data ? { customerId: rows[0].customer_id, filename: rows[0].filename, contentType: rows[0].content_type, data } : null;
+  return data ? { customerId: rows[0].customer_id, bookingId: rows[0].booking_id, filename: rows[0].filename, contentType: rows[0].content_type, data } : null;
 }
 
 // ---------------------------------------------------------------------------

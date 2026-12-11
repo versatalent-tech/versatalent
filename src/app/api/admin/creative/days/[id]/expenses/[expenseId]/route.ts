@@ -8,7 +8,7 @@ import { removeExpense, saveExpense, type ExpenseInput } from '@/lib/db/reposito
 type Params = { params: Promise<{ id: string; expenseId: string }> };
 
 export async function PUT(request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id, expenseId } = await params;
   if (!isUuid(id) || !isUuid(expenseId)) return ApiErrors.NotFound('Expense');
@@ -23,7 +23,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(_request: NextRequest, { params }: Params) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.finance');
   if ('response' in ctx) return ctx.response;
   const { id, expenseId } = await params;
   if (!isUuid(id) || !isUuid(expenseId)) return ApiErrors.NotFound('Expense');

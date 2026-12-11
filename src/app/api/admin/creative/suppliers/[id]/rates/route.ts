@@ -7,7 +7,7 @@ import { saveSupplierRate } from '@/lib/db/repositories/creative-catalogue';
 
 // POST /api/admin/creative/suppliers/[id]/rates - a new rate for the supplier
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const ctx = await creativeAdminContext();
+  const ctx = await creativeAdminContext('creative.setup');
   if ('response' in ctx) return ctx.response;
   const { id } = await params;
   if (!isUuid(id)) return ApiErrors.NotFound('Supplier');
