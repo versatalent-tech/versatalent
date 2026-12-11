@@ -267,6 +267,17 @@ export function creativeBriefSubmitted(b: { bookingId: string; reference: string
   });
 }
 
+/** A customer commented on a proof (once per proof per comment) */
+export function creativeProofComment(b: { bookingId: string; reference: string; customer: string; proof: string; comment: string; at: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: `Comment on proof ${b.proof}`,
+    body: `${b.customer}: ${b.comment.length > 140 ? `${b.comment.slice(0, 139)}…` : b.comment}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_proof_comment:${b.proof}:${b.at}`,
+  });
+}
+
 /** A customer asked to change a locked brief */
 export function creativeBriefChangeRequested(b: { bookingId: string; reference: string; customer: string; at: string }): NotificationMessage {
   return message({

@@ -61,7 +61,12 @@ export type BookingErrorCode =
   | 'GARMENTS_NOT_RECEIVED'
   | 'GARMENTS_NOT_RETURNED'
   | 'ISSUE_INVALID'
-  | 'SWAP_UNAVAILABLE';
+  | 'SWAP_UNAVAILABLE'
+  | 'GALLERY_NOT_OPEN'
+  | 'GALLERY_CANNOT_OPEN'
+  | 'PROOF_UPLOAD_INVALID'
+  | 'PROOF_LIMIT'
+  | 'MEDIA_STORAGE_OFF';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -99,6 +104,11 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   GARMENTS_NOT_RETURNED: ['Record the return first', 409],
   ISSUE_INVALID: ['Check the issue details', 400],
   SWAP_UNAVAILABLE: ['This change has already been answered or is no longer open', 409],
+  GALLERY_NOT_OPEN: ['Your proof gallery isn’t open at the moment', 409],
+  GALLERY_CANNOT_OPEN: ['The proof gallery can’t be opened yet', 409],
+  PROOF_UPLOAD_INVALID: ['That file didn’t arrive as expected. Please upload it again.', 400],
+  PROOF_LIMIT: ['This gallery already has the most proofs allowed', 409],
+  MEDIA_STORAGE_OFF: ['Media storage isn’t set up yet', 503],
   QUOTE_CLOSED: ['This quotation can no longer be accepted. Please contact us for an updated one.', 409],
   QUOTE_MODEL_UNAVAILABLE: ['A model in this quotation is no longer free on that date. We’ve been told and will send you an updated quotation.', 409],
   REQUEST_CLOSED: ['This payment request has already been paid or cancelled', 409],
@@ -520,6 +530,8 @@ export interface CustomerBooking {
   packageName: string;
   dayId: string;
   dayTitle: string;
+  /** Editing and delivery (Phase 5) */
+  editingStatus: string;
   dayStatus: string;
   dayStartsAt: string;
   sessionStartsAt: string;
@@ -569,6 +581,7 @@ function mapCustomerBooking(r: any, items: any[], payments: any[], refunds: any[
     packageName: r.package_name,
     dayId: r.day_id,
     dayTitle: r.day_title,
+    editingStatus: r.editing_status ?? 'not_started',
     dayStatus: r.day_status,
     dayStartsAt: iso(r.day_starts_at)!,
     sessionStartsAt: iso(r.session_starts_at)!,

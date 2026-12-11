@@ -13,6 +13,7 @@ import { BookingAdminActions } from "@/components/creative/admin/BookingActions"
 import { BriefPanel } from "@/components/creative/admin/BriefPanel";
 import { GarmentPanel } from "@/components/creative/admin/GarmentPanel";
 import { PaymentRequestsPanel } from "@/components/creative/admin/PaymentRequestsPanel";
+import { GalleryPanel } from "@/components/creative/admin/GalleryPanel";
 
 const RES_STYLES: Record<string, string> = {
   held: "bg-blue-100 text-blue-800",
@@ -137,6 +138,7 @@ function BookingPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
       )}
       <BriefPanel key={`${b.id}:${version}`} bookingId={b.id} />
       {b.method === "remote" && <GarmentPanel key={`g:${b.id}:${version}`} bookingId={b.id} email={b.customer.email} name={b.customer.name} />}
+      <GalleryPanel key={`p:${b.id}:${version}`} bookingId={b.id} />
       <PaymentRequestsPanel
         key={`r:${b.id}:${version}`}
         bookingId={b.id}

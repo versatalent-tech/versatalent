@@ -6,6 +6,7 @@ import { confirmPendingBookingPayments, getCustomerBooking } from "@/lib/db/repo
 import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
 import { getCustomerBrief } from "@/lib/db/repositories/creative-briefs";
 import { getCustomerGarments } from "@/lib/db/repositories/creative-garments";
+import { getGallerySummary } from "@/lib/db/repositories/creative-galleries";
 import { GARMENT_STATUS_LABELS } from "@/lib/creative/garments";
 import { customerSwapQuestions } from "@/lib/db/repositories/creative-running";
 import { customerPaymentRequests } from "@/lib/db/repositories/creative-quotes";
@@ -57,6 +58,7 @@ export default async function BookingPage({
     customerPaymentRequests(customer.id, reference).catch(() => []),
   ]);
   if (!b) notFound();
+  const gallery = await getGallerySummary(b.id).catch(() => null);
 
   const pendingPayment = b.payments.some((p) => p.outcome === "pending");
   const paid = b.paidPence > 0;
@@ -87,7 +89,23 @@ export default async function BookingPage({
       <div className="mx-auto max-w-6xl space-y-10 px-5 pb-24 md:px-8">
         <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} briefApproved={brief?.status === "approved" || !!brief?.approved} balancePaid={b.paidPence - b.refundedPence >= b.totalPence}
           garments={garments?.applies ? { received: !!garments.shipment?.receivedAt, returned: !!garments.shipment?.returnConfirmedAt } : undefined}
+          editingStatus={b.editingStatus}
         />
+
+        {gallery?.status === "open" && reserved && (
+          <section aria-labelledby="proofs-card-heading" className="flex flex-wrap items-center justify-between gap-4 border border-gold/60 p-5" data-testid="proofs-card">
+            <div>
+              <h2 id="proofs-card-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Your proofs</h2>
+              <p className="mt-2 font-creative-display text-3xl tracking-wide">{gallery.count} to review</p>
+              <p className="mt-1 text-sm text-gray-300">
+                Mark your favourites and tell us what you think{gallery.selectionDueAt ? ` by ${longDate(gallery.selectionDueAt)}, ${shortTime(gallery.selectionDueAt)}` : ""}.
+              </p>
+            </div>
+            <Link href={`/creative/bookings/${b.reference}/proofs`} className="border border-gold bg-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-black hover:bg-transparent hover:text-gold">
+              See your proofs
+            </Link>
+          </section>
+        )}
 
         <section aria-label="Status" className="grid gap-4 md:grid-cols-2">
           <div className="border border-white/15 p-5">

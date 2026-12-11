@@ -25,6 +25,8 @@ import { createTalent, createTalentLogin, createTeamUser, sql, uniq } from '../s
 import { adminApi, anonymousApi, portalApi, teamApi } from '../support/auth';
 import { settle } from '../support/sumup';
 import { runCreativeChecks } from '../../src/lib/db/repositories/creative-production';
+import sharp from 'sharp';
+import { S3_MOCK } from '../support/env';
 
 const setFlag = (enabled: boolean, key = 'creative_admin') => sql`UPDATE feature_flags SET enabled = ${enabled} WHERE key = ${key}`;
 
@@ -2450,5 +2452,197 @@ test.describe('Creative team access', () => {
     await sql`UPDATE creative_production_days SET status = 'completed' WHERE id = ${day.id}`;
     text = await page();
     expect(text).toContain('Done: </span>Production completed');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Step 5a: media storage and proof galleries
+// ---------------------------------------------------------------------------
+
+/** A JPEG of this size, as the editor's browser would make it */
+const jpegOf = (width: number, height: number) =>
+  sharp({ create: { width, height, channels: 3, background: { r: 180, g: 160, b: 120 } } }).jpeg({ quality: 80 }).toBuffer();
+const VIDEO_HEAD = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]);
+const storedKeys = async () => ((await (await fetch(`${S3_MOCK}/__objects`)).json()) as { key: string }[]).map((o) => o.key);
+const putTo = (url: string, body: Buffer, type: string) => fetch(url, { method: 'PUT', body: new Uint8Array(body), headers: { 'content-type': type } });
+
+async function addImageProof(staff: APIRequestContext, bookingId: string, name = 'look.jpg') {
+  const preview = await jpegOf(1600, 1200);
+  const thumb = await jpegOf(600, 450);
+  const reg = await staff.post(`/api/admin/creative/bookings/${bookingId}/gallery/proofs`, {
+    data: { kind: 'image', filename: name, content_type: 'image/jpeg', size: preview.length, width: 1600, height: 1200, thumb_size: thumb.length },
+  });
+  expect(reg.status(), await reg.text()).toBe(201);
+  const r = (await reg.json()).data;
+  expect((await putTo(r.upload.url, preview, 'image/jpeg')).status).toBe(200);
+  expect((await putTo(r.thumbUpload.url, thumb, 'image/jpeg')).status).toBe(200);
+  const done = await staff.post(`/api/admin/creative/bookings/${bookingId}/gallery/proofs/${r.id}/confirm`);
+  expect(done.status(), await done.text()).toBe(200);
+  return { id: r.id as string, reference: r.reference as string, gallery: (await done.json()).data };
+}
+
+test.describe('Creative proof galleries', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('staff upload previews straight to storage, and the site checks what arrived', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const { slug, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0]);
+    const base = `/api/admin/creative/bookings/${b.id}/gallery`;
+
+    // An image: preview and thumbnail go to storage, never through the site
+    const first = await addImageProof(admin, b.id);
+    expect(first.reference).toBe(`${b.reference}-001`);
+    const p = first.gallery.proofs[0];
+    expect(p).toMatchObject({ reference: `${b.reference}-001`, kind: 'image', status: 'ready', width: 1600, height: 1200, hidden: false });
+    expect(new URL(p.url).origin).toBe(S3_MOCK);
+    expect(first.gallery.editingStatus).toBe('editing');
+    const shown = await fetch(p.url);
+    expect(shown.status).toBe(200);
+    expect(shown.headers.get('content-type')).toBe('image/jpeg');
+    // Links are signed: changed or unsigned ones are refused by storage
+    expect((await fetch(p.url.replace('X-Amz-Expires=900', 'X-Amz-Expires=99999'))).status).toBe(403);
+    expect((await fetch(p.url.split('?')[0])).status).toBe(403);
+
+    // A video preview, recognised by its first bytes
+    const video = Buffer.concat([VIDEO_HEAD, Buffer.alloc(2048, 1)]);
+    const vreg = (await (await admin.post(`${base}/proofs`, { data: { kind: 'video', filename: 'reel.mp4', content_type: 'video/mp4', size: video.length } })).json()).data;
+    expect(vreg.thumbUpload).toBeNull();
+    // The upload link only takes the declared size and type
+    expect((await putTo(vreg.upload.url, Buffer.concat([video, Buffer.alloc(10)]), 'video/mp4')).status).toBe(403);
+    expect((await putTo(vreg.upload.url, video, 'text/html')).status).toBe(403);
+    expect((await putTo(vreg.upload.url, video, 'video/mp4')).status).toBe(200);
+    expect((await admin.post(`${base}/proofs/${vreg.id}/confirm`)).status()).toBe(200);
+
+    // Something else dressed as a JPEG is refused, and removed with its files
+    const fake = Buffer.from('<html><script>alert(1)</script></html>'.padEnd(5000, ' '));
+    const freg = (await (await admin.post(`${base}/proofs`, { data: { kind: 'image', filename: 'x.jpg', content_type: 'image/jpeg', size: fake.length, width: 800, height: 600, thumb_size: fake.length } })).json()).data;
+    await putTo(freg.upload.url, fake, 'image/jpeg');
+    await putTo(freg.thumbUpload.url, fake, 'image/jpeg');
+    const refused = await admin.post(`${base}/proofs/${freg.id}/confirm`);
+    expect(refused.status()).toBe(400);
+    expect((await refused.json()).code).toBe('PROOF_UPLOAD_INVALID');
+    expect((await sql`SELECT count(*)::int AS n FROM creative_proofs WHERE id = ${freg.id}`)[0].n).toBe(0);
+    expect((await storedKeys()).some((k) => k.includes(freg.id))).toBe(false);
+    // Declared dimensions that don't match the file are refused too
+    const wrong = await jpegOf(1000, 1000);
+    const thumb = await jpegOf(600, 600);
+    const wreg = (await (await admin.post(`${base}/proofs`, { data: { kind: 'image', filename: 'w.jpg', content_type: 'image/jpeg', size: wrong.length, width: 1200, height: 1000, thumb_size: thumb.length } })).json()).data;
+    await putTo(wreg.upload.url, wrong, 'image/jpeg');
+    await putTo(wreg.thumbUpload.url, thumb, 'image/jpeg');
+    expect((await admin.post(`${base}/proofs/${wreg.id}/confirm`)).status()).toBe(400);
+    // Never uploaded
+    const nreg = (await (await admin.post(`${base}/proofs`, { data: { kind: 'video', filename: 'n.mp4', content_type: 'video/mp4', size: 100 } })).json()).data;
+    expect((await admin.post(`${base}/proofs/${nreg.id}/confirm`)).status()).toBe(400);
+    // Full-size images and other types are refused before any upload
+    expect((await admin.post(`${base}/proofs`, { data: { kind: 'image', filename: 'big.jpg', content_type: 'image/jpeg', size: 1000, width: 6000, height: 4000, thumb_size: 100 } })).status()).toBe(400);
+    expect((await admin.post(`${base}/proofs`, { data: { kind: 'image', filename: 'p.png', content_type: 'image/png', size: 1000, width: 100, height: 100, thumb_size: 100 } })).status()).toBe(400);
+    expect((await admin.post(`${base}/proofs`, { data: { kind: 'video', filename: 'big.mp4', content_type: 'video/mp4', size: 600 * 1024 * 1024 } })).status()).toBe(400);
+
+    // Managers upload too; road managers don't
+    const mgr = await createTeamUser('manager');
+    await addImageProof(await teamApi(mgr.email, mgr.password), b.id, 'by-manager.jpg');
+    const road = await createTeamUser('road_manager');
+    const roadApi = await teamApi(road.email, road.password);
+    expect((await roadApi.get(base)).status()).toBe(403);
+    expect((await roadApi.post(`${base}/proofs`, { data: { kind: 'video', filename: 'r.mp4', content_type: 'video/mp4', size: 100 } })).status()).toBe(403);
+
+    // Order, hide and remove (removing deletes the files)
+    const g = (await (await admin.get(base)).json()).data;
+    expect(g.proofs.map((x: any) => x.number)).toEqual([1, 2, 3]);
+    const moved = (await (await admin.patch(`${base}/proofs/${g.proofs[2].id}`, { data: { move: 'earlier' } })).json()).data;
+    expect(moved.proofs.map((x: any) => x.number)).toEqual([1, 3, 2]);
+    const key = (await sql`SELECT object_key FROM creative_proofs WHERE id = ${g.proofs[1].id}`)[0].object_key as string;
+    expect(await storedKeys()).toContain(key);
+    expect((await admin.delete(`${base}/proofs/${g.proofs[1].id}`)).ok()).toBeTruthy();
+    expect(await storedKeys()).not.toContain(key);
+
+    // Uploads never confirmed are cleared by the hourly job after a day
+    const stale = (await (await admin.post(`${base}/proofs`, { data: { kind: 'video', filename: 's.mp4', content_type: 'video/mp4', size: video.length } })).json()).data;
+    await putTo(stale.upload.url, video, 'video/mp4');
+    await sql`UPDATE creative_proofs SET created_at = now() - interval '2 days' WHERE id = ${stale.id}`;
+    expect((await runCreativeChecks()).proofUploadsRemoved).toBeGreaterThanOrEqual(1);
+    expect((await sql`SELECT count(*)::int AS n FROM creative_proofs WHERE id = ${stale.id}`)[0].n).toBe(0);
+    expect((await storedKeys()).some((k) => k.includes(stale.id))).toBe(false);
+  });
+
+  test('the customer sees an open gallery on their own booking only, and can favourite and comment', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { slug, day, sessions } = await bookableDay(admin);
+    const owner = await customer();
+    const b = await paidBooking(owner.api, slug, sessions[0]);
+    const base = `/api/admin/creative/bookings/${b.id}/gallery`;
+    const mine = `/api/creative/bookings/${b.reference}/gallery`;
+    const one = await addImageProof(admin, b.id);
+    const two = await addImageProof(admin, b.id);
+
+    // Not before the production is completed, and not to the customer until opened
+    const early = await admin.patch(base, { data: { action: 'open' } });
+    expect(early.status()).toBe(409);
+    expect((await early.json()).error).toMatch(/completed/);
+    expect((await owner.api.get(mine)).status()).toBe(409);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}/proofs`)).toContain('aren’t open at the moment');
+
+    await sql`UPDATE creative_production_days SET status = 'completed' WHERE id = ${day.id}`;
+    await sql`INSERT INTO creative_briefs (booking_id, status) VALUES (${b.id}, 'approved') ON CONFLICT (booking_id) DO UPDATE SET status = 'approved'`;
+    await admin.patch(`${base}/proofs/${two.id}`, { data: { hidden: true } });
+    expect((await admin.patch(base, { data: { action: 'open', selection_due_at: new Date(Date.now() - 1000).toISOString() } })).status()).toBe(409);
+    const opened = await admin.patch(base, { data: { action: 'open' } });
+    expect(opened.ok(), await opened.text()).toBeTruthy();
+    const og = (await opened.json()).data;
+    expect(og).toMatchObject({ status: 'open', editingStatus: 'proofs_ready' });
+    expect(Math.abs(new Date(og.selectionDueAt).getTime() - (Date.now() + 7 * 86_400_000))).toBeLessThan(120_000);
+
+    // The customer sees only what's shown to them, through signed links
+    const g = (await (await owner.api.get(mine)).json()).data;
+    expect(g.proofs.map((p: any) => p.reference)).toEqual([one.reference]);
+    expect(JSON.stringify(g)).not.toMatch(/filename|object_key|look\.jpg/);
+    expect((await fetch(g.proofs[0].url)).status).toBe(200);
+    expect((await fetch(g.proofs[0].thumbUrl)).status).toBe(200);
+    const page = await html(owner.api, `/creative/bookings/${b.reference}`);
+    expect(page).toContain('data-testid="proofs-card"');
+    expect(page).toContain('Done: </span>Editing in progress');
+    expect(page).toContain('Now: </span>Proof gallery available');
+    expect(await html(owner.api, `/creative/bookings/${b.reference}/proofs`)).toContain('watermarked previews');
+
+    // Favourites and comments; a comment tells the team
+    const pid = g.proofs[0].id;
+    const fav = (await (await owner.api.patch(`${mine}/proofs/${pid}`, { data: { favourite: true } })).json()).data;
+    expect(fav.proofs[0].favourite).toBe(true);
+    expect((await owner.api.patch(`${mine}/proofs/${pid}`, { data: { comment: 'x'.repeat(1001) } })).status()).toBe(400);
+    const commented = (await (await owner.api.patch(`${mine}/proofs/${pid}`, { data: { comment: 'Love this one, a little brighter please' } })).json()).data;
+    expect(commented.proofs[0].comment).toBe('Love this one, a little brighter please');
+    expect(await notificationsFor(watcher.id, `creative_proof_comment:${one.reference}:`)).toBe(1);
+    const staffView = (await (await admin.get(base)).json()).data;
+    expect(staffView.proofs.find((p: any) => p.id === pid)).toMatchObject({ favourite: true, comment: 'Love this one, a little brighter please' });
+    // A hidden proof can't be touched by the customer
+    expect((await owner.api.patch(`${mine}/proofs/${two.id}`, { data: { favourite: true } })).status()).toBe(404);
+
+    // Nobody else (Spec A test 30)
+    const stranger = await customer('E2E Stranger');
+    expect((await stranger.api.get(mine)).status()).toBe(404);
+    expect((await stranger.api.patch(`${mine}/proofs/${pid}`, { data: { favourite: false } })).status()).toBe(404);
+    expect((await (await anonymousApi()).get(mine)).status()).toBe(401);
+    const road = await createTeamUser('road_manager');
+    expect((await (await teamApi(road.email, road.password)).get(base)).status()).toBe(403);
+    // A stranger's booking page for it is not found either
+    expect((await stranger.api.get(`/creative/bookings/${b.reference}/proofs`)).status()).toBe(404);
+
+    // Closing takes it away again
+    const closed = (await (await admin.patch(base, { data: { action: 'close' } })).json()).data;
+    expect(closed).toMatchObject({ status: 'closed', editingStatus: 'editing' });
+    expect((await owner.api.get(mine)).status()).toBe(409);
+    expect((await owner.api.patch(`${mine}/proofs/${pid}`, { data: { favourite: false } })).status()).toBe(409);
   });
 });

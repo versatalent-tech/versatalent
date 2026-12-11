@@ -223,6 +223,12 @@ async function main() {
     ADMIN_USERNAME: 'e2e-admin',
     ADMIN_PASSWORD: randomBytes(18).toString('base64url'),
     SUMUP_API_BASE: 'http://127.0.0.1:4010',
+    // Pretend R2 (e2e/mocks/s3.mjs) for proof galleries and deliveries
+    MEDIA_S3_ENDPOINT: 'http://127.0.0.1:4013',
+    R2_ACCOUNT_ID: 'e2e',
+    R2_ACCESS_KEY_ID: 'e2e-access-key',
+    R2_SECRET_ACCESS_KEY: 'e2e-secret-key',
+    R2_BUCKET: 'versatalent-media-test',
     SUMUP_API_KEY: 'sup_sk_e2e_not_a_real_key',
     SUMUP_MERCHANT_CODE: 'ME2E0001',
     INSTAGRAM_OEMBED_BASE: 'http://127.0.0.1:4011',
