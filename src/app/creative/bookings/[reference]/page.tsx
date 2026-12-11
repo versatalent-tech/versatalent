@@ -8,6 +8,8 @@ import { getCustomerBrief } from "@/lib/db/repositories/creative-briefs";
 import { getCustomerGarments } from "@/lib/db/repositories/creative-garments";
 import { getGallerySummary } from "@/lib/db/repositories/creative-galleries";
 import { getDeliverySummary } from "@/lib/db/repositories/creative-finals";
+import { getCustomerLicence } from "@/lib/db/repositories/creative-licences";
+import { LicenceCard } from "@/components/creative/public/LicenceCard";
 import { GARMENT_STATUS_LABELS } from "@/lib/creative/garments";
 import { customerSwapQuestions } from "@/lib/db/repositories/creative-running";
 import { customerPaymentRequests } from "@/lib/db/repositories/creative-quotes";
@@ -59,7 +61,11 @@ export default async function BookingPage({
     customerPaymentRequests(customer.id, reference).catch(() => []),
   ]);
   if (!b) notFound();
-  const [gallery, delivery] = await Promise.all([getGallerySummary(b.id).catch(() => null), getDeliverySummary(b.id).catch(() => null)]);
+  const [gallery, delivery, licence] = await Promise.all([
+    getGallerySummary(b.id).catch(() => null),
+    getDeliverySummary(b.id).catch(() => null),
+    getCustomerLicence(customer.id, reference).catch(() => null),
+  ]);
 
   const pendingPayment = b.payments.some((p) => p.outcome === "pending");
   const paid = b.paidPence > 0;
@@ -91,20 +97,39 @@ export default async function BookingPage({
         <BookingProgress reservationStatus={b.reservationStatus} dayStatus={b.dayStatus} briefApproved={brief?.status === "approved" || !!brief?.approved} balancePaid={b.paidPence - b.refundedPence >= b.totalPence}
           garments={garments?.applies ? { received: !!garments.shipment?.receivedAt, returned: !!garments.shipment?.returnConfirmedAt } : undefined}
           editingStatus={b.editingStatus}
+          bookingCompleted={!!b.completedAt}
         />
 
         {delivery && reserved && (
           <section aria-labelledby="content-card-heading" className="flex flex-wrap items-center justify-between gap-4 border border-gold/60 p-5" data-testid="content-card">
             <div>
               <h2 id="content-card-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Your content</h2>
-              <p className="mt-2 font-creative-display text-3xl tracking-wide">{delivery.files} ready to download</p>
-              <p className="mt-1 text-sm text-gray-300">Delivered {longDate(delivery.deliveredAt)}.</p>
+              <p className="mt-2 font-creative-display text-3xl tracking-wide">
+                {delivery.removedAt ? "Files removed" : `${delivery.files} ready to download`}
+              </p>
+              <p className="mt-1 text-sm text-gray-300">
+                Delivered {longDate(delivery.deliveredAt)}.
+                {delivery.removedAt
+                  ? ` Your files were removed on ${longDate(delivery.removedAt)}, as planned. Contact us if you need them again.`
+                  : delivery.keepUntil
+                    ? ` Available until ${longDate(delivery.keepUntil)}.`
+                    : ""}
+              </p>
+              {delivery.warning && delivery.keepUntil && (
+                <p className="mt-2 text-sm font-semibold text-gold" role="note" data-testid="retention-warning">
+                  Download your files before {longDate(delivery.keepUntil)}: they’ll be removed after that.
+                </p>
+              )}
             </div>
-            <Link href={`/creative/bookings/${b.reference}/content`} className="border border-gold bg-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-black hover:bg-transparent hover:text-gold">
-              Download your content
-            </Link>
+            {!delivery.removedAt && (
+              <Link href={`/creative/bookings/${b.reference}/content`} className="border border-gold bg-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-black hover:bg-transparent hover:text-gold">
+                Download your content
+              </Link>
+            )}
           </section>
         )}
+
+        {licence && reserved && <LicenceCard initial={licence} />}
 
         {gallery?.status === "open" && reserved && (
           <section aria-labelledby="proofs-card-heading" className="flex flex-wrap items-center justify-between gap-4 border border-gold/60 p-5" data-testid="proofs-card">

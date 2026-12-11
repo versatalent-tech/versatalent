@@ -14,6 +14,8 @@ import { notifyCreativeAdmins } from '../../notifications/notify';
 import { creativeFinalsForReview, creativeRevisionRequested } from '../../notifications/team-messages';
 import { FINAL_EXT, MAX_FINALS, deliveryBlocked, finalMatches, matchProofNumber, safeFilename, type FinalUpload } from '../../creative/delivery';
 import { proofReference, type EditingStatus } from '../../creative/gallery';
+import { retentionWarning } from '../../creative/licence';
+import { checkCompletion, ensureLicence } from './creative-licences';
 import {
   MediaStorageNotConfiguredError,
   deleteObjects,
@@ -71,6 +73,8 @@ export interface StaffDelivery {
   reviewRequestedBy: string | null;
   deliveredAt: string | null;
   deliveredBy: string | null;
+  keepUntil: string | null;
+  finalsRemovedAt: string | null;
   /** Why "Approve and deliver" is refused (null: it isn't) */
   blocked: string | null;
   /** Chosen proofs with no final yet */
@@ -83,6 +87,12 @@ export interface StaffDelivery {
 export interface CustomerDelivery {
   reference: string;
   deliveredAt: string;
+  /** Files are removed after this */
+  keepUntil: string | null;
+  /** When they were removed (the list is then empty) */
+  removedAt: string | null;
+  /** Within the warning days before removal */
+  warning: boolean;
   files: FinalFile[];
   totalBytes: number;
   revisions: Revision[];
@@ -182,6 +192,8 @@ export async function getStaffDelivery(bookingId: string): Promise<StaffDelivery
     reviewRequestedBy: g[0]?.review_requested_by ?? null,
     deliveredAt: iso(g[0]?.delivered_at),
     deliveredBy: g[0]?.delivered_by ?? null,
+    keepUntil: iso(g[0]?.keep_until),
+    finalsRemovedAt: iso(g[0]?.finals_removed_at),
     blocked: deliveryBlocked({ readyUnapproved, paymentStatus: b.payment_status, selectionState: state, dayCompleted: b.day_status === 'completed' }),
     missing: proofs.filter((p: any) => p.selected && p.kind === 'image' && !linked.has(p.id)).map((p: any) => proofReference(b.reference, p.number)),
     finals: finals.map((f: any) => ({
@@ -328,10 +340,16 @@ export async function approveDelivery(bookingId: string, actor: AuditActor): Pro
   }
   await ensureGallery(bookingId);
   await sql`
-    UPDATE creative_galleries SET delivered_at = COALESCE(delivered_at, now()), delivered_by = COALESCE(delivered_by, ${by}), updated_at = now()
+    UPDATE creative_galleries
+    SET delivered_at = COALESCE(delivered_at, now()), delivered_by = COALESCE(delivered_by, ${by}),
+        keep_until = COALESCE(keep_until, now() + make_interval(months => schedule_setting_int('creative.final_retention_months', 12))),
+        updated_at = now()
     WHERE booking_id = ${bookingId}`;
   await sql`UPDATE creative_bookings SET editing_status = 'delivered', updated_at = now() WHERE id = ${bookingId}`;
   await logAudit(actor, 'creative.finals_delivered', 'creative_booking', bookingId, { after: { files: approved.map((r: any) => r.number), replaced: replaced.length } });
+  const delivered = (await sql`SELECT delivered_at FROM creative_galleries WHERE booking_id = ${bookingId}`)[0].delivered_at;
+  await ensureLicence(bookingId, new Date(delivered));
+  await checkCompletion(bookingId);
   return getStaffDelivery(bookingId);
 }
 
@@ -358,29 +376,39 @@ export async function getCustomerDelivery(customerId: string, reference: string)
     throw error;
   }
   const [g, files, revisions] = await Promise.all([
-    sql`SELECT delivered_at FROM creative_galleries WHERE booking_id = ${b.id}`,
+    sql`SELECT delivered_at, keep_until, finals_removed_at FROM creative_galleries WHERE booking_id = ${b.id}`,
     sql`SELECT f.*, p.number AS proof_number FROM creative_finals f LEFT JOIN creative_proofs p ON p.id = f.proof_id
         WHERE f.booking_id = ${b.id} AND f.approved_at IS NOT NULL ORDER BY f.number`,
     sql`SELECT * FROM creative_revision_requests WHERE booking_id = ${b.id} ORDER BY created_at DESC`,
   ]);
-  if (!g[0]?.delivered_at || files.length === 0) throw new BookingError('DELIVERY_NOT_READY');
+  const removedAt = iso(g[0]?.finals_removed_at);
+  if (!g[0]?.delivered_at || (files.length === 0 && !removedAt)) throw new BookingError('DELIVERY_NOT_READY');
   const list = files.map((f: any) => fileOf(f, b.reference));
   return {
     reference: b.reference,
     deliveredAt: iso(g[0].delivered_at)!,
+    keepUntil: iso(g[0].keep_until),
+    removedAt,
+    warning: retentionWarning(iso(g[0].keep_until), !!removedAt),
     files: list,
     totalBytes: list.reduce((n: number, f: FinalFile) => n + f.sizeBytes, 0),
     revisions: revisions.map(revisionOf),
-    canAskRevision: !revisions.some((r: any) => r.status === 'open'),
+    canAskRevision: !removedAt && !revisions.some((r: any) => r.status === 'open'),
   };
 }
 
 /** For the booking page: delivered, and how many files */
-export async function getDeliverySummary(bookingId: string): Promise<{ deliveredAt: string; files: number } | null> {
+export async function getDeliverySummary(
+  bookingId: string
+): Promise<{ deliveredAt: string; files: number; keepUntil: string | null; removedAt: string | null; warning: boolean } | null> {
   const rows = await sql`
-    SELECT g.delivered_at, (SELECT count(*)::int FROM creative_finals f WHERE f.booking_id = g.booking_id AND f.approved_at IS NOT NULL) AS files
+    SELECT g.delivered_at, g.keep_until, g.finals_removed_at,
+           (SELECT count(*)::int FROM creative_finals f WHERE f.booking_id = g.booking_id AND f.approved_at IS NOT NULL) AS files
     FROM creative_galleries g WHERE g.booking_id = ${bookingId} AND g.delivered_at IS NOT NULL`;
-  return rows[0] && rows[0].files > 0 ? { deliveredAt: iso(rows[0].delivered_at)!, files: rows[0].files } : null;
+  const r = rows[0];
+  if (!r || (r.files === 0 && !r.finals_removed_at)) return null;
+  const removedAt = iso(r.finals_removed_at);
+  return { deliveredAt: iso(r.delivered_at)!, files: r.files, keepUntil: iso(r.keep_until), removedAt, warning: retentionWarning(iso(r.keep_until), !!removedAt) };
 }
 
 /** A 15-minute download link for one delivered file */
@@ -398,6 +426,7 @@ export async function requestRevision(customerId: string, reference: string, r: 
   const b = await booking({ customerId, reference });
   const current = await getCustomerDelivery(customerId, reference);
   if (!current) throw new BookingError('NOT_FOUND');
+  if (current.removedAt) throw new BookingError('DELIVERY_NOT_READY', 'Your files have been removed. Contact us if you need them again.');
   let about = 'All files';
   if (r.final_id) {
     const f = current.files.find((x) => x.id === r.final_id);

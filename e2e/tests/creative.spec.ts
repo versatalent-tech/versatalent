@@ -2950,3 +2950,179 @@ test.describe('Creative final delivery', () => {
     expect(Buffer.from(await (await fetch(link.url)).arrayBuffer()).equals(replacement)).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 5d: licences and completion
+// ---------------------------------------------------------------------------
+
+/** A completed day's booking, paid in full, with one final delivered */
+async function deliveredBooking(admin: APIRequestContext, beforeApprove?: (g: Awaited<ReturnType<typeof openGallery>>) => Promise<void>) {
+  const g = await openGallery(admin, 1);
+  await sql`UPDATE creative_bookings SET payment_status = 'paid' WHERE id = ${g.b.id}`; // the balance, as if paid
+  const f = await addFinal(admin, g.b.id, `${g.b.reference}-001.tif`, TIFF(2048));
+  expect(f.res.ok()).toBeTruthy();
+  if (beforeApprove) await beforeApprove(g);
+  const ok = await admin.patch(`/api/admin/creative/bookings/${g.b.id}/finals`, { data: { action: 'approve' } });
+  expect(ok.ok(), await ok.text()).toBeTruthy();
+  return { ...g, finalId: f.id };
+}
+
+const londonToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+const plusMonths = (day: string, n: number) => {
+  const [y, m, d] = day.split('-').map(Number);
+  const t = m - 1 + n;
+  const last = new Date(Date.UTC(y + Math.floor(t / 12), (t % 12) + 1, 0)).getUTCDate();
+  return `${y + Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+};
+
+test.describe('Creative licences and completion', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('the licence starts at delivery, extended usage is priced and paid, and the booking completes', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    let extraId = '';
+    const { b, owner } = await deliveredBooking(admin, async (g) => {
+      // Before delivery: no licence yet
+      expect((await g.owner.api.get(`/api/creative/bookings/${g.b.reference}/licence`)).status()).toBe(409);
+      // An extra payment still open holds completion back
+      const req = await admin.post(`/api/admin/creative/bookings/${g.b.id}/payment-requests`, { data: { reason: 'Extra look', amount_pence: 2500 } });
+      extraId = (await req.json()).data.id;
+    });
+    const mine = `/api/creative/bookings/${b.reference}/licence`;
+    const staff = `/api/admin/creative/bookings/${b.id}/licence`;
+
+    // Six months from today (London), from the package's licence text
+    let l = (await (await owner.api.get(mine)).json()).data;
+    expect(l).toMatchObject({ startsOn: londonToday(), endsOn: plusMonths(londonToday(), 6), active: true, licensor: 'VersaTalent Management Ltd', canAsk: true });
+    expect(l.coverage).toBe('Standard'); // the test package's licence text
+    const doc = await html(owner.api, `/creative/bookings/${b.reference}/licence`);
+    expect(doc).toContain('Content usage licence');
+    expect(doc).toContain('VersaTalent Management Ltd');
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('Active until');
+
+    // Not completed while the extra payment is open; completed once it's cancelled (hourly)
+    let v = (await (await admin.get(staff)).json()).data;
+    expect(v.completedAt).toBeNull();
+    expect((await admin.delete(`/api/admin/creative/bookings/${b.id}/payment-requests/${extraId}`)).ok()).toBeTruthy();
+    await runCreativeChecks();
+    v = (await (await admin.get(staff)).json()).data;
+    expect(v.completedAt).not.toBeNull();
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('Booking completed');
+
+    // Extended usage: one request at a time, the team is told
+    const ask = await owner.api.post(`${mine}/requests`, { data: { kinds: ['paid_ads', 'longer_period'], details: 'Instagram and TikTok ads for a year' } });
+    expect(ask.status(), await ask.text()).toBe(201);
+    l = (await ask.json()).data;
+    expect(l).toMatchObject({ canAsk: false, requests: [{ status: 'open', kindLabels: ['Paid advertising', 'A longer period'] }] });
+    expect((await owner.api.post(`${mine}/requests`, { data: { kinds: ['print'], details: 'Posters too' } })).status()).toBe(409);
+    const first = l.requests[0].id as string;
+    expect(await notificationsFor(watcher.id, `creative_usage:${first}`)).toBe(1);
+
+    // Priced: a payment request; not on the licence until paid
+    const until = plusMonths(londonToday(), 12);
+    v = (await (await admin.patch(`${staff}/requests/${first}`, { data: { action: 'quote', price_pence: 15000, grant_text: 'Paid social advertising in the UK', grant_ends_on: until } })).json()).data;
+    const payId = v.licence.requests[0].paymentRequestId as string;
+    expect((await sql`SELECT reason, amount_pence, status FROM creative_payment_requests WHERE id = ${payId}`)[0]).toMatchObject({ reason: 'Extended usage licence', amount_pence: 15000, status: 'open' });
+    l = (await (await owner.api.get(mine)).json()).data;
+    expect(l).toMatchObject({ endsOn: plusMonths(londonToday(), 6), extensions: [], requests: [{ status: 'quoted', pricePence: 15000 }] });
+    expect((await admin.patch(`${staff}/requests/${first}`, { data: { action: 'decline', staff_note: 'Changed our mind' } })).status()).toBe(409);
+    const pay = await owner.api.post(`/api/creative/bookings/${b.reference}/payment-requests/${payId}`);
+    expect(pay.ok(), await pay.text()).toBeTruthy();
+    const checkout = (await pay.json()).data.url.split('/pay/')[1] as string;
+    await settle(checkout, 'paid');
+    await webhook(checkout);
+    l = (await (await owner.api.get(mine)).json()).data;
+    expect(l).toMatchObject({ endsOn: until, canAsk: true, extensions: [{ text: 'Paid social advertising in the UK', endsOn: until }], requests: [{ status: 'granted' }] });
+    expect(await html(owner.api, `/creative/bookings/${b.reference}/licence`)).toContain('Paid social advertising in the UK');
+
+    // Withdrawing a priced request cancels its payment
+    const second = (await (await owner.api.post(`${mine}/requests`, { data: { kinds: ['print'], details: 'Shop posters for 3 months' } })).json()).data.requests[0].id as string;
+    const quoted = (await (await admin.patch(`${staff}/requests/${second}`, { data: { action: 'quote', price_pence: 5000, grant_text: 'Print in own shops' } })).json()).data;
+    const secondPay = quoted.licence.requests[0].paymentRequestId as string;
+    expect((await owner.api.delete(`${mine}/requests/${second}`)).ok()).toBeTruthy();
+    expect((await sql`SELECT status FROM creative_payment_requests WHERE id = ${secondPay}`)[0].status).toBe('cancelled');
+
+    // Granted free, and declined
+    const third = (await (await owner.api.post(`${mine}/requests`, { data: { kinds: ['third_party'], details: 'Our stockist wants to post them' } })).json()).data.requests[0].id as string;
+    expect((await admin.patch(`${staff}/requests/${third}`, { data: { action: 'grant', grant_text: 'Sharing by named stockists on organic social media' } })).ok()).toBeTruthy();
+    const fourth = (await (await owner.api.post(`${mine}/requests`, { data: { kinds: ['exclusivity'], details: 'Nobody else may use this model' } })).json()).data.requests[0].id as string;
+    expect((await admin.patch(`${staff}/requests/${fourth}`, { data: { action: 'decline', staff_note: 'Models work with other brands' } })).ok()).toBeTruthy();
+    l = (await (await owner.api.get(mine)).json()).data;
+    expect(l.extensions.map((x: any) => x.text)).toEqual(['Paid social advertising in the UK', 'Sharing by named stockists on organic social media']);
+    expect(l.requests[0]).toMatchObject({ status: 'declined', staffNote: 'Models work with other brands' });
+
+    // Staff change it; never ending before it starts
+    v = (await (await admin.patch(staff, { data: { coverage: 'Website, organic social media and email newsletters', ends_on: plusMonths(londonToday(), 9) } })).json()).data;
+    expect(v.licence).toMatchObject({ coverage: 'Website, organic social media and email newsletters', endsOn: until, updatedBy: expect.any(String) });
+    expect((await admin.patch(staff, { data: { ends_on: '2020-01-01' } })).status()).toBe(409);
+
+    // Nobody else
+    const stranger = await customer('E2E Stranger');
+    expect((await stranger.api.get(mine)).status()).toBe(404);
+    expect((await stranger.api.post(`${mine}/requests`, { data: { kinds: ['print'], details: 'Let me' } })).status()).toBe(404);
+    expect((await stranger.api.delete(`${mine}/requests/${first}`)).status()).toBe(404);
+    expect(await html(stranger.api, `/creative/bookings/${b.reference}/licence`)).not.toContain('Content usage licence');
+    const road = await createTeamUser('road_manager');
+    const roadApi = await teamApi(road.email, road.password);
+    expect((await roadApi.get(staff)).status()).toBe(403);
+    expect((await roadApi.patch(`${staff}/requests/${fourth}`, { data: { action: 'grant', grant_text: 'Everything' } })).status()).toBe(403);
+  });
+
+  test('remote bookings complete once the garments are back; proofs and finals are removed on time', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const { b, owner, proofs } = await deliveredBooking(admin, async (g) => {
+      await sql`UPDATE creative_bookings SET method = 'remote' WHERE id = ${g.b.id}`;
+    });
+    const staff = `/api/admin/creative/bookings/${b.id}/licence`;
+    const content = `/api/creative/bookings/${b.reference}/content`;
+    expect((await (await admin.get(staff)).json()).data.completedAt).toBeNull();
+    await sql`
+      INSERT INTO creative_garment_shipments (booking_id, terms_accepted_at, sent_at, received_at, returned_at, return_confirmed_at)
+      VALUES (${b.id}, now(), now(), now(), now(), now())`;
+    await runCreativeChecks();
+    expect((await (await admin.get(staff)).json()).data.completedAt).not.toBeNull();
+
+    // Proofs go 90 days after delivery; the finals stay
+    const proofKeys = (await sql`SELECT object_key, thumb_key FROM creative_proofs WHERE booking_id = ${b.id}`).flatMap((r: any) => [r.object_key, r.thumb_key]);
+    expect(proofKeys.length).toBeGreaterThan(0);
+    await sql`UPDATE creative_galleries SET delivered_at = now() - interval '91 days' WHERE booking_id = ${b.id}`;
+    await runCreativeChecks();
+    expect((await sql`SELECT count(*)::int AS n FROM creative_proofs WHERE booking_id = ${b.id}`)[0].n).toBe(0);
+    const stored = await storedKeys();
+    expect(proofKeys.filter((k) => stored.includes(k))).toEqual([]);
+    expect((await owner.api.get(`/api/creative/bookings/${b.reference}/gallery`)).status()).toBe(409);
+    expect(proofs.length).toBe(1);
+    expect((await (await owner.api.get(content)).json()).data.files).toHaveLength(1);
+
+    // Within 30 days of the keep-until date the customer is warned; staff can move the date
+    await sql`UPDATE creative_galleries SET keep_until = now() + interval '10 days' WHERE booking_id = ${b.id}`;
+    expect((await (await owner.api.get(content)).json()).data.warning).toBe(true);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('Download your files before');
+    const later = new Date(Date.now() + 60 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+    expect((await admin.patch(staff, { data: { keep_until: later } })).ok()).toBeTruthy();
+    expect((await (await owner.api.get(content)).json()).data.warning).toBe(false);
+
+    // On the date the files go; the licence stays
+    const finalKeys = (await sql`SELECT object_key FROM creative_finals WHERE booking_id = ${b.id}`).map((r: any) => r.object_key);
+    await sql`UPDATE creative_galleries SET keep_until = now() - interval '1 minute' WHERE booking_id = ${b.id}`;
+    await runCreativeChecks();
+    const after = (await (await owner.api.get(content)).json()).data;
+    expect(after).toMatchObject({ files: [], canAskRevision: false });
+    expect(after.removedAt).not.toBeNull();
+    expect((await storedKeys()).filter((k) => finalKeys.includes(k))).toEqual([]);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}/content`)).toContain('were removed on');
+    expect((await owner.api.get(`/api/creative/bookings/${b.reference}/licence`)).ok()).toBeTruthy();
+    expect((await admin.patch(staff, { data: { keep_until: later } })).ok()).toBeTruthy();
+    expect((await (await owner.api.get(content)).json()).data.removedAt).not.toBeNull();
+  });
+});

@@ -16,6 +16,7 @@ import { deleteDocumentFiles, readDocumentFile, saveDocumentFile } from '../../s
 import { notifyCreativeAdmins } from '../../notifications/notify';
 import { creativeGarmentsLate, creativeGarmentsSent } from '../../notifications/team-messages';
 import { MAX_BRIEF_FILE_BYTES } from '../../creative/brief';
+import { checkCompletion } from './creative-licences';
 import {
   MAX_GARMENTS,
   MAX_GARMENT_PHOTOS,
@@ -413,6 +414,14 @@ export async function updateGarmentShipment(
     await sql`UPDATE creative_garment_shipments SET return_confirmed_at = now(), updated_at = now() WHERE booking_id = ${bookingId}`;
   }
   await logAudit(actor, 'creative_garments_updated', 'creative_booking', bookingId, { after: d });
+  if (d.return_confirmed) {
+    // The last thing a remote booking waits for (migration 062)
+    try {
+      await checkCompletion(bookingId);
+    } catch (error: any) {
+      if (!/does not exist/.test(String(error?.message))) throw error;
+    }
+  }
   return view(b, true);
 }
 

@@ -75,7 +75,10 @@ export type BookingErrorCode =
   | 'DELIVERY_BLOCKED'
   | 'DELIVERY_NOT_READY'
   | 'REVISION_OPEN'
-  | 'REVISION_CLOSED';
+  | 'REVISION_CLOSED'
+  | 'LICENCE_NOT_READY'
+  | 'USAGE_OPEN'
+  | 'USAGE_CLOSED';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -127,6 +130,9 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   DELIVERY_NOT_READY: ['Your content isn’t ready yet', 409],
   REVISION_OPEN: ['You already have a change request open. We’ll reply to it first.', 409],
   REVISION_CLOSED: ['That request has already been answered', 409],
+  LICENCE_NOT_READY: ['Your licence starts when your content is delivered', 409],
+  USAGE_OPEN: ['You already have a usage request with us. We’ll answer it first.', 409],
+  USAGE_CLOSED: ['That request has already been answered', 409],
   QUOTE_CLOSED: ['This quotation can no longer be accepted. Please contact us for an updated one.', 409],
   QUOTE_MODEL_UNAVAILABLE: ['A model in this quotation is no longer free on that date. We’ve been told and will send you an updated quotation.', 409],
   REQUEST_CLOSED: ['This payment request has already been paid or cancelled', 409],
@@ -550,6 +556,7 @@ export interface CustomerBooking {
   dayTitle: string;
   /** Editing and delivery (Phase 5) */
   editingStatus: string;
+  completedAt: string | null;
   dayStatus: string;
   dayStartsAt: string;
   sessionStartsAt: string;
@@ -600,6 +607,7 @@ function mapCustomerBooking(r: any, items: any[], payments: any[], refunds: any[
     dayId: r.day_id,
     dayTitle: r.day_title,
     editingStatus: r.editing_status ?? 'not_started',
+    completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
     dayStatus: r.day_status,
     dayStartsAt: iso(r.day_starts_at)!,
     sessionStartsAt: iso(r.session_starts_at)!,

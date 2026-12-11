@@ -142,6 +142,12 @@ export function ContentDownloads({ initial }: { initial: CustomerDelivery }) {
   return (
     <div className="space-y-8">
       {error && <FormError>{error}</FormError>}
+      {d.warning && d.keepUntil && (
+        <p className="border border-gold/60 p-4 text-sm font-semibold text-gold" role="note" data-testid="retention-warning">
+          Download your files before {new Date(d.keepUntil).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" })}: they’ll be
+          removed after that.
+        </p>
+      )}
       <section aria-labelledby="files-heading" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="files-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">

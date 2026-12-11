@@ -289,6 +289,17 @@ export function creativeFinalsForReview(b: { bookingId: string; reference: strin
   });
 }
 
+/** A customer asked to use their content more widely */
+export function creativeUsageRequested(b: { bookingId: string; reference: string; customer: string; kinds: string; id: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Extended usage requested',
+    body: `${[b.reference, b.customer].join(' · ')} · ${b.kinds}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_usage:${b.id}`,
+  });
+}
+
 /** A customer asked for a change to their delivered content */
 export function creativeRevisionRequested(b: { bookingId: string; reference: string; customer: string; about: string; comment: string; id: string }): NotificationMessage {
   return message({

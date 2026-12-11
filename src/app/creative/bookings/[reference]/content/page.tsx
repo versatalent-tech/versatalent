@@ -40,6 +40,7 @@ export default async function ContentPage({ params }: { params: Promise<{ refere
     <>
       <PageIntro title="Your content">
         Booking {reference}.{d ? ` Delivered ${longDate(d.deliveredAt)}.` : ""}
+        {d?.keepUntil && !d.removedAt ? ` Available until ${longDate(d.keepUntil)}.` : ""}
       </PageIntro>
       <div className="mx-auto max-w-6xl space-y-6 px-5 pb-24 md:px-8">
         <p>
@@ -50,6 +51,11 @@ export default async function ContentPage({ params }: { params: Promise<{ refere
         {waiting || !d ? (
           <p className="border border-white/15 p-5 text-gray-300" data-testid="content-waiting">
             Your edited content isn’t ready yet. We’ll let you know as soon as it is.
+          </p>
+        ) : d.removedAt ? (
+          <p className="border border-white/15 p-5 text-gray-300" data-testid="content-removed">
+            Your files were removed on {longDate(d.removedAt)}, as planned. Your licence still applies to copies you downloaded. Contact us if you need the files
+            again.
           </p>
         ) : (
           <ContentDownloads initial={d} />

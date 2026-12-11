@@ -215,6 +215,7 @@ export function BookingProgress({
   balancePaid = false,
   garments,
   editingStatus = "not_started",
+  bookingCompleted = false,
 }: {
   reservationStatus: string;
   dayStatus: string;
@@ -222,6 +223,7 @@ export function BookingProgress({
   balancePaid?: boolean;
   garments?: { received: boolean; returned: boolean };
   editingStatus?: string;
+  bookingCompleted?: boolean;
 }) {
   if (reservationStatus !== "reserved") return null;
   const confirmed = dayStatus === "confirmed" || dayStatus === "completed";
@@ -240,11 +242,12 @@ export function BookingProgress({
     [STAGES[8], editingStatus === "delivered"],
     [STAGES[9], editingStatus === "delivered"],
     ...(garments ? ([["Garments returned", garments.returned]] as [string, boolean][]) : []),
+    ["Booking completed", bookingCompleted],
   ];
   const current = stages.findIndex(([, d]) => !d);
   return (
     <nav aria-label="Booking progress">
-      <ol className={`grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] ${stages.length > 10 ? "sm:grid-cols-4 lg:grid-cols-6" : "sm:grid-cols-3 lg:grid-cols-5"}`}>
+      <ol className={`grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] ${stages.length > 12 ? "sm:grid-cols-4 lg:grid-cols-7" : "sm:grid-cols-4 lg:grid-cols-6"}`}>
         {stages.map(([label, done], i) => (
           <li
             key={label}
