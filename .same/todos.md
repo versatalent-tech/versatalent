@@ -1,6 +1,6 @@
 # VersaTalent Todos
 
-_Last updated 11 Nov 2026. Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. All migrations up to 045 are on production. Tests: `npm run test:e2e` (187 tests, also run on GitHub for every PR)._
+_Last updated 11 Dec 2026. Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. All migrations up to 047 are on production. Tests: `npm run test:e2e` (255 tests, also run on GitHub for every PR)._
 
 ## 1. Decisions waiting (business owner)
 Built but switched off until these are made: Founding Membership sales, rewards, referrals. Ticket sales are built and live, but nothing is on sale until ticket types are added.
@@ -18,7 +18,7 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] GitGuardian incident #38257341: mark it as a false positive on the GitGuardian dashboard (a random test password in the test helpers, not a real secret)
 
 ## 2. Check after the latest deploys
-- [ ] VIP welcome letters: in Admin → Membership cards, tick the members to post and press Print letters (or Letter on one request); print one, check the name and that the QR opens their member pass on a phone, then print the rest to post with the cards
+- [ ] VIP welcome letters (download checked on the live site 11 Dec): scan a printed letter's QR with a phone to check it opens the member's pass, then print the letters for the 11 members waiting and post them with their cards
 - [ ] Ticket points for members buying with another email: buy a £3+ test ticket with a different email and your membership email in the new box (or tap your card on an Android phone), check the points arrive and your VIP card finds the ticket at the door, then refund it. Also try "Forgot to add your membership?" on a paid order's page
 - [ ] Ticket PDFs and door scanning (migration 045 on production 11 Nov 2026): in Admin → Tickets make a PDF for a test order and open it; on the event day page scan its QR with a phone (Android and iPhone), tap a VIP card with and without a ticket, and find and admit a ticket by name
 - [ ] New task: CRM → Tasks → New task, give a test talent a to-do (check it reaches their portal and the bell) and link one to a deal (check it shows on the deal page)
@@ -60,12 +60,11 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Artist card: tap and enquiry counts per talent, shown in their portal
 - [ ] Artist card: "Recently performed at / next appearance" on the profile
 - [ ] Tickets: email the confirmation PDF and order link automatically (needs the email provider)
-- [ ] Tickets: show the QR codes on the buyer's order page too
 - [ ] Member accounts (plan in `docs/CRM_PORTAL_PLAN.md` §19): members sign in by email link to see their own points history and check-ins again (needs the email provider)
 - [ ] Tickets: per-event age limit (18+) on the form
 - [ ] Tickets: discount codes, member presale (48-hour early access benefit) and member-only ticket types
 - [ ] Tickets: link ticket buyers to CRM contacts / newsletter when they agree to marketing
-- [ ] Notifications by email, for talents who don't switch on phone notifications (needs the email provider); notifications for road managers and the team
+- [ ] Notifications by email, for talents and the team who don't switch on phone notifications (needs the email provider)
 - [ ] Talent portal logins switched off for Claudio Costa and Joao Rodolfo: switch them on if they should get tasks or see bookings
 - [ ] Card payments: Solo Lite works through the SumUp app (till → "SumUp app" + transaction code); a SumUp Solo would let the till send amounts straight to the reader
 
@@ -76,7 +75,17 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Smoke test: `/membership/terms` once logged a React hydration error (#418) around midnight on 11 Nov; it passed on re-run. Find what renders differently on the server and in the browser
 
 ## Completed
+### December 2026
+- [x] Personalised VIP welcome letters to post with membership cards: Admin → Membership cards → Letter, or Print letters for the ticked ones; the member's first name and a QR code to their pass on the designed A5 letter (PR #84)
+- [x] Sellbird outreach synced into the CRM (Clients and Pipeline) (PR #83)
+- [x] Founding early ticket access, and orders cancelled when the buyer leaves SumUp (migration 047, PR #82)
+- [x] Admins hear about new members; Notifications link on the dashboard (PR #81)
+
 ### November 2026
+- [x] Every new member welcomed, and a £0 card fee waived at sign-up (PR #80)
+- [x] Notifications for admins, managers and road managers, in the admin and on their phones (PRs #78, #79)
+- [x] Instant ticket download on the order page, in the VersaTalent ticket design with the door QR codes (PR #77)
+- [x] Customer messages for ticket buyers, with a template library (migration 046, PRs #75, #76)
 - [x] Members can add their membership when buying tickets (membership email box, or tapping their card on an Android phone) or afterwards on the order page, so the order earns their points and their card finds it at the door
 - [x] Ticket PDFs with one QR code per person (Admin → Tickets → Create PDF), and letting people in on the event day page by QR scan, VIP card (members need a ticket at ticketed events) or Find a ticket (migration 045)
 - [x] Till: "Tap cards on this device" links the customer on Android phones and tablets; Rewards link in the till's header; Logout button readable again
