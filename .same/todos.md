@@ -18,6 +18,7 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] GitGuardian incident #38257341: mark it as a false positive on the GitGuardian dashboard (a random test password in the test helpers, not a real secret)
 
 ## 2. Check after the latest deploys
+- [ ] VIP welcome letters: in Admin → Membership cards, tick the members to post and press Print letters (or Letter on one request); print one, check the name and that the QR opens their member pass on a phone, then print the rest to post with the cards
 - [ ] Ticket points for members buying with another email: buy a £3+ test ticket with a different email and your membership email in the new box (or tap your card on an Android phone), check the points arrive and your VIP card finds the ticket at the door, then refund it. Also try "Forgot to add your membership?" on a paid order's page
 - [ ] Ticket PDFs and door scanning (migration 045 on production 11 Nov 2026): in Admin → Tickets make a PDF for a test order and open it; on the event day page scan its QR with a phone (Android and iPhone), tap a VIP card with and without a ticket, and find and admit a ticket by name
 - [ ] New task: CRM → Tasks → New task, give a test talent a to-do (check it reaches their portal and the bell) and link one to a deal (check it shows on the deal page)
