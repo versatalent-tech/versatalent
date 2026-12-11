@@ -197,7 +197,7 @@ export function SwapAnswer({ reference, id, replacement }: { reference: string; 
   );
 }
 
-const STAGES = ["Reservation submitted", "Awaiting confirmation", "Production confirmed", "Creative brief approved", "Ready for production", "Production completed", "Editing in progress", "Proof gallery available", "Content delivered"];
+const STAGES = ["Reservation submitted", "Awaiting confirmation", "Production confirmed", "Creative brief approved", "Ready for production", "Production completed", "Editing in progress", "Proof gallery available", "Final quality review", "Content delivered"];
 const EDITED = ["proofs_ready", "selection_submitted", "final_review", "delivered"];
 const CHOSEN = ["selection_submitted", "final_review", "delivered"];
 
@@ -205,7 +205,8 @@ const CHOSEN = ["selection_submitted", "final_review", "delivered"];
  * Where the booking is. Stages are ticked as they're done (a brief can be approved before the day is confirmed).
  * Remote bookings also show when their garments arrived and, at the end, when they were returned.
  * Ready for production: the day is confirmed, the brief approved, the balance paid and (remote) the garments in.
- * After the day: editing until the proofs are ready, then the gallery until the customer has chosen (Phase 5).
+ * After the day: editing until the proofs are ready, the gallery until the customer has chosen, then the
+ * final files' quality review until they're delivered (Phase 5).
  */
 export function BookingProgress({
   reservationStatus,
@@ -237,12 +238,13 @@ export function BookingProgress({
     [STAGES[6], EDITED.includes(editingStatus)],
     [STAGES[7], CHOSEN.includes(editingStatus)],
     [STAGES[8], editingStatus === "delivered"],
+    [STAGES[9], editingStatus === "delivered"],
     ...(garments ? ([["Garments returned", garments.returned]] as [string, boolean][]) : []),
   ];
   const current = stages.findIndex(([, d]) => !d);
   return (
     <nav aria-label="Booking progress">
-      <ol className={`grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] ${stages.length > 9 ? "sm:grid-cols-4 lg:grid-cols-6" : "sm:grid-cols-3 lg:grid-cols-9"}`}>
+      <ol className={`grid grid-cols-2 gap-2 text-xs uppercase tracking-[0.15em] ${stages.length > 10 ? "sm:grid-cols-4 lg:grid-cols-6" : "sm:grid-cols-3 lg:grid-cols-5"}`}>
         {stages.map(([label, done], i) => (
           <li
             key={label}

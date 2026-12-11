@@ -278,6 +278,28 @@ export function creativeProofComment(b: { bookingId: string; reference: string; 
   });
 }
 
+/** Finals sent for quality review (once per sending) */
+export function creativeFinalsForReview(b: { bookingId: string; reference: string; customer: string; files: number; by: string; at: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Final files ready for review',
+    body: `${[b.reference, b.customer].join(' · ')} · ${b.files} ${b.files === 1 ? 'file' : 'files'} · sent by ${b.by}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_finals_review:${b.bookingId}:${b.at}`,
+  });
+}
+
+/** A customer asked for a change to their delivered content */
+export function creativeRevisionRequested(b: { bookingId: string; reference: string; customer: string; about: string; comment: string; id: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: `Change requested: ${b.about}`,
+    body: `${[b.reference, b.customer].join(' · ')}: ${b.comment.length > 140 ? `${b.comment.slice(0, 139)}…` : b.comment}`,
+    link: `${TEAM_LINKS.creativeBookings}?id=${b.bookingId}`,
+    dedupeKey: `creative_revision:${b.id}`,
+  });
+}
+
 /** A customer sent their choice of photographs (once per sending) */
 export function creativeSelectionSent(b: { bookingId: string; reference: string; customer: string; selected: number; extra: string | null; at: string }): NotificationMessage {
   return message({

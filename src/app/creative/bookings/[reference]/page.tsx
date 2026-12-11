@@ -7,6 +7,7 @@ import { getCustomerSession } from "@/lib/auth/creative-customer-auth";
 import { getCustomerBrief } from "@/lib/db/repositories/creative-briefs";
 import { getCustomerGarments } from "@/lib/db/repositories/creative-garments";
 import { getGallerySummary } from "@/lib/db/repositories/creative-galleries";
+import { getDeliverySummary } from "@/lib/db/repositories/creative-finals";
 import { GARMENT_STATUS_LABELS } from "@/lib/creative/garments";
 import { customerSwapQuestions } from "@/lib/db/repositories/creative-running";
 import { customerPaymentRequests } from "@/lib/db/repositories/creative-quotes";
@@ -58,7 +59,7 @@ export default async function BookingPage({
     customerPaymentRequests(customer.id, reference).catch(() => []),
   ]);
   if (!b) notFound();
-  const gallery = await getGallerySummary(b.id).catch(() => null);
+  const [gallery, delivery] = await Promise.all([getGallerySummary(b.id).catch(() => null), getDeliverySummary(b.id).catch(() => null)]);
 
   const pendingPayment = b.payments.some((p) => p.outcome === "pending");
   const paid = b.paidPence > 0;
@@ -91,6 +92,19 @@ export default async function BookingPage({
           garments={garments?.applies ? { received: !!garments.shipment?.receivedAt, returned: !!garments.shipment?.returnConfirmedAt } : undefined}
           editingStatus={b.editingStatus}
         />
+
+        {delivery && reserved && (
+          <section aria-labelledby="content-card-heading" className="flex flex-wrap items-center justify-between gap-4 border border-gold/60 p-5" data-testid="content-card">
+            <div>
+              <h2 id="content-card-heading" className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">Your content</h2>
+              <p className="mt-2 font-creative-display text-3xl tracking-wide">{delivery.files} ready to download</p>
+              <p className="mt-1 text-sm text-gray-300">Delivered {longDate(delivery.deliveredAt)}.</p>
+            </div>
+            <Link href={`/creative/bookings/${b.reference}/content`} className="border border-gold bg-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-black hover:bg-transparent hover:text-gold">
+              Download your content
+            </Link>
+          </section>
+        )}
 
         {gallery?.status === "open" && reserved && (
           <section aria-labelledby="proofs-card-heading" className="flex flex-wrap items-center justify-between gap-4 border border-gold/60 p-5" data-testid="proofs-card">

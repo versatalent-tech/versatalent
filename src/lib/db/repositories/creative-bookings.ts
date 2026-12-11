@@ -69,7 +69,13 @@ export type BookingErrorCode =
   | 'MEDIA_STORAGE_OFF'
   | 'SELECTION_CLOSED'
   | 'SELECTION_EMPTY'
-  | 'SELECTION_VIDEO';
+  | 'SELECTION_VIDEO'
+  | 'FINAL_UPLOAD_INVALID'
+  | 'FINAL_LIMIT'
+  | 'DELIVERY_BLOCKED'
+  | 'DELIVERY_NOT_READY'
+  | 'REVISION_OPEN'
+  | 'REVISION_CLOSED';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -115,6 +121,12 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   SELECTION_CLOSED: ['Your selection can’t be changed now. Contact us if you need to change it.', 409],
   SELECTION_EMPTY: ['Choose at least one photograph first', 400],
   SELECTION_VIDEO: ['Videos aren’t chosen here: your package’s edited videos come as agreed', 400],
+  FINAL_UPLOAD_INVALID: ['That file isn’t what it says it is, or it didn’t finish uploading. Try again.', 400],
+  FINAL_LIMIT: ['This booking already has the most final files allowed', 409],
+  DELIVERY_BLOCKED: ['The files can’t be delivered yet', 409],
+  DELIVERY_NOT_READY: ['Your content isn’t ready yet', 409],
+  REVISION_OPEN: ['You already have a change request open. We’ll reply to it first.', 409],
+  REVISION_CLOSED: ['That request has already been answered', 409],
   QUOTE_CLOSED: ['This quotation can no longer be accepted. Please contact us for an updated one.', 409],
   QUOTE_MODEL_UNAVAILABLE: ['A model in this quotation is no longer free on that date. We’ve been told and will send you an updated quotation.', 409],
   REQUEST_CLOSED: ['This payment request has already been paid or cancelled', 409],

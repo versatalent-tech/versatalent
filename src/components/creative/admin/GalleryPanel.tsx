@@ -65,7 +65,7 @@ async function previews(file: File, watermark: string) {
 }
 
 /** PUT a file to a presigned link, with progress */
-function put(url: string, blob: Blob, type: string, onProgress: (n: number) => void): Promise<void> {
+export function put(url: string, blob: Blob, type: string, onProgress: (n: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);

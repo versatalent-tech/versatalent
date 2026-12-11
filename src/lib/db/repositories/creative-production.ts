@@ -16,6 +16,7 @@ import { checkLateGarments } from './creative-garments';
 import { checkCantMakeIt } from './creative-running';
 import { expireQuotes } from './creative-quotes';
 import { checkSelectionDeadlines, cleanupStaleProofUploads } from './creative-galleries';
+import { cleanupStaleFinalUploads } from './creative-finals';
 import { notifyCreativeAdmins } from '../../notifications/notify';
 import { creativeDayMinimumReached, creativeDayShort, creativeOfferEnded } from '../../notifications/team-messages';
 
@@ -65,12 +66,12 @@ export async function checkDayMinimumForBooking(bookingId: string): Promise<void
  * about offers that ended without an answer, and about open days whose
  * booking deadline passed short of their minimum. Quiet before migration 054.
  */
-export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnounced: number; daysShort: number; briefsMissing: number; garmentsLate: number; substitutions: number; quotesExpired: number; proofUploadsRemoved: number; selectionsDue: number }> {
+export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnounced: number; daysShort: number; briefsMissing: number; garmentsLate: number; substitutions: number; quotesExpired: number; proofUploadsRemoved: number; selectionsDue: number; finalUploadsRemoved: number }> {
   let lapsed = 0;
   try {
     lapsed = Number((await sql`SELECT creative_offers_lapse() AS n`)[0].n);
   } catch (error: any) {
-    if (/does not exist/.test(String(error?.message))) return { lapsed: 0, offersAnnounced: 0, daysShort: 0, briefsMissing: 0, garmentsLate: 0, substitutions: 0, quotesExpired: 0, proofUploadsRemoved: 0, selectionsDue: 0 };
+    if (/does not exist/.test(String(error?.message))) return { lapsed: 0, offersAnnounced: 0, daysShort: 0, briefsMissing: 0, garmentsLate: 0, substitutions: 0, quotesExpired: 0, proofUploadsRemoved: 0, selectionsDue: 0, finalUploadsRemoved: 0 };
     throw error;
   }
 
@@ -152,7 +153,14 @@ export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnou
   } catch (error: any) {
     if (!/does not exist/.test(String(error?.message))) throw error;
   }
-  return { lapsed, offersAnnounced: ended.length, daysShort, briefsMissing, garmentsLate, substitutions, quotesExpired, proofUploadsRemoved, selectionsDue };
+  // Final uploads never confirmed (migration 061)
+  let finalUploadsRemoved = 0;
+  try {
+    finalUploadsRemoved = await cleanupStaleFinalUploads();
+  } catch (error: any) {
+    if (!/does not exist/.test(String(error?.message))) throw error;
+  }
+  return { lapsed, offersAnnounced: ended.length, daysShort, briefsMissing, garmentsLate, substitutions, quotesExpired, proofUploadsRemoved, selectionsDue, finalUploadsRemoved };
 }
 
 // ---------------------------------------------------------------------------

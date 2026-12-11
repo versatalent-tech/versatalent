@@ -2800,3 +2800,153 @@ test.describe('Creative selections', () => {
     expect(ok).toMatchObject({ state: 'sent', selected: 1, complimentary: 1, over: 0 });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 5c: final delivery
+// ---------------------------------------------------------------------------
+
+const TIFF = (n: number) => Buffer.concat([Buffer.from([0x49, 0x49, 0x2a, 0x00]), Buffer.alloc(n, 9)]);
+
+/** Upload a final; returns its id */
+async function addFinal(staff: APIRequestContext, bookingId: string, filename: string, body: Buffer, type = 'image/tiff', extra: Record<string, unknown> = {}) {
+  const base = `/api/admin/creative/bookings/${bookingId}/finals`;
+  const reg = await staff.post(base, { data: { filename, content_type: type, size: body.length, ...extra } });
+  expect(reg.status(), await reg.text()).toBe(201);
+  const r = (await reg.json()).data;
+  expect((await putTo(r.upload.url, body, type)).status).toBe(200);
+  const done = await staff.post(`${base}/${r.id}/confirm`);
+  return { id: r.id as string, res: done };
+}
+
+test.describe('Creative final delivery', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('finals are checked, reviewed, approved and downloaded only by their customer (Spec A tests 29, 30)', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { b, owner, proofs, mine } = await openGallery(admin, 3);
+    // The customer chooses two and sends (within the allowance)
+    for (const id of proofs.slice(0, 2)) await owner.api.patch(`${mine}/proofs/${id}`, { data: { selected: true } });
+    expect((await owner.api.post(`${mine}/selection`, { data: { action: 'send' } })).ok()).toBeTruthy();
+    const base = `/api/admin/creative/bookings/${b.id}/finals`;
+    const content = `/api/creative/bookings/${b.reference}/content`;
+
+    // A file that isn't what it says is refused and removed
+    const before = await storedKeys();
+    const fake = await addFinal(admin, b.id, 'fake.tif', Buffer.from('not really a tiff at all'));
+    expect(fake.res.status()).toBe(400);
+    expect((await storedKeys()).filter((k) => !before.includes(k))).toHaveLength(0);
+
+    // Two finals, one named after its proof (linked automatically), one linked by hand
+    const first = TIFF(4096);
+    const one = await addFinal(admin, b.id, `${b.reference}-001 final.tif`, first);
+    expect(one.res.ok(), await one.res.text()).toBeTruthy();
+    const two = await addFinal(admin, b.id, 'DSC_0042.mp4', Buffer.concat([VIDEO_HEAD, Buffer.alloc(2048, 3)]), 'video/mp4');
+    expect(two.res.ok()).toBeTruthy();
+    let d = (await (await admin.get(base)).json()).data;
+    expect(d.finals.map((f: any) => f.proofReference)).toEqual([`${b.reference}-001`, null]);
+    expect(d.missing).toEqual([`${b.reference}-002`]);
+    d = (await (await admin.patch(`${base}/${two.id}`, { data: { proof_id: proofs[1] } })).json()).data;
+    expect(d.missing).toEqual([]);
+
+    // Nothing for the customer before approval
+    expect((await owner.api.get(content)).status()).toBe(409);
+    expect((await owner.api.post(`${content}/${one.id}/link`)).status()).toBe(404);
+    expect(await html(owner.api, `/creative/bookings/${b.reference}/content`)).toContain('isn’t ready yet');
+
+    // Sent for review: the team is told; the journey shows the review
+    expect((await admin.patch(base, { data: { action: 'request_review' } })).ok()).toBeTruthy();
+    expect(await notificationsFor(watcher.id, `creative_finals_review:${b.id}:`)).toBe(1);
+    expect((await (await admin.get(`/api/admin/creative/bookings/${b.id}/gallery`)).json()).data.editingStatus).toBe('final_review');
+
+    // Not paid in full: refused
+    await sql`UPDATE creative_bookings SET payment_status = 'deposit_paid' WHERE id = ${b.id}`;
+    const refused = await admin.patch(base, { data: { action: 'approve' } });
+    expect(refused.status()).toBe(409);
+    expect((await refused.json()).error).toContain('paid in full');
+    await sql`UPDATE creative_bookings SET payment_status = 'paid' WHERE id = ${b.id}`;
+
+    // Road managers can't touch finals
+    const road = await createTeamUser('road_manager');
+    const roadApi = await teamApi(road.email, road.password);
+    expect((await roadApi.get(base)).status()).toBe(403);
+    expect((await roadApi.patch(base, { data: { action: 'approve' } })).status()).toBe(403);
+
+    const approved = await admin.patch(base, { data: { action: 'approve' } });
+    expect(approved.ok(), await approved.text()).toBeTruthy();
+    expect((await approved.json()).data).toMatchObject({ editingStatus: 'delivered', blocked: 'There are no new files to approve' });
+
+    // The customer sees both and downloads the same bytes
+    const mineNow = (await (await owner.api.get(content)).json()).data;
+    expect(mineNow.files.map((f: any) => f.filename)).toEqual([`${b.reference}-001 final.tif`, 'DSC_0042.mp4']);
+    const link = (await (await owner.api.post(`${content}/${one.id}/link`)).json()).data;
+    const got = await fetch(link.url);
+    expect(got.status).toBe(200);
+    expect(Buffer.from(await got.arrayBuffer()).equals(first)).toBe(true);
+    expect(got.headers.get('content-disposition')).toContain('attachment');
+    expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('2 ready to download');
+
+    // Another customer: nothing at all
+    const stranger = await customer('E2E Stranger');
+    expect((await stranger.api.get(content)).status()).toBe(404);
+    expect((await stranger.api.post(`${content}/${one.id}/link`)).status()).toBe(404);
+    expect((await stranger.api.post(`${content}/revisions`, { data: { comment: 'Let me in' } })).status()).toBe(404);
+    expect((await stranger.api.get(`/api/creative/bookings/${b.reference}/gallery`)).status()).toBe(404);
+    // A link from one booking's file through another booking's address is refused too
+    const theirs = await openGallery(admin, 1);
+    expect((await theirs.owner.api.post(`/api/creative/bookings/${theirs.b.reference}/content/${one.id}/link`)).status()).toBe(404);
+  });
+
+  test('a change request, a replacement kept back until approved, and the old file removed', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const watcher = await createTeamUser('admin');
+    const { b, owner } = await openGallery(admin, 1);
+    await sql`UPDATE creative_bookings SET payment_status = 'paid' WHERE id = ${b.id}`; // the balance, as if paid
+    const base = `/api/admin/creative/bookings/${b.id}/finals`;
+    const content = `/api/creative/bookings/${b.reference}/content`;
+    const original = await addFinal(admin, b.id, 'look.png', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(900, 1)]), 'image/png');
+    // Not before the production day is marked completed
+    await sql`UPDATE creative_production_days SET status = 'confirmed' WHERE id = (SELECT day_id FROM creative_bookings WHERE id = ${b.id})`;
+    const early = await admin.patch(base, { data: { action: 'approve' } });
+    expect(early.status()).toBe(409);
+    expect((await early.json()).error).toContain('marked completed');
+    await sql`UPDATE creative_production_days SET status = 'completed' WHERE id = (SELECT day_id FROM creative_bookings WHERE id = ${b.id})`;
+    expect((await admin.patch(base, { data: { action: 'approve' } })).ok()).toBeTruthy();
+    const oldKey = (await sql`SELECT object_key FROM creative_finals WHERE id = ${original.id}`)[0].object_key as string;
+
+    // One open request at a time; the team is told
+    const asked = await owner.api.post(`${content}/revisions`, { data: { comment: 'Could the background be a little warmer?', final_id: original.id } });
+    expect(asked.status(), await asked.text()).toBe(201);
+    expect((await asked.json()).data).toMatchObject({ canAskRevision: false, revisions: [{ about: 'look.png', status: 'open' }] });
+    expect((await owner.api.post(`${content}/revisions`, { data: { comment: 'And another thing' } })).status()).toBe(409);
+    const revisionId = (await sql`SELECT id FROM creative_revision_requests WHERE booking_id = ${b.id}`)[0].id as string;
+    expect(await notificationsFor(watcher.id, `creative_revision:${revisionId}`)).toBe(1);
+
+    // A replacement stays hidden until approved; the original is still there meanwhile
+    const replacement = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(950, 2)]);
+    const r = await addFinal(admin, b.id, 'look warmer.png', replacement, 'image/png', { replaces_id: original.id });
+    expect(r.res.ok()).toBeTruthy();
+    expect((await (await owner.api.get(content)).json()).data.files.map((f: any) => f.filename)).toEqual(['look.png']);
+    expect((await owner.api.post(`${content}/${r.id}/link`)).status()).toBe(404);
+
+    // Answered, approved: the customer has the new file only, and the old one is gone from storage
+    expect((await admin.patch(`${base}/revisions/${revisionId}`, { data: { answer: 'Done: warmer background attached.' } })).ok()).toBeTruthy();
+    expect((await admin.patch(`${base}/revisions/${revisionId}`, { data: { answer: 'Again' } })).status()).toBe(409);
+    expect((await admin.patch(base, { data: { action: 'approve' } })).ok()).toBeTruthy();
+    const now = (await (await owner.api.get(content)).json()).data;
+    expect(now.files.map((f: any) => f.filename)).toEqual(['look warmer.png']);
+    expect(now).toMatchObject({ canAskRevision: true, revisions: [{ status: 'answered', answer: 'Done: warmer background attached.' }] });
+    expect(await storedKeys()).not.toContain(oldKey);
+    const link = (await (await owner.api.post(`${content}/${r.id}/link`)).json()).data;
+    expect(Buffer.from(await (await fetch(link.url)).arrayBuffer()).equals(replacement)).toBe(true);
+  });
+});
