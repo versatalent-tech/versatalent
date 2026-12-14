@@ -27,6 +27,8 @@ export interface PortalScheduleEntry {
   isWork: boolean;
   /** Something they asked for in the portal (or their old "days off") */
   isMine: boolean;
+  /** A busy time read from their own calendar (6d): changes there, not here */
+  isOwnCalendar: boolean;
   isEmergency: boolean;
   /** Their own note, on their own requests only */
   note: string | null;
@@ -68,6 +70,7 @@ function mapPortalEntry(r: any, userId: string, now: Date): PortalScheduleEntry 
     status: r.status,
     isWork: work,
     isMine: mine,
+    isOwnCalendar: r.source_type === 'external_calendar',
     isEmergency: r.is_emergency ?? false,
     note: mine && (r.source_type === 'unavailability' || r.created_by === userId) ? (r.private_reason ?? r.internal_note ?? null) : null,
     canReply: work && r.source_type === 'manual' && r.status === 'provisional' && upcoming,
@@ -117,6 +120,7 @@ export async function listPortalRules(talent: { userId: string; talentId: string
       category: rule.category,
       status: rule.status,
       isMine: mine,
+    isOwnCalendar: r.source_type === 'external_calendar',
       note: mine ? rule.privateReason : null,
     };
   });

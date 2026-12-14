@@ -74,7 +74,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   creative_production: "Creative production",
   creative_session: "Creative booking",
   creative_hold: "Creative checkout",
-  external_calendar: "External calendar",
+  external_calendar: "Talent’s own calendar",
 };
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

@@ -9,7 +9,7 @@ import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
 import { api, errorMessage, selectClass } from "@/components/crm/shared";
 import { AddEntryDialog, EntryDialog } from "@/components/availability/EntryDialogs";
-import { RulesPanel, TalentSettingsDialog } from "@/components/availability/TalentPanels";
+import { OwnCalendarPanel, RulesPanel, TalentSettingsDialog } from "@/components/availability/TalentPanels";
 import {
   type AdminScheduleEntry,
   type AvailabilityData,
@@ -317,6 +317,7 @@ export default function TalentAvailabilityPage() {
                       onAdd={(date) => openAdd([talentId], date)}
                     />
                     <RulesPanel talentId={talentId} rules={data.rules} canEdit={canEdit} canManage={canManage} today={todayLondon()} onChanged={load} />
+                    <OwnCalendarPanel talentId={talentId} canEdit={canEdit} canManage={canManage} onChanged={load} />
                   </>
                 )}
               </div>

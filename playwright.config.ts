@@ -55,6 +55,12 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
+      command: 'node e2e/mocks/calendar.mjs',
+      url: 'http://127.0.0.1:4014/__health',
+      reuseExistingServer: false,
+      stdout: 'ignore',
+    },
+    {
       command: 'node e2e/mocks/push.mjs',
       url: 'http://127.0.0.1:4012/__health',
       reuseExistingServer: false,

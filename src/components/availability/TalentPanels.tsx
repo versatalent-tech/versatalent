@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, api, errorMessage, selectClass } from "@/components/crm/shared";
+import type { ExternalCalendarStatus } from "@/lib/availability/external-calendars";
 import { type AdminScheduleRule, type TalentScheduleSettings, WEEKDAY_OPTIONS, categoryLabel, dayLabel } from "./shared";
 
 /** A talent's own buffers (empty = platform defaults) and suspension */
@@ -286,6 +287,103 @@ export function RulesPanel({
         </form>
       )}
       {error && <p className="mt-2 text-sm text-red-700" role="alert">{error}</p>}
+    </section>
+  );
+}
+
+/**
+ * Whether the talent has linked their own calendar (6d) and how its reads
+ * are going. Never the link: only the talent can see or change it. Hidden
+ * while the switch is off.
+ */
+export function OwnCalendarPanel({ talentId, canEdit, canManage, onChanged }: { talentId: string; canEdit: boolean; canManage: boolean; onChanged: () => void }) {
+  const [status, setStatus] = useState<ExternalCalendarStatus | null | "off">(null);
+  const [busy, setBusy] = useState<null | "refresh" | "remove">(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const path = `/api/admin/availability/talents/${talentId}/calendar`;
+
+  useEffect(() => {
+    setStatus(null);
+    setError(null);
+    setConfirmRemove(false);
+    fetch(path, { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({}));
+        if (response.status === 404 && body.code === "FEATURE_OFF") return setStatus("off");
+        if (!response.ok || body.success === false) throw new Error(body.error || "Failed to load");
+        setStatus(body.data);
+      })
+      .catch((err) => setError(errorMessage(err)));
+  }, [path]);
+
+  const run = async (kind: "refresh" | "remove") => {
+    setBusy(kind);
+    setError(null);
+    try {
+      setStatus(await api<ExternalCalendarStatus>(path, { method: kind === "refresh" ? "POST" : "DELETE" }));
+      setConfirmRemove(false);
+      onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (status === "off") return null;
+  return (
+    <section className="rounded-lg border bg-white p-4 text-sm" aria-label="Talent’s own calendar">
+      <h3 className="mb-2 font-semibold">Their own calendar</h3>
+      {status === null ? (
+        error ? null : <Loader2 className="h-4 w-4 animate-spin text-gray-400" aria-label="Loading" />
+      ) : !status.connected ? (
+        <p className="text-gray-600">Not linked. The talent can link their own calendar in the portal, under Availability.</p>
+      ) : (
+        <div className="space-y-2">
+          <p>
+            Linked to <strong>{status.host}</strong> · last read {status.lastSyncedAt ? new Date(status.lastSyncedAt).toLocaleString("en-GB", { timeZone: "Europe/London", dateStyle: "medium", timeStyle: "short" }) : "never"}
+            {status.lastSyncedAt ? ` · ${status.busyCount} busy time${status.busyCount === 1 ? "" : "s"} in the next year` : ""}
+          </p>
+          {status.lastError && (
+            <p className="rounded border border-amber-200 bg-amber-50 p-2 text-amber-900" role="alert">
+              Last read failed{status.failures > 1 ? ` (${status.failures} times in a row)` : ""}: {status.lastError}
+            </p>
+          )}
+          <p className="text-xs text-gray-500">Shown as &ldquo;Busy (own calendar)&rdquo;: times only, never what the events are.</p>
+          {confirmRemove ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Disconnect it and remove its busy times?</span>
+              <Button size="sm" variant="destructive" disabled={busy !== null} onClick={() => run("remove")}>
+                {busy === "remove" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Disconnect
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setConfirmRemove(false)}>
+                Keep it
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {canEdit && (
+                <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => run("refresh")}>
+                  {busy === "refresh" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Read now
+                </Button>
+              )}
+              {canManage && (
+                <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setConfirmRemove(true)}>
+                  Disconnect
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {error && (
+        <p className="text-red-700" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

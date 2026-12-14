@@ -396,3 +396,186 @@ test.describe('Talent availability in the portal', () => {
     await runSqlChecks('scripts/sql/test-talent-schedule-portal.sql', 'All portal schedule checks passed');
   });
 });
+
+/**
+ * 6d: talents' own calendars by private iCal link, read from the pretend
+ * calendar host (e2e/mocks/calendar.mjs).
+ */
+test.describe("Talents' own calendars", () => {
+  const CAL = 'http://127.0.0.1:4014';
+  const setFeed = async (name: string, body: string, opts: { type?: string; status?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.type) q.set('type', opts.type);
+    if (opts.status) q.set('status', String(opts.status));
+    const res = await fetch(`${CAL}/__feeds/${name}?${q}`, { method: 'PUT', body });
+    expect(res.status).toBe(204);
+  };
+  const ics = (...events: string[][]) =>
+    ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//e2e//EN', ...events.flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
+  const stamp = (date: string, time: string) => `${date.replace(/-/g, '')}T${time.replace(':', '')}00Z`;
+  // Within the six months the portal shows by default
+  const ahead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const calendarEntries = (talentId: string) =>
+    sql`SELECT source_id, starts_at, ends_at, all_day, status, category, title, private_reason FROM talent_schedule_entries
+        WHERE talent_id = ${talentId} AND source_type = 'external_calendar' ORDER BY starts_at`;
+  const live = async (talentId: string) => (await calendarEntries(talentId)).filter((e) => e.status === 'confirmed');
+
+  test('switched off: nothing to see', async () => {
+    const { portal } = await talentWithLogin();
+    await setFlag(true, 'availability_central');
+    await setFlag(true, 'availability_portal');
+    await setFlag(false, 'availability_external_calendars');
+    const off = await portal.get('/api/portal/schedule/calendar');
+    expect(off.status()).toBe(404);
+    expect((await off.json()).code).toBe('FEATURE_OFF');
+    await setFlag(true, 'availability_external_calendars');
+  });
+
+  test('links that are unsafe or not calendars are refused and nothing is saved', async () => {
+    test.setTimeout(60_000);
+    const { talent, portal } = await talentWithLogin();
+    await setFeed('webpage', '<html>Sign in</html>', { type: 'text/html' });
+    await setFeed('notcal', 'hello', { type: 'text/calendar' });
+    await setFeed('gone', 'nope', { status: 404, type: 'text/plain' });
+    const tryLink = async (url: string) => {
+      const res = await portal.post('/api/portal/schedule/calendar', { data: { url } });
+      return { status: res.status(), error: (await res.json()).error as string };
+    };
+    expect(await tryLink('http://calendar.example.com/a.ics')).toMatchObject({ status: 400, error: expect.stringMatching(/https/) });
+    expect(await tryLink('https://169.254.169.254/latest/meta-data')).toMatchObject({ status: 400, error: expect.stringMatching(/private network/) });
+    // Redirects are checked too: to a private address, to plain http, and too many
+    expect(await tryLink(`${CAL}/to?url=${encodeURIComponent('https://10.0.0.1/a.ics')}`)).toMatchObject({ error: expect.stringMatching(/private network/) });
+    expect(await tryLink(`${CAL}/to?url=${encodeURIComponent('http://127.0.0.1:4013/__health')}`)).toMatchObject({ error: expect.stringMatching(/https/) });
+    expect(await tryLink(`${CAL}/redirect/4/webpage`)).toMatchObject({ error: expect.stringMatching(/redirects too many/) });
+    expect(await tryLink(`${CAL}/cal/webpage`)).toMatchObject({ error: expect.stringMatching(/didn’t return a calendar/) });
+    expect(await tryLink(`${CAL}/cal/notcal`)).toMatchObject({ error: expect.stringMatching(/isn’t a calendar/) });
+    expect(await tryLink(`${CAL}/cal/gone`)).toMatchObject({ error: expect.stringMatching(/refused/) });
+    expect(await tryLink(`${CAL}/big`)).toMatchObject({ error: expect.stringMatching(/too big/) });
+    expect(await tryLink(`${CAL}/slow`)).toMatchObject({ error: expect.stringMatching(/too long/) });
+    expect((await (await portal.get('/api/portal/schedule/calendar')).json()).data.connected).toBe(false);
+    expect(await sql`SELECT 1 FROM talent_external_calendars WHERE talent_id = ${talent.id}`).toHaveLength(0);
+    // 10 tries this hour: the next is refused without reading
+    const tooMany = await portal.post('/api/portal/schedule/calendar', { data: { url: `${CAL}/cal/webpage` } });
+    expect(tooMany.status()).toBe(429);
+  });
+
+  test('connect, import busy times, clash with work, update, keep on failure, and disconnect', async ({ page }) => {
+    test.setTimeout(90_000);
+    const { talent, portal, manager } = await talentWithLogin();
+    const other = await talentWithLogin();
+    const admin = await adminApi();
+    const workDay = ahead(120);
+    const weeklyDay = ahead(130);
+    const holidayDay = ahead(140);
+
+    // Work 10:00–14:00 London on workDay
+    const booked = await admin.post('/api/admin/availability/entries', {
+      data: {
+        talent_ids: [talent.id], category: 'external_booking', status: 'confirmed', when: timed(workDay),
+        title: null, prep_minutes: 0, travel_before_minutes: 0, travel_after_minutes: 0,
+      },
+    });
+    const workId = (await booked.json()).data.results[0].id as string;
+
+    const feed = `own-${talent.id}`;
+    await setFeed(
+      feed,
+      ics(
+        ['UID:dentist@e2e', 'SUMMARY:Dentist appointment', 'LOCATION:Harley Street', `DTSTART:${stamp(workDay, '11:00')}`, `DTEND:${stamp(workDay, '12:00')}`],
+        ['UID:gym@e2e', 'SUMMARY:Gym', `DTSTART:${stamp(weeklyDay, '18:00')}`, 'DURATION:PT1H', 'RRULE:FREQ=WEEKLY;COUNT=3'],
+        ['UID:trip@e2e', 'SUMMARY:Family trip', `DTSTART;VALUE=DATE:${holidayDay.replace(/-/g, '')}`],
+        ['UID:free@e2e', 'SUMMARY:Maybe lunch', 'TRANSP:TRANSPARENT', `DTSTART:${stamp(workDay, '13:00')}`, `DTEND:${stamp(workDay, '13:30')}`]
+      )
+    );
+    const link = `${CAL}/cal/${feed}`;
+    const connected = await portal.post('/api/portal/schedule/calendar', { data: { url: link } });
+    expect(connected.status()).toBe(200);
+    const status = (await connected.json()).data;
+    expect(status).toMatchObject({ connected: true, host: '127.0.0.1', busyCount: 5, lastError: null });
+    expect(JSON.stringify(status)).not.toContain(feed);
+
+    // Times only: no titles, places or notes from the calendar
+    const entries = await live(talent.id);
+    expect(entries).toHaveLength(5);
+    expect(entries.every((e) => e.title === 'Busy (own calendar)' && e.category === 'personal' && e.private_reason === null)).toBe(true);
+    expect(JSON.stringify(await sql`SELECT * FROM talent_schedule_entries WHERE talent_id = ${talent.id}`)).not.toMatch(/Dentist|Harley|Gym|Family trip|lunch/);
+    // The link is stored encrypted
+    const stored = (await sql`SELECT url_encrypted, url_hint FROM talent_external_calendars WHERE talent_id = ${talent.id}`)[0];
+    expect(stored.url_encrypted).toMatch(/^v1\./);
+    expect(stored.url_encrypted).not.toContain(feed);
+    expect(stored.url_hint).toBe('127.0.0.1');
+
+    // The dentist clashes with work: a conflict, and the manager is told
+    const open = await sql`SELECT count(*)::int AS n FROM talent_schedule_conflicts WHERE status = 'open' AND (entry_id = ${workId} OR other_entry_id = ${workId})`;
+    expect(open[0].n).toBe(1);
+    expect(await notificationsFor(manager.id, 'schedule_conflict')).toHaveLength(1);
+
+    // The talent sees their busy times; the team sees them as "Busy (own calendar)"
+    const mine = (await (await portal.get('/api/portal/schedule')).json()).data.entries.filter((e: { isOwnCalendar: boolean }) => e.isOwnCalendar);
+    expect(mine).toHaveLength(5);
+    expect(mine.every((e: { canCancel: boolean; note: string | null }) => !e.canCancel && e.note === null)).toBe(true);
+    const teamView = (await (await admin.get(`/api/admin/availability/talents/${talent.id}/calendar`)).json()).data;
+    expect(teamView).toMatchObject({ connected: true, host: '127.0.0.1', busyCount: 5 });
+    expect(JSON.stringify(teamView)).not.toContain(feed);
+    // Another talent's manager can't see it; another talent has none
+    const otherManager = await teamApi(other.manager.email, other.manager.password);
+    expect((await otherManager.get(`/api/admin/availability/talents/${talent.id}/calendar`)).status()).toBe(404);
+    expect((await (await other.portal.get('/api/portal/schedule/calendar')).json()).data.connected).toBe(false);
+
+    // Reading again straight away from the portal waits a little
+    expect((await portal.post('/api/portal/schedule/calendar', { data: { action: 'refresh' } })).status()).toBe(429);
+
+    // The talent changes their calendar: the dentist moves clear of work, one gym session is skipped, the trip is deleted
+    await setFeed(
+      feed,
+      ics(
+        ['UID:dentist@e2e', 'SUMMARY:Dentist appointment', `DTSTART:${stamp(workDay, '16:00')}`, `DTEND:${stamp(workDay, '17:00')}`],
+        ['UID:gym@e2e', 'SUMMARY:Gym', `DTSTART:${stamp(weeklyDay, '18:00')}`, 'DURATION:PT1H', 'RRULE:FREQ=WEEKLY;COUNT=3', `EXDATE:${stamp(ahead(137), '18:00')}`]
+      )
+    );
+    const before = new Map(entries.map((e) => [e.source_id, e]));
+    const reread = await admin.post(`/api/admin/availability/talents/${talent.id}/calendar`);
+    expect((await reread.json()).data).toMatchObject({ busyCount: 3, lastError: null });
+    const after = await live(talent.id);
+    expect(after).toHaveLength(3);
+    // The moved event kept its identity (updated in place)
+    const dentist = after.find((e) => new Date(e.starts_at).toISOString() === `${workDay}T16:00:00.000Z`);
+    expect(dentist && before.has(dentist.source_id)).toBe(true);
+    expect((await calendarEntries(talent.id)).filter((e) => e.status === 'released')).toHaveLength(2);
+    const stillOpen = await sql`SELECT count(*)::int AS n FROM talent_schedule_conflicts WHERE status = 'open' AND (entry_id = ${workId} OR other_entry_id = ${workId})`;
+    expect(stillOpen[0].n).toBe(0);
+
+    // The hourly read fails: busy times are kept and the error is shown
+    await setFeed(feed, 'down', { status: 503, type: 'text/plain' });
+    const { syncExternalCalendars } = await import('../../src/lib/availability/external-calendars');
+    const hourly = await syncExternalCalendars(new Date(Date.now() + 61 * 60_000));
+    expect(hourly.skipped).toBe(false);
+    expect(hourly.failed).toBeGreaterThanOrEqual(1);
+    const failedStatus = (await (await portal.get('/api/portal/schedule/calendar')).json()).data;
+    expect(failedStatus.lastError).toMatch(/refused/);
+    expect(failedStatus.failures).toBe(1);
+    expect(await live(talent.id)).toHaveLength(3);
+
+    // The portal page shows it, without the link
+    await page.context().addCookies((await portal.storageState()).cookies);
+    await page.goto('/portal/availability');
+    const section = page.getByRole('region', { name: 'My other calendar' });
+    await expect(section.getByText('Connected to')).toContainText('127.0.0.1');
+    await expect(section.getByRole('alert')).toContainText('keeping the busy times');
+    await expect(section.getByText('Busy', { exact: true })).toHaveCount(3);
+    expect(await page.content()).not.toContain(feed);
+
+    // Disconnecting releases its busy times and forgets the link
+    await section.getByRole('button', { name: 'Disconnect' }).click();
+    await section.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(section.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
+    expect(await live(talent.id)).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM talent_external_calendars WHERE talent_id = ${talent.id}`).toHaveLength(0);
+  });
+
+  test('switched off again, the hourly read does nothing', async () => {
+    await setFlag(false, 'availability_external_calendars');
+    const { syncExternalCalendars } = await import('../../src/lib/availability/external-calendars');
+    expect((await syncExternalCalendars()).skipped).toBe(true);
+  });
+});

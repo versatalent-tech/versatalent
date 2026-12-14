@@ -204,6 +204,7 @@ export interface FlagDefinition {
 export const FEATURE_FLAGS = [
   { key: 'availability_central', label: 'Central talent availability', description: 'Admin Talent Availability section and availability checks.' },
   { key: 'availability_portal', label: 'Availability in the talent portal', description: 'Models can submit holidays and unavailable periods.' },
+  { key: 'availability_external_calendars', label: 'Talents’ own calendars', description: 'Talents link their own calendar (a private iCal link); busy times block bookings. Needs Talent Availability.' },
   { key: 'creative_admin', label: 'Creative administration', description: 'Creative sections in the admin.' },
   { key: 'creative_public', label: 'Creative public pages', description: 'The /creative pages and the Creative menu item.' },
   { key: 'creative_booking', label: 'Creative online booking', description: 'Customers can reserve and pay online.' },

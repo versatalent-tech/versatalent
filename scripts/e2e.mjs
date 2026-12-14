@@ -243,6 +243,8 @@ async function main() {
     VAPID_PRIVATE_KEY: vapid.privateKey,
     VAPID_SUBJECT: 'mailto:e2e@example.com',
     PUSH_TEST_ORIGIN: 'http://127.0.0.1:4012',
+    // Talents' own calendars may be read from the pretend calendar host (e2e/mocks/calendar.mjs)
+    EXTERNAL_CALENDAR_TEST_ORIGIN: 'http://127.0.0.1:4014',
     // Uploaded documents go to the git-ignored .private-uploads folder
     E2E_LOCAL_DOCUMENTS: '1',
     NEXT_TELEMETRY_DISABLED: '1',

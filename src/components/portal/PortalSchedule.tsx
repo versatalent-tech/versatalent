@@ -8,6 +8,7 @@ import { api, errorMessage, selectClass } from "@/components/crm/shared";
 import { CATEGORY_LABELS } from "@/lib/availability/model";
 import { WEEKDAY_OPTIONS, dayLabel, whenLabel } from "@/components/availability/shared";
 import { londonParts } from "@/lib/time/london";
+import { OwnCalendarSection } from "@/components/portal/OwnCalendar";
 import type { PortalRule, PortalScheduleEntry, RequestPolicy } from "@/lib/db/repositories/schedule-portal";
 
 interface ScheduleData {
@@ -65,9 +66,11 @@ function EntryRow({ entry, onChanged }: { entry: PortalScheduleEntry; onChanged:
     }
   };
 
-  const title = entry.isWork
-    ? `Booked: ${CATEGORY_LABELS[entry.category] ?? "work"}`
-    : `${entry.isEmergency ? "Can't make it" : TIME_OFF_LABELS[entry.category] ?? "Time off"}`;
+  const title = entry.isOwnCalendar
+    ? "Busy (your own calendar)"
+    : entry.isWork
+      ? `Booked: ${CATEGORY_LABELS[entry.category] ?? "work"}`
+      : `${entry.isEmergency ? "Can't make it" : TIME_OFF_LABELS[entry.category] ?? "Time off"}`;
 
   return (
     <li className="space-y-2 p-4">
@@ -431,10 +434,12 @@ export function PortalSchedule({ initial, onReload }: { initial: ScheduleData; o
   );
 
   const now = Date.now();
-  const { replies, upcoming, past } = useMemo(() => {
+  const { ownBusy, replies, upcoming, past } = useMemo(() => {
     const replies = data.entries.filter((e) => e.canReply && !e.response);
-    const rest = data.entries.filter((e) => !replies.includes(e));
+    // Busy times from their own calendar are listed with the calendar, so a daily repeat can't fill this page
+    const rest = data.entries.filter((e) => !replies.includes(e) && !e.isOwnCalendar);
     return {
+      ownBusy: data.entries.filter((e) => e.isOwnCalendar && new Date(e.endsAt).getTime() > now),
       replies,
       upcoming: rest.filter((e) => new Date(e.endsAt).getTime() > now),
       past: rest.filter((e) => new Date(e.endsAt).getTime() <= now && e.isMine).reverse().slice(0, 10),
@@ -485,6 +490,8 @@ export function PortalSchedule({ initial, onReload }: { initial: ScheduleData; o
       </section>
 
       <RulesSection rules={data.rules} onChanged={(m) => reload(m)} />
+
+      <OwnCalendarSection upcoming={ownBusy} onChanged={(m) => reload(m)} />
 
       {past.length > 0 && (
         <section className="rounded-xl border bg-white">

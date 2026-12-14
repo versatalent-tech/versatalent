@@ -33,8 +33,11 @@ test('the migration seeds exactly the catalogue defaults', () => {
   }
 });
 
-test('the migration seeds every flag, switched off', () => {
-  const seeded = [...migration.matchAll(/\('([a-z_]+)', (true|false)\)/g)].map((m) => [m[1], m[2]]);
+// Later migrations that add feature switches
+const flagMigrations = [migration, readMigration('066_external_calendars.sql')].join('\n');
+
+test('the migrations seed every flag, switched off', () => {
+  const seeded = [...flagMigrations.matchAll(/\('([a-z_]+)', (true|false)\)/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(seeded.map(([k]) => k).sort(), FEATURE_FLAGS.map((f) => f.key).sort());
   assert.ok(seeded.every(([, enabled]) => enabled === 'false'));
 });
