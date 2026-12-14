@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, api, errorMessage, selectClass } from "@/components/crm/shared";
 import { CreativeShell, FeatureOff, Pill } from "@/components/creative/admin/shared";
+import { MatchingSuggestions } from "@/components/creative/admin/MatchingSuggestions";
 import { ENQUIRY_STATUS_LABELS, TIME_LABELS, WEEKDAY_LABELS } from "@/lib/creative/public-schemas";
 import type { CreativeEnquiry } from "@/lib/db/repositories/creative-public";
 
@@ -126,6 +128,12 @@ function EnquiryPanel({ enquiry, onSaved, onShowOverlaps }: { enquiry: CreativeE
         ))}
         <dt className="text-gray-500">Marketing</dt>
         <dd>{enquiry.marketingConsent ? "Agreed to news and offers" : "No marketing"}</dd>
+        {enquiry.matchedDay && (
+          <>
+            <dt className="text-gray-500">Production day</dt>
+            <dd><Link className="underline" href={`/admin/creative/days/${enquiry.matchedDay.id}#matching`}>{enquiry.matchedDay.title}</Link></dd>
+          </>
+        )}
       </dl>
 
       {enquiry.kind === "availability" && enquiry.overlaps > 0 && (
@@ -158,6 +166,7 @@ function EnquiriesInner() {
   const router = useRouter();
   const params = useSearchParams();
   const selectedId = params.get("id");
+  const view = params.get("view") === "suggestions" ? "suggestions" : "requests";
   const [kind, setKind] = useState("");
   const [status, setStatus] = useState("open");
   const [from, setFrom] = useState("");
@@ -197,12 +206,24 @@ function EnquiriesInner() {
 
   const selected = useMemo(() => list?.find((e) => e.id === selectedId) ?? linked, [list, selectedId, linked]);
   const select = (id: string) => router.replace(`/admin/creative/enquiries?id=${id}`, { scroll: false });
+  const tabClass = (on: boolean) => `rounded-md border px-3 py-1.5 text-sm ${on ? "border-gold bg-gold text-black" : "bg-white text-gray-700 hover:border-gold"}`;
 
   return (
     <CreativeShell title="Enquiries" subtitle="Private production requests and availability requests from the website. Reply by email; nothing is sent automatically.">
       {off && <FeatureOff />}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!off && (
+        <div className="mb-4 flex gap-2" role="tablist" aria-label="Enquiries view">
+          <button type="button" role="tab" aria-selected={view === "requests"} className={tabClass(view === "requests")} onClick={() => router.replace("/admin/creative/enquiries", { scroll: false })}>
+            Requests
+          </button>
+          <button type="button" role="tab" aria-selected={view === "suggestions"} className={tabClass(view === "suggestions")} onClick={() => router.replace("/admin/creative/enquiries?view=suggestions", { scroll: false })}>
+            Suggestions
+          </button>
+        </div>
+      )}
+      {!off && view === "suggestions" && <MatchingSuggestions onSelect={select} />}
+      {!off && view === "requests" && (
         <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border bg-white p-3">
           <Field label="Type">
             <select className={selectClass} value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -225,8 +246,8 @@ function EnquiriesInner() {
           )}
         </div>
       )}
-      {!off && !list && !error && <Loader2 className="h-6 w-6 animate-spin text-gray-400" />}
-      {list && (
+      {!off && view === "requests" && !list && !error && <Loader2 className="h-6 w-6 animate-spin text-gray-400" />}
+      {list && view === "requests" && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div>
             {list.length === 0 ? (

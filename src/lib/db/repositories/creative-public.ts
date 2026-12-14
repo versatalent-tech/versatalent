@@ -390,13 +390,15 @@ export interface CreativeEnquiry {
   updatedAt: string;
   /** Other open availability requests whose dates overlap this one's */
   overlaps: number;
+  /** The production day it was last linked to (6b) */
+  matchedDay: { id: string; title: string } | null;
 }
 
 const dateOnly = (v: unknown): string | null => (v ? (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10)) : null);
 
 export async function listCreativeEnquiries(filter: { kind?: EnquiryKind; status?: string; from?: string; to?: string } = {}): Promise<CreativeEnquiry[]> {
   const rows = await sql`
-    SELECT e.*, u.name AS handled_by_name,
+    SELECT e.*, u.name AS handled_by_name, md.title AS matched_day_title,
       (SELECT v.name FROM creative_packages p JOIN creative_package_versions v ON v.id = p.current_version_id
         WHERE p.slug = e.details->>'package_slug') AS package_name,
       (SELECT count(*) FROM creative_enquiries o
@@ -406,6 +408,7 @@ export async function listCreativeEnquiries(filter: { kind?: EnquiryKind; status
               && daterange(e.earliest_date, coalesce(e.latest_date, e.earliest_date), '[]'))::int AS overlaps
     FROM creative_enquiries e
     LEFT JOIN users u ON u.id = e.handled_by
+    LEFT JOIN creative_production_days md ON md.id = e.matched_day_id
     WHERE (${filter.kind ?? null}::text IS NULL OR e.kind = ${filter.kind ?? null})
       AND (${filter.status ?? null}::text IS NULL OR e.status = ${filter.status ?? null}
            OR (${filter.status ?? null} = 'open' AND e.status NOT IN ('closed', 'spam')))
@@ -432,6 +435,7 @@ export async function listCreativeEnquiries(filter: { kind?: EnquiryKind; status
     createdAt: iso(r.created_at)!,
     updatedAt: iso(r.updated_at)!,
     overlaps: r.overlaps,
+    matchedDay: r.matched_day_id ? { id: r.matched_day_id, title: r.matched_day_title } : null,
   }));
 }
 

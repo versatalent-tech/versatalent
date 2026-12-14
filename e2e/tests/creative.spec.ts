@@ -3254,3 +3254,164 @@ test.describe('Creative reports', () => {
     expect((await (await anonymousApi()).post('/api/creative/enquiries', { data: privateBody({ acquisition_source: 'billboard' }), headers: fromIp() })).status()).toBe(400);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 6b: matching suggestions (Spec A §18)
+// ---------------------------------------------------------------------------
+
+const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const weekdayKey = (date: string) => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${date}T12:00:00Z`).getUTCDay()];
+
+async function availabilityRequest(over: Record<string, unknown>) {
+  const anon = await anonymousApi();
+  const res = await anon.post('/api/creative/enquiries', {
+    data: { kind: 'availability', name: uniq('E2E Match'), email: `${uniq('match')}@example.com`, ...over },
+    headers: fromIp(),
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  const email = (over.email as string | undefined) ?? null;
+  const rows = email
+    ? await sql`SELECT id, name FROM creative_enquiries WHERE email = ${email}`
+    : await sql`SELECT id, name FROM creative_enquiries WHERE kind = 'availability' ORDER BY created_at DESC LIMIT 1`;
+  return rows[0] as { id: string; name: string };
+}
+
+test.describe('Creative matching suggestions', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+  });
+
+  test('suggestions, a draft day, invitations, the alert on publishing, consent and permissions', async ({ page }) => {
+    test.slow();
+    const admin = await adminApi();
+    const adminUser = await createTeamUser('admin');
+    const managerUser = await createTeamUser('manager');
+    const mgr = await teamApi(managerUser.email, managerUser.password);
+    const pkg = await publishedPackage(admin, 'vt-collection');
+    const model = await creativeModel(admin);
+    // An earlier day to take costs from for the estimate
+    await createDay(admin, testDate());
+
+    // A date two to five months ahead, inside the suggestions' window
+    const date = londonDay((60 + Math.floor(Math.random() * 100)) * 86_400_000);
+    const ask = (over: Record<string, unknown>) => availabilityRequest({ email: `${uniq('match')}@example.com`, ...over });
+    const a = await ask({ preferred_dates: [date], method: 'in_person', package_slug: 'vt-collection', preferred_models: [model.name] });
+    const b = await ask({ from_date: plusDays(date, -3), to_date: plusDays(date, 3), weekdays: [weekdayKey(date)], method: 'remote' });
+    // Needs the content the day after: too late for a 14-day delivery
+    const late = await ask({ preferred_dates: [date], content_deadline: plusDays(date, 1) });
+    // Closed: one agreed to news about dates, one didn't
+    const closedOk = await ask({ preferred_dates: [date], marketing_consent: true });
+    const closedNo = await ask({ preferred_dates: [date] });
+    await sql`UPDATE creative_enquiries SET status = 'closed' WHERE id IN (${closedOk.id}, ${closedNo.id})`;
+
+    // The suggestion: only the open requests that fit, with reasons and free models
+    const suggestionsFor = async (api: APIRequestContext) => {
+      const res = await api.get('/api/admin/creative/matching');
+      expect(res.ok(), await res.text()).toBeTruthy();
+      return ((await res.json()).data.suggestions as any[]).find((s) => s.date === date);
+    };
+    const s = await suggestionsFor(admin);
+    expect(s, 'a suggestion for the date').toBeTruthy();
+    const ids = s.requests.map((r: any) => r.request.id);
+    expect(ids).toEqual(expect.arrayContaining([a.id, b.id]));
+    for (const id of [late.id, closedOk.id, closedNo.id]) expect(ids).not.toContain(id);
+    const ra = s.requests.find((r: any) => r.request.id === a.id);
+    expect(ra.reasons).toEqual(expect.arrayContaining(['Named this date', 'Wants VT Collection', `${model.name} free`]));
+    expect(s.requests.find((r: any) => r.request.id === b.id).reasons).toEqual(expect.arrayContaining(['Inside their dates']));
+    expect(s.methods).toEqual(['in_person', 'remote']);
+    expect(s.package.slug).toBe('vt-collection');
+    expect(s.freeModels[0]).toMatchObject({ talentId: model.id, preferred: true });
+    expect(s.draftTalentIds[0]).toBe(model.id);
+    expect(s.estimate).toMatchObject({ contributionPence: expect.any(Number), basis: expect.any(String) });
+
+    // Managers see the suggestion but no money
+    const forMgr = await suggestionsFor(mgr);
+    expect(forMgr.requests.length).toBe(s.requests.length);
+    expect(forMgr.estimate).toBeUndefined();
+    expect(JSON.stringify(forMgr)).not.toMatch(/contributionPence|marginBp/);
+
+    // A draft day: admins only; unpublished, models on the roster, requests linked, nobody reserved
+    const draftBody = {
+      date,
+      start: s.times.start,
+      end: s.times.end,
+      format: s.times.format,
+      methods: s.methods,
+      package_id: s.package.packageId,
+      talent_ids: s.draftTalentIds,
+      enquiry_ids: s.requests.map((r: any) => r.request.id),
+    };
+    expect((await mgr.post('/api/admin/creative/matching/draft-day', { data: draftBody })).status()).toBe(403);
+    const made = await admin.post('/api/admin/creative/matching/draft-day', { data: draftBody });
+    expect(made.status(), await made.text()).toBe(201);
+    const dayId = (await made.json()).data.id as string;
+    const d = await detail(admin, dayId);
+    expect(d.day).toMatchObject({ status: 'draft', published: false, packageIds: [pkg.id] });
+    expect(d.roster.map((m: any) => m.talentId)).toContain(model.id);
+    expect(d.bookingSummary.reserved + d.bookingSummary.held).toBe(0);
+    expect((await sql`SELECT status, matched_day_id FROM creative_enquiries WHERE id = ${a.id}`)[0]).toMatchObject({ status: 'in_review', matched_day_id: dayId });
+    // The date now shows the planned day
+    expect((await suggestionsFor(admin)).existingDays.map((x: any) => x.id)).toContain(dayId);
+
+    // The day's box: linked requests, and others that fit and may be contacted
+    const matchesOf = async (api: APIRequestContext) => (await (await api.get(`/api/admin/creative/days/${dayId}/matching`)).json()).data;
+    let m = await matchesOf(mgr);
+    const byId = (id: string) => m.matches.find((x: any) => x.enquiryId === id);
+    expect(byId(a.id)).toMatchObject({ linked: true, fits: true, contactable: true, mailto: null });
+    expect(byId(closedOk.id)).toMatchObject({ linked: false, fits: true, contactable: true });
+    expect(byId(closedNo.id)).toBeUndefined();
+    expect(byId(late.id)).toBeUndefined();
+    // Not published yet: no invitations
+    const early = await mgr.post(`/api/admin/creative/days/${dayId}/matching/${a.id}`);
+    expect(early.status()).toBe(409);
+    expect((await early.json()).error).toMatch(/Publish the day/);
+
+    // Publishing alerts the team once about the three waiting customers
+    expect((await admin.put(`/api/admin/creative/days/${dayId}/slots`, { data: { session_minutes: 45, breaks: [] } })).ok()).toBeTruthy();
+    expect((await admin.patch(`/api/admin/creative/days/${dayId}`, { data: { status: 'open' } })).ok()).toBeTruthy();
+    expect((await admin.patch(`/api/admin/creative/days/${dayId}`, { data: { published: true } })).ok()).toBeTruthy();
+    const alerts = await sql`SELECT title, link FROM notifications WHERE user_id = ${adminUser.id} AND dedupe_key LIKE ${`creative_day_matches:${dayId}%`}`;
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ title: '3 waiting customers fit a new day', link: `/admin/creative/days/${dayId}#matching` });
+    expect((await admin.patch(`/api/admin/creative/days/${dayId}`, { data: { published: false } })).ok()).toBeTruthy();
+    expect((await admin.patch(`/api/admin/creative/days/${dayId}`, { data: { published: true } })).ok()).toBeTruthy();
+    expect(await notificationsFor(adminUser.id, `creative_day_matches:${dayId}`)).toBe(1);
+
+    // Each invitation is a prefilled email staff send themselves, then mark sent
+    m = await matchesOf(mgr);
+    const mail = decodeURIComponent(byId(a.id).mailto);
+    expect(mail).toContain(`/creative/book?day=${dayId}`);
+    expect(mail).toContain('You asked about VT Collection');
+    const sent = await mgr.post(`/api/admin/creative/days/${dayId}/matching/${a.id}`);
+    expect(sent.ok(), await sent.text()).toBeTruthy();
+    expect((await sql`SELECT status FROM creative_enquiries WHERE id = ${a.id}`)[0].status).toBe('invited');
+    m = await matchesOf(admin);
+    expect(byId(a.id).invitedAt).toBeTruthy();
+    // A closed request without permission can be linked but never invited
+    expect((await mgr.post(`/api/admin/creative/days/${dayId}/matching`, { data: { enquiry_ids: [closedNo.id] } })).ok()).toBeTruthy();
+    m = await matchesOf(admin);
+    expect(byId(closedNo.id)).toMatchObject({ linked: true, contactable: false, mailto: null });
+    const refused = await mgr.post(`/api/admin/creative/days/${dayId}/matching/${closedNo.id}`);
+    expect(refused.status()).toBe(409);
+    expect((await refused.json()).error).toMatch(/agreed to be contacted/);
+    expect((await mgr.delete(`/api/admin/creative/days/${dayId}/matching/${closedNo.id}`)).ok()).toBeTruthy();
+    // Nobody outside Creative sees any of it
+    const staff = await createTeamUser('road_manager');
+    const staffApi = await teamApi(staff.email, staff.password);
+    expect((await staffApi.get('/api/admin/creative/matching')).status()).toBe(403);
+    expect((await staffApi.get(`/api/admin/creative/days/${dayId}/matching`)).status()).toBe(403);
+
+    // The screens
+    await page.context().addCookies((await admin.storageState()).cookies);
+    await page.goto('/admin/creative/enquiries?view=suggestions');
+    const card = page.getByTestId(`suggestion-${date}`);
+    await expect(card).toContainText(a.name);
+    await expect(card).toContainText('Already planned on this date');
+    await expect(card.getByTestId('suggestion-estimate')).toContainText('Estimated contribution');
+    await page.goto(`/admin/creative/days/${dayId}`);
+    const box = page.getByRole('region', { name: 'Matching requests' });
+    await expect(box.getByTestId(`match-${a.id}`)).toContainText('Invited');
+    await expect(box.getByTestId(`match-${b.id}`).getByRole('link', { name: 'Email invitation' })).toHaveAttribute('href', /^mailto:/);
+  });
+});

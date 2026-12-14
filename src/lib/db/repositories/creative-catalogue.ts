@@ -43,7 +43,8 @@ export type CreativeErrorCode =
   | 'QUOTE_CLOSED'
   | 'QUOTE_HOLD_CONFLICT'
   | 'TOTAL_BELOW_PAID'
-  | 'REQUEST_CLOSED';
+  | 'REQUEST_CLOSED'
+  | 'NOT_INVITABLE';
 
 const MESSAGES: Record<CreativeErrorCode, string> = {
   NOT_FOUND: 'Not found',
@@ -70,6 +71,7 @@ const MESSAGES: Record<CreativeErrorCode, string> = {
   QUOTE_HOLD_CONFLICT: 'A model isn’t free at those times',
   TOTAL_BELOW_PAID: 'The new total is less than the customer has already paid. Record a refund first.',
   REQUEST_CLOSED: 'This payment request has already been paid or cancelled',
+  NOT_INVITABLE: 'This customer can’t be invited to this day',
 };
 
 export class CreativeError extends Error {

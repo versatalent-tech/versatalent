@@ -257,3 +257,17 @@ export const rosterAddSchema = z.object({ talent_id: uuid });
 export const rosterTermsSchema = z.object({ paid_minutes: z.number().int().min(0).max(1440).nullable() });
 
 export const dayDuplicateSchema = z.object({ date });
+
+/** A draft day from a matching suggestion (6b) */
+export const draftDaySchema = z.object({
+  date,
+  start: time,
+  end: time,
+  format: z.enum(['half_day', 'full_day']),
+  methods: z.array(z.enum(DAY_METHODS)).min(1),
+  package_id: uuid.nullable(),
+  talent_ids: z.array(uuid).max(20),
+  enquiry_ids: z.array(uuid).min(1).max(50),
+});
+
+export const linkRequestsSchema = z.object({ enquiry_ids: z.array(uuid).min(1).max(50) });

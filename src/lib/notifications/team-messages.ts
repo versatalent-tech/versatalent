@@ -434,3 +434,14 @@ export function creativeExtraPaid(p: { requestId: string; bookingId: string; ref
     dedupeKey: `creative_extra_paid:${p.requestId}`,
   });
 }
+
+/** A day was published and open availability requests fit it: the team can invite those customers */
+export function creativeDayMatches(d: { id: string; title: string; startsAt: string; count: number }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: d.count === 1 ? 'A waiting customer fits a new day' : `${d.count} waiting customers fit a new day`,
+    body: [d.title, when(d.startsAt), 'invite them from the day page'].join(' · '),
+    link: `${TEAM_LINKS.creativeDays}/${d.id}#matching`,
+    dedupeKey: `creative_day_matches:${d.id}`,
+  });
+}

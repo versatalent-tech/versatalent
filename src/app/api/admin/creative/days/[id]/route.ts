@@ -6,6 +6,7 @@ import { parseBody } from '@/lib/crm/route-helpers';
 import { ApiErrors, errorResponse, successResponse } from '@/lib/utils/api-response';
 import { dayStatusSchema, dayUpdateSchema } from '@/lib/creative/schemas';
 import { changeDayStatus, getDayDetail, rosterCandidates, updateDay } from '@/lib/db/repositories/creative-days';
+import { alertMatchesOnPublish } from '@/lib/db/repositories/creative-matching';
 
 export const dynamic = 'force-dynamic';
 type Params = { params: Promise<{ id: string }> };
@@ -49,6 +50,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (!canChangeDay(ctx.session.role, change)) return ApiErrors.Forbidden('Only an admin can make that change to a production day');
   try {
     await changeDayStatus(id, change, ctx.actor);
+    // Waiting customers who fit a newly published day: tell the team (once per day)
+    if (change.published === true) await alertMatchesOnPublish(id);
     return successResponse(null, 'Saved');
   } catch (error) {
     // A manager can't see the margin: an admin confirms a day whose costs need checking

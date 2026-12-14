@@ -640,3 +640,64 @@ export async function duplicateDay(id: string, date: string, toInstant: (date: s
   }
   return newId;
 }
+
+/** The latest day that isn't cancelled: its costs are the basis for new days built from suggestions */
+export async function referenceDay(): Promise<ProductionDay | null> {
+  const rows = await sql`
+    SELECT d.*, l.name AS location_name, 0 AS session_count, 0 AS model_count
+    FROM creative_production_days d
+    LEFT JOIN creative_locations l ON l.id = d.location_id
+    WHERE d.status <> 'cancelled'
+    ORDER BY d.starts_at DESC
+    LIMIT 1
+  `;
+  return rows[0] ? mapDay(rows[0]) : null;
+}
+
+/**
+ * What a day not yet created would make, with the same costing as real days:
+ * the reference day's studio, crew and other costs, these models on their
+ * usual terms, and one booking at the package price per customer.
+ */
+export async function estimateDay(e: {
+  reference: ProductionDay;
+  start: Date;
+  end: Date;
+  format: 'half_day' | 'full_day';
+  talentIds: string[];
+  bookings: number;
+  package: { pricePence: number; photos: number; videos: number } | null;
+}): Promise<{ contributionPence: number; marginBp: number | null; status: DayCosting['status']; unknownCosts: string[] }> {
+  const terms = await sql`
+    SELECT t.id, t.name, t.image_src,
+      COALESCE(p.hourly_pence, schedule_setting_int('creative.model_hourly_rate_pence', 3500)) AS hourly_pence,
+      CASE WHEN p.direct_engagement THEN 0 ELSE COALESCE(p.commission_bp, schedule_setting_int('creative.agency_commission_bp', 3500)) END AS commission_bp,
+      p.usage_policy, COALESCE(p.usage_pence, schedule_setting_int('creative.model_usage_payment_pence', 2500)) AS usage_pence,
+      p.direct_engagement
+    FROM talents t JOIN talent_creative_profiles p ON p.talent_id = t.id
+    WHERE t.id = ANY(${e.talentIds}::uuid[])
+  `;
+  const roster: RosterModel[] = terms.map((r: any) => ({
+    id: r.id,
+    talentId: r.id,
+    name: r.name,
+    imageSrc: r.image_src,
+    entryStatus: null,
+    hourlyPence: r.hourly_pence,
+    commissionBp: r.commission_bp,
+    usagePolicy: r.usage_policy,
+    usagePence: r.usage_pence,
+    directEngagement: r.direct_engagement,
+    paidMinutes: null,
+  }));
+  const day: ProductionDay = { ...e.reference, startsAt: e.start.toISOString(), endsAt: e.end.toISOString(), format: e.format };
+  const { base, unconfirmed } = await costInputsFor(day, roster);
+  const p = e.package;
+  const costing = costProductionDay({
+    ...base,
+    bookings: p ? Array.from({ length: e.bookings }, () => ({ chargedPence: p.pricePence, includedPhotos: p.photos, includedVideos: p.videos })) : [],
+  });
+  const unknownCosts = [...costing.unknownCosts, ...unconfirmed];
+  if (!p) unknownCosts.push('No fixed-price package to estimate revenue');
+  return { contributionPence: costing.contributionPence, marginBp: costing.marginBp, status: costing.status, unknownCosts };
+}

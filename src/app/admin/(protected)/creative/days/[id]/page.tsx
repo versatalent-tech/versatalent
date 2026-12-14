@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Field, api, errorMessage, selectClass } from "@/components/crm/shared";
 import { DayForm } from "@/components/creative/admin/DayForm";
 import { DayRunning } from "@/components/creative/admin/DayRunning";
+import { DayMatchesPanel } from "@/components/creative/admin/DayMatchesPanel";
 import {
   CreativeShell,
   DAY_STATUS_LABELS,
@@ -422,6 +423,8 @@ export default function CreativeDayPage() {
           </div>
         </div>
       </section>}
+
+      <DayMatchesPanel dayId={day.id} version={detail} />
 
       <DayRunning dayId={day.id} dayStartsAt={day.startsAt} dayEndsAt={day.endsAt} refreshKey={detail} />
 
