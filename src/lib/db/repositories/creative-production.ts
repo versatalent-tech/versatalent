@@ -7,6 +7,7 @@
  * minimum (it is never confirmed automatically), when a day's booking
  * deadline passes short of it, and when offers are answered or lapse.
  */
+import { runPartnershipChecks } from './creative-partnerships';
 import { sql } from '../client';
 import { logAudit, type AuditActor } from './audit-log';
 import { BookingError, bookingRethrow } from './creative-bookings';
@@ -67,7 +68,7 @@ export async function checkDayMinimumForBooking(bookingId: string): Promise<void
  * about offers that ended without an answer, and about open days whose
  * booking deadline passed short of their minimum. Quiet before migration 054.
  */
-export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnounced: number; daysShort: number; briefsMissing: number; garmentsLate: number; substitutions: number; quotesExpired: number; proofUploadsRemoved: number; selectionsDue: number; finalUploadsRemoved: number; completed: number; proofsRemoved: number; finalsRemoved: number }> {
+export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnounced: number; daysShort: number; briefsMissing: number; garmentsLate: number; substitutions: number; quotesExpired: number; proofUploadsRemoved: number; selectionsDue: number; finalUploadsRemoved: number; completed: number; proofsRemoved: number; finalsRemoved: number; creditsExpired?: number; paymentsDue?: number; paymentsOverdue?: number }> {
   let lapsed = 0;
   try {
     lapsed = Number((await sql`SELECT creative_offers_lapse() AS n`)[0].n);
@@ -168,7 +169,14 @@ export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnou
   } catch (error: any) {
     if (!/does not exist/.test(String(error?.message))) throw error;
   }
-  return { lapsed, offersAnnounced: ended.length, daysShort, briefsMissing, garmentsLate, substitutions, quotesExpired, proofUploadsRemoved, selectionsDue, finalUploadsRemoved, ...retention };
+  // Partnership credits that ran out, and payments due or overdue (migration 065); nothing is charged
+  let partnerships = { creditsExpired: 0, paymentsDue: 0, paymentsOverdue: 0 };
+  try {
+    partnerships = await runPartnershipChecks();
+  } catch (error: any) {
+    if (!/does not exist/.test(String(error?.message))) throw error;
+  }
+  return { lapsed, offersAnnounced: ended.length, daysShort, briefsMissing, garmentsLate, substitutions, quotesExpired, proofUploadsRemoved, selectionsDue, finalUploadsRemoved, ...retention, ...partnerships };
 }
 
 // ---------------------------------------------------------------------------

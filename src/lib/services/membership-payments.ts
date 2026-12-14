@@ -34,6 +34,7 @@ import { createHostedCheckout, getCheckout, judgeOnlineCheckout } from '@/lib/se
 import { FOUNDING_NAME } from '@/lib/membership/founding';
 import { confirmTicketWebhook } from '@/lib/services/ticket-payments';
 import { confirmCreativeWebhook } from '@/lib/db/repositories/creative-bookings';
+import { confirmPartnershipWebhook } from '@/lib/db/repositories/creative-partnerships';
 import { notifyFoundingMember, notifyNewMember } from '@/lib/notifications/notify';
 
 export type CardPaymentState = 'paid' | 'pending' | 'failed' | 'expired';
@@ -178,5 +179,5 @@ export async function confirmAnyCheckout(checkoutId: string): Promise<string | n
   if (card) return `Card request ${card.request_id}: ${await confirmCheckout(card)}`;
   const founding = await getFoundingCheckout(checkoutId);
   if (founding) return `Founding purchase ${founding.membership_id}: ${await confirmFoundingCheckout(founding)}`;
-  return (await confirmTicketWebhook(checkoutId)) ?? confirmCreativeWebhook(checkoutId);
+  return (await confirmTicketWebhook(checkoutId)) ?? (await confirmCreativeWebhook(checkoutId)) ?? confirmPartnershipWebhook(checkoutId);
 }

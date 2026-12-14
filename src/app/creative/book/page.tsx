@@ -10,7 +10,9 @@ export const metadata: Metadata = { title: "Book a session", robots: { index: fa
 
 export default async function BookPage({ searchParams }: { searchParams: Promise<{ package?: string; day?: string }> }) {
   if (!(await isFeatureEnabled("creative_booking"))) notFound();
-  const [options, customer, params] = await Promise.all([getBookingOptions(), getCustomerSession(), searchParams]);
+  const [customer, params, partnerships] = await Promise.all([getCustomerSession(), searchParams, isFeatureEnabled("creative_partnerships")]);
+  // Partners see their credits and early-booking days (6c)
+  const options = await getBookingOptions(new Date(), partnerships ? customer?.id ?? null : null);
   return (
     <>
       <PageIntro title="Book a session">

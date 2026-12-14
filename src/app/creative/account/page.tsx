@@ -9,10 +9,12 @@ import { PAYMENT_LABELS, RESERVATION_LABELS } from "@/lib/creative/booking-schem
 import { gbp, longDate, shortTime, CtaLink, PageIntro } from "@/components/creative/public/ui";
 import { SignOutButton } from "@/components/creative/public/AccountForms";
 import { SignInToSee } from "@/components/creative/public/BookingActions";
+import { PartnershipCard } from "@/components/creative/public/PartnershipCard";
+import { confirmPendingPartnershipPayments, getCustomerPartnership } from "@/lib/db/repositories/creative-partnerships";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ paid?: string }> }) {
   if (!(await isFeatureEnabled("creative_booking"))) notFound();
   const customer = await getCustomerSession();
   if (!customer) {
@@ -25,7 +27,14 @@ export default async function AccountPage() {
       </>
     );
   }
-  const [bookings, quotes] = await Promise.all([listCustomerBookings(customer.id), listCustomerQuotes(customer.id).catch(() => [])]);
+  // Brand partnerships (6c): back from paying, check the payment before showing the card
+  const partnerships = await isFeatureEnabled("creative_partnerships");
+  if (partnerships && (await searchParams).paid === "partnership") await confirmPendingPartnershipPayments(customer.id).catch(() => undefined);
+  const [bookings, quotes, partnership] = await Promise.all([
+    listCustomerBookings(customer.id),
+    listCustomerQuotes(customer.id).catch(() => []),
+    partnerships ? getCustomerPartnership(customer.id).catch(() => null) : null,
+  ]);
   return (
     <>
       <PageIntro title="Your account">
@@ -36,6 +45,7 @@ export default async function AccountPage() {
           <CtaLink href="/creative/book">Book a session</CtaLink>
           <SignOutButton />
         </div>
+        {partnership && <PartnershipCard partnership={partnership} />}
         {quotes.length > 0 && (
           <section aria-labelledby="quotes-heading" data-testid="account-quotes">
             <h2 id="quotes-heading" className="font-creative-display text-3xl tracking-wide">Your quotations</h2>
@@ -68,8 +78,14 @@ export default async function AccountPage() {
                       {b.packageName} · {longDate(b.sessionStartsAt)}, {shortTime(b.sessionStartsAt)}
                     </span>
                     <span className="mt-1 block text-sm">
-                      {b.reservationStatus === "held" && !b.holdLive ? "Hold ran out" : RESERVATION_LABELS[b.reservationStatus]} · {PAYMENT_LABELS[b.paymentStatus]} ·{" "}
-                      {gbp(b.paidPence)} of {gbp(b.totalPence)} paid
+                      {b.reservationStatus === "held" && !b.holdLive ? "Hold ran out" : RESERVATION_LABELS[b.reservationStatus]} ·{" "}
+                      {b.creditPaid && b.totalPence === 0 ? (
+                        "Paid with a partnership credit"
+                      ) : (
+                        <>
+                          {PAYMENT_LABELS[b.paymentStatus]} · {gbp(b.paidPence)} of {gbp(b.totalPence)} paid{b.creditPaid ? " (package paid with a credit)" : ""}
+                        </>
+                      )}
                     </span>
                   </Link>
                 </li>

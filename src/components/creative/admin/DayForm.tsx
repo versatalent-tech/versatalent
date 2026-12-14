@@ -52,6 +52,7 @@ function initial(day: ProductionDay | null, data: CatalogueData) {
     minRevenue: poundsText(day?.minRevenuePence),
     minMargin: percentText(day?.minMarginBp),
     bookingDeadline: londonLocal(day?.bookingDeadline ?? null),
+    publicFrom: londonLocal(day?.publicBookingFrom ?? null),
     paymentDeadline: londonLocal(day?.paymentDeadline ?? null),
     garmentDeadline: londonLocal(day?.garmentDeadline ?? null),
     briefDeadline: londonLocal(day?.briefDeadline ?? null),
@@ -130,6 +131,8 @@ export function DayForm({
         min_margin_bp: toBp(f.minMargin, "Minimum margin"),
         auto_confirm: false,
         booking_deadline: londonToIso(f.bookingDeadline),
+        // Sent only when set or being cleared
+        public_booking_from: f.publicFrom ? londonToIso(f.publicFrom) : day?.publicBookingFrom ? null : undefined,
         payment_deadline: londonToIso(f.paymentDeadline),
         garment_deadline: londonToIso(f.garmentDeadline),
         brief_deadline: londonToIso(f.briefDeadline),
@@ -244,6 +247,7 @@ export function DayForm({
             <Field label="Minimum revenue (£)"><Input inputMode="decimal" value={f.minRevenue} onChange={(e) => set("minRevenue", e.target.value)} /></Field>
             <Field label="Minimum margin (%)"><Input inputMode="decimal" value={f.minMargin} onChange={(e) => set("minMargin", e.target.value)} /></Field>
             <Field label="Booking deadline"><Input type="datetime-local" value={f.bookingDeadline} onChange={(e) => set("bookingDeadline", e.target.value)} /></Field>
+            <Field label="Opens to everyone" hint="Optional. Brand partners can book earlier; leave empty to open at once"><Input type="datetime-local" value={f.publicFrom} onChange={(e) => set("publicFrom", e.target.value)} /></Field>
             <Field label="Payment deadline"><Input type="datetime-local" value={f.paymentDeadline} onChange={(e) => set("paymentDeadline", e.target.value)} /></Field>
             <Field label="Garments due (remote)"><Input type="datetime-local" value={f.garmentDeadline} onChange={(e) => set("garmentDeadline", e.target.value)} /></Field>
             <Field label="Creative briefs due" hint="Leave empty for 7 days before the day"><Input type="datetime-local" value={f.briefDeadline} onChange={(e) => set("briefDeadline", e.target.value)} /></Field>

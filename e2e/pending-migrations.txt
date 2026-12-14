@@ -18,3 +18,4 @@
 062_creative_licences.sql
 063_creative_analytics.sql
 064_creative_matching.sql
+065_creative_partnerships.sql

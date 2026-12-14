@@ -82,3 +82,13 @@ export function dayInterval(when: { date: string; start: string; end: string }):
 }
 
 export const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+/** Brand partnerships (6c): admins only (they involve money), and only while the switch is on */
+export async function partnershipAdminContext(): Promise<CreativeContext | { response: Response }> {
+  const ctx = await creativeAdminContext('creative.finance');
+  if ('response' in ctx) return ctx;
+  if (!(await isFeatureEnabled('creative_partnerships'))) {
+    return { response: errorResponse('Brand partnerships are not switched on', 404, undefined, 'FEATURE_OFF') };
+  }
+  return ctx;
+}

@@ -285,6 +285,8 @@ export interface PublicDay {
   castingPolicy: 'fixed' | 'customer_choice' | 'admin_led';
   bookingDeadline: string | null;
   garmentDeadline: string | null;
+  /** Booking opens to everyone later; brand partners can book now (6c) */
+  bookingOpensAt: string | null;
   state: PublicDayState;
 }
 
@@ -293,6 +295,7 @@ export async function listPublicDays(bookingOn: boolean, now: Date = new Date())
   const rows = await sql`
     SELECT d.id, d.title, d.theme, d.public_description, d.starts_at, d.ends_at, d.status, d.methods, d.casting_policy,
            d.booking_deadline, d.garment_deadline, l.city, l.name AS location_name,
+           to_jsonb(d)->>'public_booking_from' AS public_booking_from,
            (SELECT count(*) FROM creative_time_slots s WHERE s.day_id = d.id AND s.kind = 'session')::int AS total_sessions,
            (SELECT count(*) FROM creative_time_slots s WHERE s.day_id = d.id AND s.kind = 'session' AND s.status = 'open'
               AND NOT creative_slot_taken(s.id, NULL))::int AS open_sessions,
@@ -332,6 +335,7 @@ export async function listPublicDays(bookingOn: boolean, now: Date = new Date())
       methods: r.methods ?? [],
       packages: r.packages ?? [],
       models: r.models ?? [],
+      bookingOpensAt: r.public_booking_from && new Date(r.public_booking_from) > now ? new Date(r.public_booking_from).toISOString() : null,
       sessionMinutes: (r.session_minutes ?? []).map(Number).sort((a: number, b: number) => a - b),
       totalSessions: r.total_sessions,
       openSessions: r.open_sessions,

@@ -1,5 +1,6 @@
 import { can } from '@/lib/auth/permissions';
 import { creativeAdminContext } from '@/lib/creative/route-helpers';
+import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
 import { successResponse } from '@/lib/utils/api-response';
 
 export const dynamic = 'force-dynamic';
@@ -9,5 +10,6 @@ export async function GET() {
   const ctx = await creativeAdminContext('creative.view');
   if ('response' in ctx) return ctx.response;
   const role = ctx.session.role;
-  return successResponse({ role, setup: can(role, 'creative.setup'), money: can(role, 'creative.finance') });
+  const money = can(role, 'creative.finance');
+  return successResponse({ role, setup: can(role, 'creative.setup'), money, partnerships: money && (await isFeatureEnabled('creative_partnerships')) });
 }

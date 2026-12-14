@@ -445,3 +445,39 @@ export function creativeDayMatches(d: { id: string; title: string; startsAt: str
     dedupeKey: `creative_day_matches:${d.id}`,
   });
 }
+
+const pounds = (pence: number) => `£${(pence / 100).toFixed(2)}`;
+const PARTNERSHIP_LINK = '/admin/creative/partnerships';
+
+/** A partnership period is due within a week, or overdue (6c): each once */
+export function creativePartnershipDue(p: { periodId: string; partnershipId: string; customer: string; number: number; amountPence: number; dueOn: string; overdue: boolean }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: p.overdue ? 'Partnership payment overdue' : 'Partnership payment due soon',
+    body: [p.customer, `payment ${p.number}, ${pounds(p.amountPence)}`, `due ${ukDate(`${p.dueOn}T12:00:00Z`)}`, p.overdue ? 'send a reminder' : 'request the payment'].join(' · '),
+    link: `${PARTNERSHIP_LINK}?id=${p.partnershipId}`,
+    dedupeKey: `creative_partnership_${p.overdue ? 'overdue' : 'due'}:${p.periodId}`,
+  });
+}
+
+/** A customer paid a partnership period (6c) */
+export function creativePartnershipPaid(p: { periodId: string; partnershipId: string; customer: string; number: number; amountPence: number; credits: number; inactive: boolean }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: p.inactive ? 'Partnership payment for an ended agreement' : 'Partnership payment received',
+    body: [p.customer, `payment ${p.number}, ${pounds(p.amountPence)}`, p.inactive ? 'check it and refund if needed' : `${p.credits} credit${p.credits === 1 ? '' : 's'} added`].join(' · '),
+    link: `${PARTNERSHIP_LINK}?id=${p.partnershipId}`,
+    dedupeKey: `creative_partnership_paid:${p.periodId}`,
+  });
+}
+
+/** A customer accepted a partnership (6c) */
+export function creativePartnershipAccepted(p: { partnershipId: string; customer: string; plan: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: 'Partnership accepted',
+    body: [p.customer, p.plan, 'request the first payment'].join(' · '),
+    link: `${PARTNERSHIP_LINK}?id=${p.partnershipId}`,
+    dedupeKey: `creative_partnership_accepted:${p.partnershipId}`,
+  });
+}

@@ -3415,3 +3415,188 @@ test.describe('Creative matching suggestions', () => {
     await expect(box.getByTestId(`match-${b.id}`).getByRole('link', { name: 'Email invitation' })).toHaveAttribute('href', /^mailto:/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 6c: brand partnerships (Spec A §19)
+// ---------------------------------------------------------------------------
+
+test.describe('Creative brand partnerships', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_partnerships');
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('plans, an accepted offer, payments that grant credits once, early booking, booking with a credit, returns, expiry and alerts', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const adminUser = await createTeamUser('admin');
+    const managerUser = await createTeamUser('manager');
+    const mgr = await teamApi(managerUser.email, managerUser.password);
+    const { slug, pkgId, day, sessions } = await bookableDay(admin);
+    const plan = {
+      name: uniq('E2E Partnership'),
+      description: 'Quarterly production for a brand',
+      status: 'active',
+      frequency: 'quarterly',
+      price_pence: 69500,
+      credits_per_period: 1,
+      package_ids: [pkgId],
+      deliverables: 'One VT Collection session a quarter',
+      commitment_periods: 4,
+      renewal_terms: 'Renews by agreement',
+      cancellation_terms: 'Either side may end the partnership with 30 days notice; paid credits stay usable.',
+      cancellation_notice_days: 14,
+      credit_expiry_months: 6,
+      early_booking_days: 7,
+      repeat_discount_bp: 1000,
+    };
+
+    // Switched off: hidden, even for admins
+    await setFlag(false, 'creative_partnerships');
+    expect((await admin.get('/api/admin/creative/partnerships')).status()).toBe(404);
+    expect((await (await admin.get('/api/admin/creative/viewer')).json()).data.partnerships).toBe(false);
+    await setFlag(true, 'creative_partnerships');
+    // Money: admins only
+    expect((await mgr.get('/api/admin/creative/partnerships')).status()).toBe(403);
+    expect((await mgr.post('/api/admin/creative/partnerships/plans', { data: plan })).status()).toBe(403);
+    expect((await (await admin.get('/api/admin/creative/viewer')).json()).data.partnerships).toBe(true);
+
+    // A bundle must be a single payment
+    expect((await admin.post('/api/admin/creative/partnerships/plans', { data: { ...plan, frequency: 'bundle', commitment_periods: 3 } })).status()).toBe(400);
+    const planRes = await admin.post('/api/admin/creative/partnerships/plans', { data: plan });
+    expect(planRes.status(), await planRes.text()).toBe(201);
+    const planId = (await planRes.json()).data.id as string;
+
+    // A draft for a customer, offered with the plan's terms as they are now
+    const partner = await customer('E2E Partner');
+    const [{ id: customerId }] = await sql`SELECT id FROM creative_customers WHERE email = ${partner.email}`;
+    const created = await admin.post('/api/admin/creative/partnerships', { data: { customer_id: customerId, plan_id: planId, starts_on: londonDay(0), internal_notes: 'Staff only note' } });
+    expect(created.status(), await created.text()).toBe(201);
+    const id = (await created.json()).data.id as string;
+    expect((await partner.api.get('/api/creative/partnership')).ok()).toBeTruthy();
+    expect((await (await partner.api.get('/api/creative/partnership')).json()).data).toBeNull(); // drafts aren't shown
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'offer' } })).ok()).toBeTruthy();
+    // Only one live agreement per customer
+    expect((await admin.post('/api/admin/creative/partnerships', { data: { customer_id: customerId, plan_id: planId, starts_on: londonDay(0) } })).status()).toBe(400);
+    // Later edits to the plan never change what was offered
+    expect((await admin.put(`/api/admin/creative/partnerships/plans/${planId}`, { data: { ...plan, price_pence: 99900 } })).ok()).toBeTruthy();
+
+    let mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    expect(mine.status).toBe('offered');
+    expect(mine.plan.pricePence).toBe(69500);
+    expect(mine.periods.map((p: { amountPence: number }) => p.amountPence)).toEqual([69500, 69500, 69500, 69500]);
+    expect(mine.termsText).toContain('nothing is charged automatically');
+    expect(mine.internalNotes).toBeUndefined();
+    expect(JSON.stringify(mine)).not.toContain('Staff only note');
+    // Accepting needs the terms; another customer can't accept it
+    expect((await partner.api.post('/api/creative/partnership', { data: { action: 'accept', reference: mine.reference } })).status()).toBe(400);
+    const other = await customer('E2E Not a partner');
+    expect((await other.api.post('/api/creative/partnership', { data: { action: 'accept', reference: mine.reference, accept_terms: true } })).status()).toBe(409);
+    expect((await partner.api.post('/api/creative/partnership', { data: { action: 'accept', reference: mine.reference, accept_terms: true } })).ok()).toBeTruthy();
+    expect(await notificationsFor(adminUser.id, `creative_partnership_accepted:${id}`)).toBe(1);
+
+    // Nothing to pay until staff ask; then the customer pays at SumUp
+    mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    const first = mine.periods[0];
+    expect((await partner.api.post('/api/creative/partnership', { data: { action: 'pay', period_id: first.id } })).status()).toBe(409);
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'request_payment', period_id: first.id } })).ok()).toBeTruthy();
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'request_payment', period_id: first.id } })).status()).toBe(400);
+    const reminder = (await (await admin.get(`/api/admin/creative/partnerships/${id}`)).json()).data.reminders[first.id] as string;
+    expect(reminder).toMatch(/^mailto:/);
+    const pay = await partner.api.post('/api/creative/partnership', { data: { action: 'pay', period_id: first.id } });
+    expect(pay.ok(), await pay.text()).toBeTruthy();
+    const checkoutId = (await pay.json()).data.url.split('/pay/')[1] as string;
+    await settle(checkoutId, 'paid');
+    await webhook(checkoutId);
+    await webhook(checkoutId); // SumUp may send it twice: credits are granted once
+    expect((await partner.api.get('/creative/account?paid=partnership')).ok()).toBeTruthy();
+    mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    expect(mine.periods[0].status).toBe('paid');
+    expect(mine.credits.available).toBe(1);
+    expect(await notificationsFor(adminUser.id, `creative_partnership_paid:${first.id}`)).toBe(1);
+    const [{ n: grants }] = await sql`SELECT count(*)::int AS n FROM creative_partnership_credit_events WHERE partnership_id = ${id} AND kind = 'grant'`;
+    expect(grants).toBe(1);
+
+    // Early booking: the day opens to everyone in 5 days; partners (7 days early) can book now
+    await sql`UPDATE creative_production_days SET public_booking_from = now() + interval '5 days' WHERE id = ${day.id}`;
+    const everyone = (await (await other.api.get('/api/creative/booking-options')).json()).data;
+    expect(everyone.days.some((d: { id: string }) => d.id === day.id)).toBe(false);
+    expect(everyone.partner).toBeNull();
+    const refused = await other.api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[0]) });
+    expect(refused.status()).toBe(409);
+    expect((await refused.json()).code).toBe('NOT_YET_OPEN');
+    const opts = (await (await partner.api.get('/api/creative/booking-options')).json()).data;
+    const early = opts.days.find((d: { id: string }) => d.id === day.id);
+    expect(early.earlyUntil).toBeTruthy();
+    expect(opts.partner).toMatchObject({ credits: 1, packageIds: [pkgId], repeatDiscountBp: 1000 });
+    const calendar = await html(await anonymousApi(), '/creative/calendar');
+    expect(calendar).toContain('Booking opens');
+
+    // A credit pays for the package: reserved at once, nothing to pay
+    const res = await partner.api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[0], { use_credit: true }) });
+    expect(res.status(), await res.text()).toBe(201);
+    expect((await res.json()).data.reserved).toBe(true);
+    const withCredit = await getBooking(partner.api, (await res.json()).data.reference);
+    expect(withCredit).toMatchObject({ reservationStatus: 'reserved', paymentStatus: 'paid', totalPence: 0 });
+    mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    expect(mine.credits).toMatchObject({ available: 0, used: 1 });
+    // No credits left
+    const none = await partner.api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[1], { use_credit: true }) });
+    expect((await none.json()).code).toBe('NO_CREDIT');
+    // Paying by card: the partner discount
+    const listPrice = opts.packages.find((p: { id: string }) => p.id === pkgId);
+    const card = await book(partner.api, bookingBody(slug, sessions[1]));
+    expect(card.totalPence).toBe(Math.round((listPrice.promoPricePence ?? listPrice.pricePence) * 0.9));
+
+    // Cancelled with plenty of notice: the credit comes back
+    expect((await admin.post(`/api/admin/creative/bookings/${withCredit.id}/cancel`, { data: { reason: 'Customer asked to move' } })).ok()).toBeTruthy();
+    mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    expect(mine.credits).toMatchObject({ available: 1, used: 0 });
+
+    // Staff adjust credits, with a reason
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'adjust_credits', change: 1, reason: 'x' } })).status()).toBe(400);
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'adjust_credits', change: 2, reason: 'Goodwill for the reshoot' } })).ok()).toBeTruthy();
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'adjust_credits', change: -1, reason: 'Added one too many' } })).ok()).toBeTruthy();
+    // Never more than there are: nothing removed
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'adjust_credits', change: -5, reason: 'More than there are' } })).status()).toBe(400);
+    mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    expect(mine.credits.available).toBe(2);
+
+    // Cancelled late: the credit is used up
+    const late = await partner.api.post('/api/creative/bookings', { data: bookingBody(slug, sessions[2] ?? sessions[0], { use_credit: true }) });
+    expect(late.status(), await late.text()).toBe(201);
+    const lateId = (await late.json()).data.id as string;
+    await sql`UPDATE creative_bookings SET session_starts_at = now() + interval '2 days', session_ends_at = now() + interval '2 days 1 hour' WHERE id = ${lateId}`;
+    expect((await admin.post(`/api/admin/creative/bookings/${lateId}/cancel`, { data: { reason: 'Customer cancelled late' } })).ok()).toBeTruthy();
+    const [{ n: forfeits }] = await sql`SELECT count(*)::int AS n FROM creative_partnership_credit_events WHERE booking_id = ${lateId} AND kind = 'forfeit'`;
+    expect(forfeits).toBe(1);
+    mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    expect(mine.credits).toMatchObject({ available: 1, used: 1 });
+
+    // The hourly checks: credits run out; payments due or overdue are flagged once; nothing is charged
+    await sql`UPDATE creative_partnership_credits SET expires_at = now() - interval '1 minute' WHERE partnership_id = ${id} AND status = 'available'`;
+    const second = mine.periods[1];
+    await sql`UPDATE creative_partnership_periods SET due_on = (now() - interval '2 days')::date WHERE id = ${second.id}`;
+    const [{ n: paymentsBefore }] = await sql`SELECT count(*)::int AS n FROM creative_partnership_payments`;
+    await runCreativeChecks();
+    await runCreativeChecks();
+    mine = (await (await partner.api.get('/api/creative/partnership')).json()).data;
+    expect(mine.credits).toMatchObject({ available: 0, expired: 1 });
+    expect(mine.periods[1].state).toBe('overdue');
+    expect(await notificationsFor(adminUser.id, `creative_partnership_overdue:${second.id}`)).toBe(1);
+    const [{ n: paymentsAfter }] = await sql`SELECT count(*)::int AS n FROM creative_partnership_payments`;
+    expect(paymentsAfter).toBe(paymentsBefore);
+
+    // Ending it: no more payments, no more partner terms
+    expect((await admin.post(`/api/admin/creative/partnerships/${id}`, { data: { action: 'end', reason: 'Brand paused campaigns' } })).ok()).toBeTruthy();
+    expect((await partner.api.post('/api/creative/partnership', { data: { action: 'pay', period_id: second.id } })).status()).toBe(409);
+    expect((await (await partner.api.get('/api/creative/booking-options')).json()).data.partner).toBeNull();
+    const audit = await sql`SELECT action FROM audit_log WHERE entity_id = ${id} ORDER BY created_at`;
+    expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['creative_partnership_created', 'creative_partnership_offered', 'creative_partnership_accepted', 'creative_partnership_payment_requested', 'creative_partnership_credits_adjusted', 'creative_partnership_ended']));
+  });
+});

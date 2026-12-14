@@ -84,6 +84,8 @@ export const bookingRequestSchema = z.object({
     .default([])
     .refine((list) => new Set(list.map((a) => a.id)).size === list.length, 'Each add-on once'),
   payment_choice: z.enum(['deposit', 'full']),
+  /** Pay for the package with a partnership credit (6c) */
+  use_credit: z.boolean().optional().default(false),
   accept_terms: z.literal(true, { message: 'Please accept the booking terms' }),
 });
 

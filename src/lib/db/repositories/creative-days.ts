@@ -53,6 +53,8 @@ export interface ProductionDay {
   minMarginBp: number | null;
   autoConfirm: boolean;
   bookingDeadline: string | null;
+  /** When everyone can book; partners earlier (6c, migration 065) */
+  publicBookingFrom: string | null;
   paymentDeadline: string | null;
   garmentDeadline: string | null;
   /** Null: 7 days before the day */
@@ -149,6 +151,7 @@ function mapDay(r: any): ProductionDay {
     minMarginBp: r.min_margin_bp,
     autoConfirm: r.auto_confirm,
     bookingDeadline: iso(r.booking_deadline),
+    publicBookingFrom: iso(r.public_booking_from ?? null),
     paymentDeadline: iso(r.payment_deadline),
     garmentDeadline: iso(r.garment_deadline),
     briefDeadline: iso(r.brief_deadline),
@@ -231,6 +234,7 @@ export async function createDay(d: DayDetailsInput, when: { start: Date; end: Da
       ) RETURNING id
     `;
     const id = rows[0].id as string;
+    if (d.public_booking_from) await sql`UPDATE creative_production_days SET public_booking_from = ${d.public_booking_from} WHERE id = ${id}`;
     await logAudit(actor, 'creative_day_created', 'creative_day', id, { after: { ...d, starts_at: when.start, ends_at: when.end } });
     return id;
   } catch (error) {
@@ -279,6 +283,8 @@ export async function updateDay(id: string, d: DayDetailsInput, when: { start: D
   } catch (error) {
     creativeRethrow(error);
   }
+  // Only touched when the form sends it, so days work the same without partnerships
+  if (d.public_booking_from !== undefined) await sql`UPDATE creative_production_days SET public_booking_from = ${d.public_booking_from} WHERE id = ${id}`;
   await logAudit(actor, moved ? 'creative_day_moved' : 'creative_day_updated', 'creative_day', id, {
     before,
     after: { ...d, ...(moved ? { starts_at: when!.start, ends_at: when!.end } : {}) },
@@ -437,6 +443,8 @@ async function costInputsFor(day: ProductionDay, roster: RosterModel[]) {
 async function dayBookingLines(dayId: string): Promise<BookingLine[]> {
   const rows = await sql`
     SELECT b.total_pence, b.refunded_pence, b.discount_pence, v.photos, v.videos,
+           -- A partnership credit's value counts as income (migration 065; read safely before it)
+           COALESCE((to_jsonb(b)->>'credit_value_pence')::int, 0) AS credit_value_pence,
            COALESCE((SELECT SUM(i.total_pence) FROM creative_booking_items i WHERE i.booking_id = b.id AND i.kind = 'addon'), 0)::int AS addon_pence
     FROM creative_bookings b JOIN creative_package_versions v ON v.id = b.package_version_id
     WHERE b.day_id = ${dayId} AND b.reservation_status = 'reserved'
@@ -446,7 +454,7 @@ async function dayBookingLines(dayId: string): Promise<BookingLine[]> {
     throw error;
   });
   return rows.map((r: any) => ({
-    chargedPence: r.total_pence,
+    chargedPence: r.total_pence + r.credit_value_pence,
     refundedPence: r.refunded_pence,
     discountPence: r.discount_pence,
     addonPence: r.addon_pence,

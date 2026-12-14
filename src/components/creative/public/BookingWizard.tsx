@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, Loader2 } from "lucide-react";
 import type { BookableDay, BookingOptions } from "@/lib/db/repositories/creative-bookings";
 import { effectiveDepositBp, priceBooking } from "@/lib/creative/booking-pricing";
+import { partnerPrice } from "@/lib/creative/partnerships";
 import { gbp, longDate, shortTime, METHOD_NAMES } from "./ui";
 import { buttonClass, FormError, inputClass, SignInOrRegister } from "./AccountForms";
 
@@ -61,6 +62,8 @@ interface State {
   details: Details;
   addons: Record<string, number>;
   paymentChoice: "deposit" | "full";
+  /** Pay for the package with a partnership credit (6c) */
+  useCredit: boolean;
   acceptTerms: boolean;
 }
 
@@ -94,6 +97,7 @@ export function BookingWizard({
     details: { ...EMPTY_DETAILS, brand: initialCustomer?.brand ?? "", website: initialCustomer?.website ?? "" },
     addons: {},
     paymentChoice: "deposit",
+    useCredit: false,
     acceptTerms: false,
   }));
   const [step, setStep] = useState<StepKey>("package");
@@ -149,9 +153,14 @@ export function BookingWizard({
   const modelsNeeded = day && pkg && day.castingPolicy === "customer_choice" ? Math.min(pkg.modelCount, day.models.length) : 0;
   const addons = useMemo(() => (pkg && state.method ? options.addons.filter((a) => a.eligible[pkg.id]?.includes(state.method!)) : []), [options.addons, pkg, state.method]);
 
+  // Partners: a credit pays for an eligible package; otherwise their discount applies (6c)
+  const partner = options.partner;
+  const creditAllowed = !!partner && !!pkg && partner.credits > 0 && partner.packageIds.includes(pkg.id);
+  const useCredit = creditAllowed && state.useCredit;
+  const packagePence = pkg ? (useCredit ? 0 : partnerPrice(pkg.promoPricePence ?? pkg.pricePence, partner?.repeatDiscountBp ?? 0)) : 0;
   const price = useMemo(() => {
     if (!pkg) return null;
-    const lines = [{ unitPence: pkg.promoPricePence ?? pkg.pricePence, quantity: 1 }];
+    const lines = [{ unitPence: packagePence, quantity: 1 }];
     for (const a of addons) {
       const q = state.addons[a.id];
       if (q) lines.push({ unitPence: a.pricePence, quantity: q });
@@ -162,7 +171,7 @@ export function BookingWizard({
       vatRated: false,
       vatRateBp: 0,
     });
-  }, [pkg, addons, state.addons, day?.depositBp, options.platformDepositBp]);
+  }, [pkg, packagePence, addons, state.addons, day?.depositBp, options.platformDepositBp]);
   const paymentChoice = price && !price.depositAllowed ? "full" : state.paymentChoice;
 
   const steps: StepKey[] = ["package", "method", "date", "models", "details", "addons", "review", ...(customer ? [] : (["account"] as StepKey[]))];
@@ -225,6 +234,7 @@ export function BookingWizard({
           .filter(([id, q]) => q > 0 && addons.some((a) => a.id === id))
           .map(([id, quantity]) => ({ id, quantity })),
         payment_choice: paymentChoice,
+        use_credit: useCredit,
         accept_terms: state.acceptTerms,
       }),
     }).catch(() => null);
@@ -254,6 +264,11 @@ export function BookingWizard({
       sessionStorage.removeItem(STORAGE_KEY);
     } catch {
       /* ignore */
+    }
+    // Paid with a credit and nothing else to pay: already reserved
+    if (json.data.reserved) {
+      window.location.href = `/creative/bookings/${reference}`;
+      return;
     }
     // Straight on to SumUp; if that fails, the booking page has a Pay button
     const pay = await fetch(`/api/creative/bookings/${reference}/pay`, { method: "POST" }).catch(() => null);
@@ -378,6 +393,11 @@ export function BookingWizard({
                       {` · ${d.state.label}`}
                     </p>
                     {d.theme && <p className="mt-1 text-sm text-gray-400">{d.theme}</p>}
+                    {d.earlyUntil && (
+                      <p className="mt-2 text-sm text-gold" data-testid="early-booking">
+                        Partner early booking: opens to everyone on {longDate(d.earlyUntil)}.
+                      </p>
+                    )}
                     {d.state.conditional && (
                       <p className="mt-2 text-sm text-gray-400">
                         This production goes ahead once it has enough bookings. Until then your reservation is conditional, and if it can’t go ahead you can have a full refund.
@@ -551,6 +571,20 @@ export function BookingWizard({
           {step === "review" && pkg && day && session && price && (
             <>
               <Summary pkg={pkg.name} method={state.method!} day={day} session={session} price={price} addonLines={addonLines()} vatRegistered={options.vatRegistered} />
+              {creditAllowed && (
+                <label className="flex items-start gap-3 border border-gold/60 p-5" data-testid="use-credit">
+                  <input type="checkbox" className="mt-1 h-5 w-5 accent-gold" checked={state.useCredit} onChange={(e) => set({ useCredit: e.target.checked })} />
+                  <span>
+                    <span className="font-semibold">Use a partnership credit for {pkg.name}</span>
+                    <span className="block text-sm text-gray-300">
+                      You have {partner!.credits} credit{partner!.credits === 1 ? "" : "s"}. {addonLines().length > 0 ? "Additional services are still paid by card." : "Nothing more to pay."}
+                    </span>
+                  </span>
+                </label>
+              )}
+              {!useCredit && partner && partner.repeatDiscountBp > 0 && (
+                <p className="text-sm text-gold">Your partner price: {partner.repeatDiscountBp / 100}% off the package.</p>
+              )}
               {price.depositAllowed && (
                 <Choices legend="How much would you like to pay now?">
                   <Choice name="pay" checked={paymentChoice === "deposit"} onChange={() => set({ paymentChoice: "deposit" })} title={`Reservation deposit: ${gbp(price.depositPence)}`}>
@@ -564,7 +598,9 @@ export function BookingWizard({
               <div className="border border-white/15 p-5">
                 <p className="font-semibold">Your production date isn’t confirmed yet</p>
                 <p className="mt-1 text-sm text-gray-300">
-                  Your payment reserves your session. The production goes ahead once VersaTalent confirms the day; we’ll show the confirmation on your booking. If we can’t confirm it, you choose between a full refund and another date.
+                  {useCredit && price.totalPence === 0
+                    ? "Your credit reserves your session. The production goes ahead once VersaTalent confirms the day; we’ll show the confirmation on your booking. If we can’t confirm it, your credit comes back or you choose another date."
+                    : "Your payment reserves your session. The production goes ahead once VersaTalent confirms the day; we’ll show the confirmation on your booking. If we can’t confirm it, you choose between a full refund and another date."}
                 </p>
               </div>
               <details className="border border-white/15 p-5">
@@ -602,9 +638,9 @@ export function BookingWizard({
               )}
               <button type="button" onClick={next} disabled={busy} className={buttonClass}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-                {step === "review" ? (customer ? (busy ? "Holding your session…" : `Continue to payment`) : "Continue") : "Continue"}
+                {step === "review" ? (customer ? (busy ? "Holding your session…" : useCredit && price?.totalPence === 0 ? "Book with your credit" : `Continue to payment`) : "Continue") : "Continue"}
               </button>
-              {step === "review" && customer && <span className="text-xs text-gray-400">Signed in as {customer.email}. You’ll pay securely on SumUp’s page.</span>}
+              {step === "review" && customer && <span className="text-xs text-gray-400">Signed in as {customer.email}.{useCredit && price?.totalPence === 0 ? "" : " You’ll pay securely on SumUp’s page."}</span>}
             </div>
           )}
         </div>
@@ -629,6 +665,7 @@ export function BookingWizard({
         </dl>
         {price && (
           <dl className="mt-4 space-y-1 border-t border-white/15 pt-4 text-sm">
+            {useCredit && <Row label="Package">Paid with a partnership credit</Row>}
             <Row label="Total">{gbp(price.totalPence)}</Row>
             {price.depositAllowed && paymentChoice === "deposit" && (
               <>

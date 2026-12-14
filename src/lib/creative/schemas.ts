@@ -223,6 +223,8 @@ export const dayDetailsSchema = z.object({
   payment_deadline: instant,
   garment_deadline: instant,
   brief_deadline: instant,
+  /** When everyone can book; partners earlier (6c). Left out: unchanged */
+  public_booking_from: instant,
   deposit_bp: bp.nullable().optional(),
   photographer_rate_id: uuid.nullable().optional(),
   videographer_rate_id: uuid.nullable().optional(),

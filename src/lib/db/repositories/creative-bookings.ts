@@ -13,7 +13,7 @@
  */
 import { randomBytes, randomUUID } from 'crypto';
 import { sql } from '../client';
-import { getPlatformSettings } from './platform-settings';
+import { getPlatformSettings, isFeatureEnabled } from './platform-settings';
 import { getSiteContent } from './creative-public';
 import { addonBookable, amountDueNow, effectiveDepositBp, newBookingReference, priceBooking } from '../../creative/booking-pricing';
 import type { BookingRequest } from '../../creative/booking-schemas';
@@ -22,6 +22,8 @@ import { createHostedCheckout, getCheckout, judgeOnlineCheckout } from '../../se
 import { notifyCreativeAdmins, notifyCreativeBookingPaid } from '../../notifications/notify';
 import { creativeExtraPaid } from '../../notifications/team-messages';
 import { checkDayMinimumForBooking } from './creative-production';
+import { partnerTerms, type PartnerTerms } from './creative-partnerships';
+import { bookingOpens, partnerPrice } from '../../creative/partnerships';
 
 export type BookingErrorCode =
   | 'NOT_FOUND'
@@ -78,7 +80,10 @@ export type BookingErrorCode =
   | 'REVISION_CLOSED'
   | 'LICENCE_NOT_READY'
   | 'USAGE_OPEN'
-  | 'USAGE_CLOSED';
+  | 'USAGE_CLOSED'
+  | 'NO_CREDIT'
+  | 'CREDIT_NOT_ELIGIBLE'
+  | 'NOT_YET_OPEN';
 
 const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   NOT_FOUND: ['Booking not found', 404],
@@ -136,6 +141,9 @@ const MESSAGES: Record<BookingErrorCode, [string, number]> = {
   QUOTE_CLOSED: ['This quotation can no longer be accepted. Please contact us for an updated one.', 409],
   QUOTE_MODEL_UNAVAILABLE: ['A model in this quotation is no longer free on that date. We’ve been told and will send you an updated quotation.', 409],
   REQUEST_CLOSED: ['This payment request has already been paid or cancelled', 409],
+  NO_CREDIT: ['You have no partnership credits left to use', 409],
+  CREDIT_NOT_ELIGIBLE: ['Your partnership credits can’t pay for this package', 400],
+  NOT_YET_OPEN: ['Booking for this date hasn’t opened yet', 409],
 };
 
 export class BookingError extends Error {
@@ -221,6 +229,8 @@ export interface BookableDay {
   paymentDeadline: string | null;
   bookingDeadline: string | null;
   garmentDeadline: string | null;
+  /** Partners only: the day opens to everyone at this time (6c) */
+  earlyUntil: string | null;
   state: PublicDayState;
   sessions: BookableSession[];
   models: BookableModel[];
@@ -238,6 +248,8 @@ export interface BookableAddon {
 }
 
 export interface BookingOptions {
+  /** The signed-in customer's partnership terms, if they're an active partner (6c) */
+  partner: { credits: number; packageIds: string[]; repeatDiscountBp: number } | null;
   packages: BookablePackage[];
   days: BookableDay[];
   addons: BookableAddon[];
@@ -249,7 +261,11 @@ export interface BookingOptions {
 const ONLINE_METHODS = ['in_person', 'remote'] as const;
 
 /** Packages, upcoming bookable days with their sessions and models, and add-ons: public fields only */
-export async function getBookingOptions(now: Date = new Date()): Promise<BookingOptions> {
+export async function getBookingOptions(now: Date = new Date(), customerId: string | null = null): Promise<BookingOptions> {
+  const partner = customerId ? await partnerTerms(customerId) : null;
+  // Days open to everyone, or to partners this many days earlier (6c)
+  const earlyMs = (partner?.earlyBookingDays ?? 0) * 86_400_000;
+  const openBy = new Date(now.getTime() + earlyMs).toISOString();
   const [settings, content, pkgRows, dayRows, sessionRows, modelRows, addonRows] = await Promise.all([
     getPlatformSettings(),
     getSiteContent(),
@@ -266,10 +282,12 @@ export async function getBookingOptions(now: Date = new Date()): Promise<Booking
     `,
     sql`
       SELECT d.id, d.title, d.theme, d.public_description, d.starts_at, d.ends_at, d.status, d.methods, d.package_ids,
-             d.casting_policy, d.deposit_bp, d.payment_deadline, d.booking_deadline, d.garment_deadline, l.city, l.name AS location_name
+             d.casting_policy, d.deposit_bp, d.payment_deadline, d.booking_deadline, d.garment_deadline, d.public_booking_from,
+             l.city, l.name AS location_name
       FROM creative_production_days d LEFT JOIN creative_locations l ON l.id = d.location_id
       WHERE d.published AND d.status IN ('open', 'confirmed') AND d.starts_at > ${now.toISOString()}
         AND (d.booking_deadline IS NULL OR d.booking_deadline > ${now.toISOString()})
+        AND (d.public_booking_from IS NULL OR d.public_booking_from <= ${openBy})
       ORDER BY d.starts_at
     `,
     sql`
@@ -343,6 +361,7 @@ export async function getBookingOptions(now: Date = new Date()): Promise<Booking
       paymentDeadline: iso(d.payment_deadline),
       bookingDeadline: iso(d.booking_deadline),
       garmentDeadline: iso(d.garment_deadline),
+      earlyUntil: d.public_booking_from && new Date(d.public_booking_from) > now ? iso(d.public_booking_from) : null,
       state: publicDayState(
         { status: d.status, startsAt: iso(d.starts_at)!, bookingDeadline: iso(d.booking_deadline), totalSessions: sessions.length, openSessions: free, bookingOn: true },
         now
@@ -384,6 +403,7 @@ export async function getBookingOptions(now: Date = new Date()): Promise<Booking
     .filter((a: BookableAddon) => Object.keys(a.eligible).length > 0);
 
   return {
+    partner: partner ? { credits: partner.credits, packageIds: partner.packageIds, repeatDiscountBp: partner.repeatDiscountBp } : null,
     packages,
     days,
     addons,
@@ -412,7 +432,7 @@ function addonFacts(a: any) {
 // ---------------------------------------------------------------------------
 
 /** Check a booking request against the live catalogue, price it, and hold the session for 15 minutes */
-export async function createBooking(customerId: string, req: BookingRequest): Promise<{ id: string; reference: string; holdExpiresAt: string }> {
+export async function createBooking(customerId: string, req: BookingRequest): Promise<{ id: string; reference: string; holdExpiresAt: string | null; reserved: boolean }> {
   const settings = await getPlatformSettings();
   const content = await getSiteContent();
   const terms = content.booking_terms?.text;
@@ -431,12 +451,27 @@ export async function createBooking(customerId: string, req: BookingRequest): Pr
 
   const slotRows = await sql`
     SELECT s.id, s.starts_at, s.ends_at, s.kind, s.package_ids, d.id AS day_id, d.package_ids AS day_packages, d.methods AS day_methods,
-           d.casting_policy, d.deposit_bp, d.payment_deadline, d.published, d.status, d.booking_deadline, d.starts_at AS day_starts
+           d.casting_policy, d.deposit_bp, d.payment_deadline, d.published, d.status, d.booking_deadline, d.starts_at AS day_starts,
+           d.public_booking_from
     FROM creative_time_slots s JOIN creative_production_days d ON d.id = s.day_id
     WHERE s.id = ${req.slot_id}
   `;
   const slot = slotRows[0];
   if (!slot || slot.kind !== 'session' || !slot.published || !['open', 'confirmed'].includes(slot.status)) throw new BookingError('BOOKING_CLOSED');
+
+  // Partners may book before a day opens to everyone (6c)
+  const partner: PartnerTerms | null = (await isFeatureEnabled('creative_partnerships')) ? await partnerTerms(customerId) : null;
+  if (slot.public_booking_from) {
+    const opens = bookingOpens(new Date(slot.public_booking_from), partner?.earlyBookingDays ?? null)!;
+    if (opens > new Date()) {
+      throw new BookingError('NOT_YET_OPEN', `Booking for this date opens on ${opens.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`);
+    }
+  }
+  if (req.use_credit) {
+    if (!partner) throw new BookingError('NO_CREDIT');
+    if (!partner.packageIds.includes(version.package_id)) throw new BookingError('CREDIT_NOT_ELIGIBLE');
+    if (partner.credits < 1) throw new BookingError('NO_CREDIT');
+  }
   const slotPackages: string[] = slot.package_ids?.length ? slot.package_ids : slot.day_packages;
   if (!slotPackages.includes(version.package_id)) throw new BookingError('PACKAGE_UNAVAILABLE', 'This package isn’t offered in that session');
   if (!slot.day_methods.includes(req.method)) throw new BookingError('METHOD_UNAVAILABLE');
@@ -482,15 +517,22 @@ export async function createBooking(customerId: string, req: BookingRequest): Pr
     return { addon: a, quantity };
   });
 
-  const packagePence: number = version.promo_now ?? version.price_pence;
+  // A credit pays for the package; otherwise partners get their discount on it (6c)
+  const listPence: number = version.promo_now ?? version.price_pence;
+  const useCredit = req.use_credit && !!partner;
+  const discountBp = !useCredit && partner ? partner.repeatDiscountBp : 0;
+  const packagePence: number = useCredit ? 0 : partnerPrice(listPence, discountBp);
   const price = priceBooking({
     lines: [{ unitPence: packagePence, quantity: 1 }, ...addonLines.map((l) => ({ unitPence: l.addon.price_pence as number, quantity: l.quantity }))],
     depositBp: effectiveDepositBp(slot.deposit_bp, version.deposit_bp, Number(settings['creative.deposit_bp'].value)),
     vatRated: version.vat_treatment === 'standard' && settings['creative.vat_registered'].value === true,
     vatRateBp: Number(settings['creative.vat_rate_bp'].value),
   });
-  if (price.totalPence <= 0) throw new BookingError('PACKAGE_UNAVAILABLE');
-  if (req.payment_choice === 'deposit' && !price.depositAllowed) throw new BookingError('DEPOSIT_UNAVAILABLE');
+  if (price.totalPence <= 0 && !useCredit) throw new BookingError('PACKAGE_UNAVAILABLE');
+  // Nothing to pay by card: reserved as soon as the credit is held
+  const creditOnly = useCredit && price.totalPence === 0;
+  const paymentChoice = creditOnly ? 'full' : req.payment_choice;
+  if (paymentChoice === 'deposit' && !price.depositAllowed) throw new BookingError('DEPOSIT_UNAVAILABLE');
 
   const details = { ...req.details, preferred_model_ids: preferredIds.length ? preferredIds : undefined };
 
@@ -507,18 +549,18 @@ export async function createBooking(customerId: string, req: BookingRequest): Pr
           INSERT INTO creative_bookings (
             id, reference, customer_id, day_id, slot_id, session_starts_at, session_ends_at, package_version_id, method,
             reservation_status, hold_expires_at, vat_treatment, subtotal_pence, vat_pence, total_pence, deposit_bp, deposit_pence,
-            payment_choice, payment_deadline, details, casting, model_talent_ids, model_preferences, terms_text, terms_accepted_at
+            payment_choice, payment_deadline, details, casting, model_talent_ids, model_preferences, terms_text, terms_accepted_at, credit_value_pence
           ) VALUES (
             ${id}, ${reference}, ${customerId}, ${slot.day_id}, ${slot.id}, ${slot.starts_at}, ${slot.ends_at}, ${version.id}, ${req.method},
             'held', now() + interval '15 minutes', ${version.vat_treatment}, ${price.subtotalPence}, ${price.vatPence}, ${price.totalPence},
-            ${price.depositBp}, ${price.depositPence}, ${req.payment_choice}, ${slot.payment_deadline}, ${JSON.stringify(details)}::jsonb,
-            ${casting}, ${modelIds}::uuid[], ${req.model_preferences ?? null}, ${terms}, now()
+            ${price.depositBp}, ${price.depositPence}, ${paymentChoice}, ${slot.payment_deadline}, ${JSON.stringify(details)}::jsonb,
+            ${casting}, ${modelIds}::uuid[], ${req.model_preferences ?? null}, ${terms}, now(), ${useCredit ? partner!.creditValuePence : 0}
           )
         `,
         sql`
           INSERT INTO creative_booking_items (booking_id, kind, package_version_id, name, unit_pence, quantity, total_pence, snapshot)
           VALUES (${id}, 'package', ${version.id}, ${version.name}, ${packagePence}, 1, ${packagePence},
-                  ${JSON.stringify({ version: version.version, price_pence: version.price_pence, promo: version.promo_now != null, photos: version.photos, videos: version.videos, licence: version.licence, inclusions: version.inclusions })}::jsonb)
+                  ${JSON.stringify({ version: version.version, price_pence: version.price_pence, promo: version.promo_now != null, photos: version.photos, videos: version.videos, licence: version.licence, inclusions: version.inclusions, list_pence: listPence, partnership_credit: useCredit || undefined, partner_discount_bp: discountBp || undefined })}::jsonb)
         `,
         ...addonLines.map(
           (l) => sql`
@@ -528,9 +570,23 @@ export async function createBooking(customerId: string, req: BookingRequest): Pr
           `
         ),
         sql`SELECT creative_booking_hold(${id}, NULL) AS expires`,
+        ...(useCredit
+          ? [
+              sql`UPDATE creative_bookings SET credit_id = creative_credit_take(${partner!.partnershipId}, ${id}) WHERE id = ${id}`,
+              ...(creditOnly
+                ? [sql`UPDATE creative_bookings SET payment_status = 'paid' WHERE id = ${id}`, sql`SELECT creative_booking_make_reserved(${id})`]
+                : []),
+            ]
+          : []),
       ]);
-      const expires = (results[results.length - 1] as any[])[0].expires;
-      return { id, reference, holdExpiresAt: iso(expires)! };
+      const holdIndex = 2 + 1 + addonLines.length;
+      const expires = (results[holdIndex] as any[])[0].expires;
+      if (creditOnly) {
+        await tellAdmins(id, 'reserved');
+        await checkDayMinimumForBooking(id);
+        return { id, reference, holdExpiresAt: null, reserved: true };
+      }
+      return { id, reference, holdExpiresAt: iso(expires)!, reserved: false };
     } catch (error) {
       if (error instanceof Error && /creative_bookings_reference_key/.test(error.message)) continue;
       bookingRethrow(error);
@@ -690,12 +746,15 @@ export interface CustomerBookingSummary {
   sessionStartsAt: string;
   totalPence: number;
   paidPence: number;
+  /** The package was paid with a partnership credit (6c) */
+  creditPaid: boolean;
 }
 
 export async function listCustomerBookings(customerId: string): Promise<CustomerBookingSummary[]> {
   const rows = await sql`
     SELECT b.reference, b.reservation_status, b.payment_status, b.hold_expires_at, b.session_starts_at, b.total_pence, b.paid_pence,
-           v.name AS package_name, d.title AS day_title, d.status AS day_status
+           v.name AS package_name, d.title AS day_title, d.status AS day_status,
+           (to_jsonb(b)->>'credit_id') IS NOT NULL AS credit_paid
     FROM creative_bookings b
     JOIN creative_package_versions v ON v.id = b.package_version_id
     JOIN creative_production_days d ON d.id = b.day_id
@@ -713,6 +772,7 @@ export async function listCustomerBookings(customerId: string): Promise<Customer
     sessionStartsAt: iso(r.session_starts_at)!,
     totalPence: r.total_pence,
     paidPence: r.paid_pence,
+    creditPaid: !!r.credit_paid,
   }));
 }
 

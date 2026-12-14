@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarDays, FileText, Globe, Inbox, PoundSterling, LayoutDashboard, MapPin, Package, PlusSquare, Users, Ticket, UserRound } from "lucide-react";
+import { BarChart3, CalendarDays, Handshake, FileText, Globe, Inbox, PoundSterling, LayoutDashboard, MapPin, Package, PlusSquare, Users, Ticket, UserRound } from "lucide-react";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
 import { api, errorMessage } from "@/components/crm/shared";
 import type { CreativeAddon, CreativeLocation, CreativeModel, CreativePackage, CreativeSupplier } from "@/lib/db/repositories/creative-catalogue";
 
-const TABS: { href: string; label: string; icon: typeof CalendarDays; setup?: true }[] = [
+const TABS: { href: string; label: string; icon: typeof CalendarDays; setup?: true; partnerships?: true }[] = [
   { href: "/admin/creative", label: "Overview", icon: LayoutDashboard },
   { href: "/admin/creative/days", label: "Production days", icon: CalendarDays },
   { href: "/admin/creative/packages", label: "Packages", icon: Package, setup: true },
@@ -21,6 +21,7 @@ const TABS: { href: string; label: string; icon: typeof CalendarDays; setup?: tr
   { href: "/admin/creative/customers", label: "Customers", icon: UserRound },
   { href: "/admin/creative/enquiries", label: "Enquiries", icon: Inbox },
   { href: "/admin/creative/quotes", label: "Quotations", icon: FileText },
+  { href: "/admin/creative/partnerships", label: "Partnerships", icon: Handshake, partnerships: true },
   { href: "/admin/creative/reports", label: "Reports", icon: BarChart3 },
   { href: "/admin/creative/website", label: "Website", icon: Globe, setup: true },
 ];
@@ -31,6 +32,8 @@ export interface CreativeViewer {
   setup: boolean;
   /** Refunds, costs, margins and model pay (admins) */
   money: boolean;
+  /** Brand partnerships: admins, while the switch is on */
+  partnerships?: boolean;
 }
 
 let viewerCache: Promise<CreativeViewer | null> | null = null;
@@ -59,7 +62,7 @@ export function CreativeShell({
 }) {
   const pathname = usePathname();
   const viewer = useCreativeViewer();
-  const tabs = TABS.filter((t) => !t.setup || viewer?.setup);
+  const tabs = TABS.filter((t) => (!t.setup || viewer?.setup) && (!t.partnerships || viewer?.partnerships));
   const isActive = (href: string) => (href === "/admin/creative" ? pathname === href : pathname.startsWith(href));
   return (
     <SimpleMainLayout>

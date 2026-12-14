@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CtaLink, DayCard, EmptyNote, PageIntro, Section, londonDay, monthLabel } from "@/components/creative/public/ui";
+import { CtaLink, DayCard, EmptyNote, PageIntro, Section, londonDay, longDate, monthLabel, shortTime } from "@/components/creative/public/ui";
 import { isFeatureEnabled } from "@/lib/db/repositories/platform-settings";
 import { listPublicDays, listPublicPackages } from "@/lib/db/repositories/creative-public";
 
@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Production dates" };
 
 export default async function CreativeCalendarPage({ searchParams }: { searchParams: Promise<{ package?: string }> }) {
   const { package: pkgSlug } = await searchParams;
-  const bookingOn = await isFeatureEnabled("creative_booking");
+  const [bookingOn, partners] = await Promise.all([isFeatureEnabled("creative_booking"), isFeatureEnabled("creative_partnerships")]);
   const [days, packages] = await Promise.all([listPublicDays(bookingOn), listPublicPackages()]);
   const chosen = packages.find((p) => p.slug === pkgSlug);
   const shown = chosen ? days.filter((d) => d.packages.some((p) => p.slug === chosen.slug)) : days;
@@ -53,7 +53,12 @@ export default async function CreativeCalendarPage({ searchParams }: { searchPar
                       key={d.id}
                       day={d}
                       action={
-                        d.state.status === "cancelled" || d.state.status === "postponed" || d.state.status === "closed" || d.state.status === "fully_booked" ? undefined : d.state.bookable ? (
+                        d.state.status === "cancelled" || d.state.status === "postponed" || d.state.status === "closed" || d.state.status === "fully_booked" ? undefined : d.state.bookable && d.bookingOpensAt ? (
+                          <span className="flex flex-col items-start gap-1 text-sm">
+                            <span>Booking opens {longDate(d.bookingOpensAt)}, {shortTime(d.bookingOpensAt)}</span>
+                            {partners && <a className="text-gold underline" href={`/creative/book?day=${d.id}${chosen ? `&package=${chosen.slug}` : ""}`}>Brand partners: book now</a>}
+                          </span>
+                        ) : d.state.bookable ? (
                           <CtaLink href={`/creative/book?day=${d.id}${chosen ? `&package=${chosen.slug}` : ""}`}>Book a session</CtaLink>
                         ) : (
                           <CtaLink href={`/creative/availability?date=${londonDay(d.startsAt)}${chosen ? `&package=${chosen.slug}` : ""}`} variant="outline">
