@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, FileText, Globe, Inbox, PoundSterling, LayoutDashboard, MapPin, Package, PlusSquare, Users, Ticket, UserRound } from "lucide-react";
+import { BarChart3, CalendarDays, FileText, Globe, Inbox, PoundSterling, LayoutDashboard, MapPin, Package, PlusSquare, Users, Ticket, UserRound } from "lucide-react";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
 import { api, errorMessage } from "@/components/crm/shared";
@@ -21,6 +21,7 @@ const TABS: { href: string; label: string; icon: typeof CalendarDays; setup?: tr
   { href: "/admin/creative/customers", label: "Customers", icon: UserRound },
   { href: "/admin/creative/enquiries", label: "Enquiries", icon: Inbox },
   { href: "/admin/creative/quotes", label: "Quotations", icon: FileText },
+  { href: "/admin/creative/reports", label: "Reports", icon: BarChart3 },
   { href: "/admin/creative/website", label: "Website", icon: Globe, setup: true },
 ];
 

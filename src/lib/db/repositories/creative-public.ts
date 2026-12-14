@@ -360,12 +360,12 @@ export async function createCreativeEnquiry(
   range: { earliest: string | null; latest: string | null },
   ip: string | null
 ): Promise<{ id: string }> {
-  const { name, email, phone, brand, website, marketing_consent, company_url: _bot, ...details } = v as PrivateProductionInput & AvailabilityInput;
+  const { name, email, phone, brand, website, marketing_consent, acquisition_source, company_url: _bot, ...details } = v as PrivateProductionInput & AvailabilityInput;
   void _bot;
   const rows = await sql`
-    INSERT INTO creative_enquiries (kind, name, email, phone, brand, website, details, earliest_date, latest_date, marketing_consent, ip)
+    INSERT INTO creative_enquiries (kind, name, email, phone, brand, website, details, earliest_date, latest_date, marketing_consent, acquisition_source, ip)
     VALUES (${kind}, ${name}, ${email}, ${phone ?? null}, ${brand ?? null}, ${website ?? null}, ${JSON.stringify(details)}::jsonb,
-            ${range.earliest}, ${range.latest}, ${!!marketing_consent}, ${ip})
+            ${range.earliest}, ${range.latest}, ${!!marketing_consent}, ${acquisition_source ?? null}, ${ip})
     RETURNING id
   `;
   return { id: rows[0].id };

@@ -65,13 +65,14 @@ export async function createCustomer(data: {
   brand?: string | null;
   website?: string | null;
   marketingConsent?: boolean;
+  acquisitionSource?: string | null;
 }): Promise<CreativeCustomer> {
   const hash = await bcrypt.hash(data.password, 10);
   try {
     const rows = await sql`
-      INSERT INTO creative_customers (name, email, phone, password_hash, brand, website, marketing_consent, last_login_at)
+      INSERT INTO creative_customers (name, email, phone, password_hash, brand, website, marketing_consent, acquisition_source, last_login_at)
       VALUES (${data.name}, ${normaliseEmail(data.email)}, ${data.phone ?? null}, ${hash}, ${data.brand ?? null},
-              ${data.website ?? null}, ${!!data.marketingConsent}, now())
+              ${data.website ?? null}, ${!!data.marketingConsent}, ${data.acquisitionSource ?? null}, now())
       RETURNING *
     `;
     return mapCustomer(rows[0]);

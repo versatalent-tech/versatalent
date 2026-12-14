@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { acquisitionSourceField } from './analytics';
 import { isValidPassword } from '@/lib/utils/validation';
 
 /**
@@ -33,6 +34,7 @@ export const registerSchema = z.object({
   brand: optText(160),
   website: optText(300),
   marketing_consent: z.boolean().optional().default(false),
+  acquisition_source: acquisitionSourceField,
 });
 
 export const loginSchema = z.object({

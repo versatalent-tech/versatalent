@@ -16,3 +16,4 @@
 060_creative_selections.sql
 061_creative_finals.sql
 062_creative_licences.sql
+063_creative_analytics.sql

@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
+import { ACQUISITION_LABELS, ACQUISITION_SOURCES } from "@/lib/creative/analytics";
 
 /** Creative customer accounts: sign in, create an account, set a new password */
 
@@ -38,6 +39,27 @@ export function TextField({
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+/** The optional "How did you hear about us?" question (for the Reports page) */
+export function HeardAboutUs({ name, value, onChange }: { name?: string; value?: string | null; onChange?: (v: string | null) => void }) {
+  const id = useId();
+  const controlled = onChange ? { value: value ?? "", onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value || null) } : { defaultValue: "" };
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm text-gray-300">
+        How did you hear about us? (optional)
+      </label>
+      <select id={id} name={name} className={inputClass} {...controlled}>
+        <option value="">Prefer not to say</option>
+        {ACQUISITION_SOURCES.map((s) => (
+          <option key={s} value={s}>
+            {ACQUISITION_LABELS[s]}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
@@ -84,6 +106,7 @@ export function SignInOrRegister({ onDone, intro }: { onDone: () => void; intro?
             phone: f.get("phone") || null,
             brand: f.get("brand") || null,
             marketing_consent: f.get("marketing") === "on",
+            acquisition_source: f.get("heard") || null,
           });
     setBusy(false);
     if (result.ok) onDone();
@@ -131,6 +154,7 @@ export function SignInOrRegister({ onDone, intro }: { onDone: () => void; intro?
           <>
             <TextField label="Phone (optional)" name="phone" type="tel" autoComplete="tel" error={fieldError("phone")} />
             <TextField label="Brand name (optional)" name="brand" autoComplete="organization" error={fieldError("brand")} />
+            <HeardAboutUs name="heard" />
             <label className="flex items-start gap-3 text-sm text-gray-300">
               <input type="checkbox" name="marketing" className="mt-1 h-4 w-4 accent-gold" />
               <span>Send me news about VersaTalent Creative production dates and offers. You can unsubscribe at any time.</span>

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
+import { HeardAboutUs } from "./AccountForms";
 
 /** The public Creative forms: private production enquiry and availability (waiting list) */
 
@@ -275,6 +276,7 @@ export function PrivateProductionForm({ models, packageName }: { models: Option[
         </div>
       </fieldset>
 
+      <HeardAboutUs value={v.acquisition_source} onChange={(x) => set("acquisition_source", x)} />
       <Consent checked={!!v.marketing_consent} onChange={(x) => set("marketing_consent", x)} />
       {error && (
         <p id={`${id}-form-error`} role="alert" className="border border-red-400 p-3 text-sm text-red-200">
@@ -421,6 +423,7 @@ export function AvailabilityForm({ packages, models, initialDate, initialPackage
         </div>
       </fieldset>
 
+      <HeardAboutUs value={v.acquisition_source} onChange={(x) => set("acquisition_source", x)} />
       <Consent checked={!!v.marketing_consent} onChange={(x) => set("marketing_consent", x)} />
       {error && (
         <p role="alert" className="border border-red-400 p-3 text-sm text-red-200">

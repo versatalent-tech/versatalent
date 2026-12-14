@@ -424,6 +424,12 @@ Each step is a separate PR behind a feature flag. Each passes its Playwright and
 
 **Phase 6 — Growth (Spec A Phase 4 + Spec B §13)**
 - Partnerships, matching suggestions, advanced analytics, supplier portal, external calendar sync.
+- *Scope and decisions (11 Dec 2026):* no supplier portal. Partnership periods are paid by staff-issued SumUp payment requests (no stored cards, nothing charged automatically). Outside calendars connect by each talent's private iCal link, read hourly into untitled busy blocks. Plan in `docs/superpowers/plans/2026-12-11-phase-6-growth.md`; four steps, 6a to 6d.
+  - *6a as built (11 Dec 2026):*
+    - Migration `063_creative_analytics.sql`: `acquisition_source` on customers and enquiries, from an optional "How did you hear about us?" question on sign-up and both enquiry forms (no tracking cookie), plus indexes for the date filters.
+    - Reports page `/admin/creative/reports` with three groups. **Revenue and costs** (admins only): revenue by package, production method, production date and customer, split into actual (the session has happened) and forecast; additional services (add-ons and paid extras); average booking value and refund rate; model compensation (confirmed pay, otherwise what it works out at); supplier expenses by stage; contribution margin per production day (actual costs for completed days, committed costs otherwise), using the same figures as Running the day. **Bookings** (managers too, without money): checkout, enquiry and quotation conversion, reservations on confirmed days, cancellations, repeat customers, completions, and where customers came from. **Production** (managers too): occupancy per day, model utilisation, and delivery times against each package's target with late and overdue bookings listed.
+    - Filters: production date range (London days, up to six years), customer, package, model, method and booking status. Every table downloads as CSV (pounds and percentages, a total line, text guarded against spreadsheet formulas). Managers get 403 for money reports from the API, not only on screen; road managers can't open reports.
+    - Tests: unit tests in `src/lib/creative/analytics.test.ts`; 1 end-to-end test in "Creative reports" (every figure for a known set of bookings, refunds, an extra, a cancellation and a late delivery; filters; CSV; manager and road manager limits; the enquiry answer saved).
 
 ## 7. Decisions (answered 9 Dec 2026)
 

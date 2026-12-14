@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { acquisitionSourceField } from './analytics';
 
 /**
  * VersaTalent Creative public pages (migration 052): the shape of each
@@ -132,6 +133,7 @@ const contact = {
   brand: optText(160),
   website: optText(300),
   marketing_consent: z.boolean().optional().default(false),
+  acquisition_source: acquisitionSourceField,
   // Bots fill this hidden field; people never see it
   company_url: z.string().max(500).optional(),
 };

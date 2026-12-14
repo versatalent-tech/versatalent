@@ -3126,3 +3126,131 @@ test.describe('Creative licences and completion', () => {
     expect((await (await owner.api.get(content)).json()).data.removedAt).not.toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Step 6a: reports and analytics
+// ---------------------------------------------------------------------------
+
+test.describe('Creative reports', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+  test.afterAll(async () => {
+    await setFlag(false, 'creative_booking');
+  });
+
+  test('revenue, bookings and production figures, filters, CSV, and money kept from managers (Spec A 24)', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const { slug, pkgId, day, sessions } = await bookableDay(admin);
+
+    // Customer A heard about us on Instagram; B didn't say
+    await sql`DELETE FROM login_attempts WHERE email LIKE 'creative-register:%'`;
+    const aApi = await anonymousApi();
+    const reg = await aApi.post('/api/creative/account/register', {
+      data: { name: 'E2E Report A', email: `${uniq('report-a')}@example.com`, password: CUSTOMER_PASSWORD, acquisition_source: 'instagram' },
+    });
+    expect(reg.status(), await reg.text()).toBe(201);
+    const b = await customer('E2E Report B');
+
+    // A: paid in full, then an extra paid; B: deposit, part refunded; A again: cancelled and fully refunded
+    const a1 = await paidBooking(aApi, slug, sessions[0], { payment_choice: 'full' });
+    const extra = await admin.post(`/api/admin/creative/bookings/${a1.id}/payment-requests`, { data: { reason: 'Extra look', amount_pence: 2500 } });
+    expect(extra.ok(), await extra.text()).toBeTruthy();
+    const payExtra = await aApi.post(`/api/creative/bookings/${a1.reference}/payment-requests/${(await extra.json()).data.id}`);
+    const extraCheckout = (await payExtra.json()).data.url.split('/pay/')[1] as string;
+    await settle(extraCheckout, 'paid');
+    await webhook(extraCheckout);
+    const b1 = await paidBooking(b.api, slug, sessions[1]);
+    expect((await admin.post(`/api/admin/creative/bookings/${b1.id}/refunds`, { data: { amount_pence: 1000, reference: uniq('SUMUP-R'), reason: 'Goodwill' } })).status()).toBe(201);
+    const a2 = await paidBooking(aApi, slug, sessions[2]);
+    expect((await admin.post(`/api/admin/creative/bookings/${a2.id}/cancel`, { data: { reason: 'Customer asked to cancel' } })).ok()).toBeTruthy();
+    expect((await admin.post(`/api/admin/creative/bookings/${a2.id}/refunds`, { data: { amount_pence: a2.paidPence, reference: uniq('SUMUP-R'), reason: 'Cancelled' } })).status()).toBe(201);
+
+    // A's first session has happened and was delivered 15 days later (target 10)
+    await sql`UPDATE creative_bookings SET session_starts_at = now() - interval '20 days', session_ends_at = now() - interval '20 days' + interval '45 minutes' WHERE id = ${a1.id}`;
+    await sql`INSERT INTO creative_galleries (booking_id, status, delivered_at) VALUES (${a1.id}, 'closed', now() - interval '5 days')`;
+
+    const a1Total = (await adminBooking(admin, a1.id)).totalPence as number;
+    expect(a1Total).toBe(a1.totalPence + 2500);
+    // Test days are in 2031; A's first session is now in the past
+    const q = `from=${londonDay(-60 * 86_400_000)}&to=2031-12-31&package_id=${pkgId}`;
+    const group = async (api: APIRequestContext, g: string) => {
+      const res = await api.get(`/api/admin/creative/reports?group=${g}&${q}`);
+      expect(res.ok(), await res.text()).toBeTruthy();
+      const tables = (await res.json()).data.tables as any[];
+      return Object.fromEntries(tables.map((t) => [t.key, t]));
+    };
+
+    // Revenue: actual (session happened) and forecast apart; the cancelled booking kept nothing
+    const money = await group(admin, 'money');
+    expect(money.revenue_package.rows).toEqual([
+      { name: expect.any(String), bookings: 2, actual: a1Total, forecast: b1.totalPence - 1000, total: a1Total + b1.totalPence - 1000 },
+    ]);
+    expect(money.revenue_method.rows).toEqual([expect.objectContaining({ name: 'In person', total: a1Total + b1.totalPence - 1000 })]);
+    expect(money.revenue_date.rows).toHaveLength(2);
+    expect(money.revenue_customer.rows.map((r: any) => r.name).sort()).toEqual(['E2E Report A', 'E2E Report B, E2E Brand']);
+    expect(money.revenue_customer.note).toContain('Average booking value');
+    expect(money.revenue_extras.rows).toEqual([{ name: 'Extra look', kind: 'Extra payment', quantity: 1, revenue: 2500 }]);
+    expect(money.day_margins.rows).toEqual([expect.objectContaining({ date: day.date, basis: 'Expected' })]);
+
+    const bookings = await group(admin, 'bookings');
+    const measure = (m: string) => bookings.booking_summary.rows.find((r: any) => r.measure === m);
+    expect(measure('Checkouts started that became bookings')).toMatchObject({ count: 3, outOf: 3, rate: 10000 });
+    expect(measure('Reservations cancelled')).toMatchObject({ count: 1, outOf: 3, rate: 3333 });
+    expect(measure('Customers who have booked before')).toMatchObject({ count: 1, outOf: 2, rate: 5000 });
+    expect(measure('Bookings with a refund')).toMatchObject({ count: 2, outOf: 3 });
+    expect(measure('Average booking value')).toMatchObject({ amount: Math.round((a1Total + b1.totalPence - 1000) / 2) });
+    expect(bookings.sources.rows.find((r: any) => r.source === 'Instagram')).toMatchObject({ bookings: 1, revenue: a1Total });
+    expect(bookings.sources.rows.find((r: any) => r.source === 'Instagram').accounts).toBeGreaterThanOrEqual(1);
+    expect(bookings.sources.rows.find((r: any) => r.source === 'Not answered')).toMatchObject({ bookings: 1 });
+
+    const production = await group(admin, 'production');
+    const offered = (await sql`SELECT count(*)::int AS n FROM creative_time_slots WHERE day_id = ${day.id} AND kind = 'session'`)[0].n;
+    expect(production.occupancy.rows).toEqual([expect.objectContaining({ date: day.date, sessions: offered, booked: 2, occupancy: Math.round((2 * 10000) / offered) })]);
+    expect(production.delivery.rows).toEqual([expect.objectContaining({ reference: a1.reference, days: 15, targetDays: 10, state: 'Late' })]);
+    expect(production.delivery.note).toContain('1 late');
+
+    // Filters: status and customer narrow it down
+    const cancelledOnly = await admin.get(`/api/admin/creative/reports?group=money&${q}&status=cancelled`);
+    expect((await cancelledOnly.json()).data.tables.find((t: any) => t.key === 'revenue_package').rows).toEqual([expect.objectContaining({ bookings: 0, total: 0 })]);
+    expect((await admin.get(`/api/admin/creative/reports?group=money&from=2027-01-01`)).status()).toBe(400);
+    expect((await admin.get(`/api/admin/creative/reports?group=money&from=2020-01-01&to=2027-01-02`)).status()).toBe(400);
+    expect((await admin.get(`/api/admin/creative/reports?group=nonsense&${q}`)).status()).toBe(400);
+
+    // CSV: pounds, a total line, safe text
+    const csv = await admin.get(`/api/admin/creative/reports/export?report=revenue_package&${q}`);
+    expect(csv.headers()['content-type']).toContain('text/csv');
+    expect(csv.headers()['content-disposition']).toContain('creative-revenue-package-');
+    const lines = (await csv.text()).trim().split('\r\n');
+    expect(lines[0]).toBe('"Package","Bookings","Actual (£)","Forecast (£)","Total (£)"');
+    expect(lines[2]).toBe(`"Total",2,${(a1Total / 100).toFixed(2)},${((b1.totalPence - 1000) / 100).toFixed(2)},${((a1Total + b1.totalPence - 1000) / 100).toFixed(2)}`);
+
+    // Managers: bookings and production without money; road managers: nothing
+    const manager = await createTeamUser('manager');
+    const mApi = await teamApi(manager.email, manager.password);
+    expect((await mApi.get(`/api/admin/creative/reports?group=money&${q}`)).status()).toBe(403);
+    expect((await mApi.get(`/api/admin/creative/reports/export?report=revenue_package&${q}`)).status()).toBe(403);
+    expect((await mApi.get(`/api/admin/creative/reports/export?report=day_margins&${q}`)).status()).toBe(403);
+    const mBookings = await group(mApi, 'bookings');
+    expect(mBookings.booking_summary.columns.map((c: any) => c.key)).not.toContain('amount');
+    expect(mBookings.booking_summary.rows.map((r: any) => r.measure)).not.toContain('Average booking value');
+    expect(mBookings.booking_summary.rows.map((r: any) => r.measure)).not.toContain('Bookings with a refund');
+    expect(mBookings.sources.columns.map((c: any) => c.key)).not.toContain('revenue');
+    expect(JSON.stringify(mBookings)).not.toContain(String(a1Total));
+    expect((await group(mApi, 'production')).occupancy.rows).toHaveLength(1);
+    expect((await mApi.get(`/api/admin/creative/reports/export?report=occupancy&${q}`)).ok()).toBeTruthy();
+    const road = await createTeamUser('road_manager');
+    const roadApi = await teamApi(road.email, road.password);
+    expect((await roadApi.get(`/api/admin/creative/reports?group=production&${q}`)).status()).toBe(403);
+
+    // The page itself, and the enquiry forms keep the answer too
+    expect(await html(admin, '/admin/creative/reports')).toContain('Reports');
+    const enquiry = await (await anonymousApi()).post('/api/creative/enquiries', { data: privateBody({ acquisition_source: 'tiktok' }), headers: fromIp() });
+    expect(enquiry.status(), await enquiry.text()).toBe(201);
+    expect((await sql`SELECT acquisition_source FROM creative_enquiries ORDER BY created_at DESC LIMIT 1`)[0].acquisition_source).toBe('tiktok');
+    expect((await (await anonymousApi()).post('/api/creative/enquiries', { data: privateBody({ acquisition_source: 'billboard' }), headers: fromIp() })).status()).toBe(400);
+  });
+});

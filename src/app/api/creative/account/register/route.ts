@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   try {
     const d = body.data;
     const customer = await createCustomer({
-      name: d.name, email: d.email, password: d.password, phone: d.phone, brand: d.brand, website: d.website, marketingConsent: d.marketing_consent,
+      name: d.name, email: d.email, password: d.password, phone: d.phone, brand: d.brand, website: d.website, marketingConsent: d.marketing_consent, acquisitionSource: d.acquisition_source,
     });
     await startCustomerSession(customer);
     return successResponse({ name: customer.name, email: customer.email }, 'Account created', 201);
