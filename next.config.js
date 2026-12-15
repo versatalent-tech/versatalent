@@ -9,6 +9,10 @@ const nextConfig = {
     : {
         // The end-to-end tests build into their own folder (scripts/e2e.mjs)
         ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
+        // The VIP welcome letter reads its artwork and fonts from disk at run time
+        outputFileTracingIncludes: {
+          '/api/admin/card-requests/letters': ['./src/assets/vip-letter/**/*'],
+        },
         // The old till page was removed; send bookmarks to the staff till
         async redirects() {
           return [{ source: '/pos', destination: '/staff/pos', permanent: true }];

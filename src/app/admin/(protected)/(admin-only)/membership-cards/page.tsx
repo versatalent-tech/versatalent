@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { format, formatDistanceToNow } from "date-fns";
-import { Loader2, Nfc, Package, Printer, Send, X } from "lucide-react";
+import { FileDown, Loader2, Nfc, Package, Printer, Send, X } from "lucide-react";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
 import { WriteCardUrl } from "@/components/admin/nfc/WriteCardUrl";
@@ -186,6 +186,26 @@ function SettingsPanel({ settings, counts, onSaved }: { settings: ProgrammeSetti
   );
 }
 
+/** Download the VIP welcome letters for these card requests as one PDF */
+async function downloadWelcomeLetters(ids: string[]) {
+  const response = await fetch(`/api/admin/card-requests/letters?ids=${encodeURIComponent(ids.join(","))}`, { credentials: "include" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || "Couldn't make the letters");
+  }
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/.exec(disposition)?.[1];
+  const name = encoded ? decodeURIComponent(encoded) : /filename="([^"]+)"/.exec(disposition)?.[1] ?? "VersaTalent-VIP-welcome-letters.pdf";
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export default function MembershipCardsPage() {
   const [filter, setFilter] = useState<Filter>("open");
   const [requests, setRequests] = useState<CardRequest[] | null>(null);
@@ -229,6 +249,19 @@ export default function MembershipCardsPage() {
     window.open(`/admin/membership-cards/labels?ids=${encodeURIComponent(ids)}`, "_blank");
   };
 
+  // The VIP welcome letter (one page per request) to post with each card
+  const [lettersBusy, setLettersBusy] = useState(false);
+  const downloadLetters = async (ids: string[]) => {
+    setLettersBusy(true);
+    try {
+      await downloadWelcomeLetters(ids);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLettersBusy(false);
+    }
+  };
+
   return (
     <SimpleMainLayout>
       <section className="bg-gradient-to-br from-black via-gray-900 to-black py-10 md:py-12">
@@ -265,10 +298,16 @@ export default function MembershipCardsPage() {
               ))}
             </div>
             {filter === "open" && (
-              <Button variant="outline" onClick={printLabels} disabled={selected.size === 0}>
-                <Printer className="mr-2 h-4 w-4" />
-                Print {selected.size || ""} label{selected.size === 1 ? "" : "s"}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={printLabels} disabled={selected.size === 0}>
+                  <Printer className="mr-2 h-4 w-4" />
+                  Print {selected.size || ""} label{selected.size === 1 ? "" : "s"}
+                </Button>
+                <Button variant="outline" onClick={() => downloadLetters([...selected])} disabled={selected.size === 0 || lettersBusy}>
+                  {lettersBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
+                  Print {selected.size || ""} letter{selected.size === 1 ? "" : "s"}
+                </Button>
+              </div>
             )}
           </div>
 
@@ -344,6 +383,11 @@ export default function MembershipCardsPage() {
                     {r.status === "awaiting_payment" && !r.joins_founding && (
                       <Button size="sm" variant="outline" onClick={() => act(r, { action: "waive_fee" }, `Waive the delivery fee for ${r.recipient_name}? Their membership starts now.`)}>
                         Waive fee
+                      </Button>
+                    )}
+                    {(r.status === "to_post" || r.status === "card_assigned" || r.status === "posted") && (
+                      <Button size="sm" variant="outline" onClick={() => downloadLetters([r.id])} disabled={lettersBusy}>
+                        <FileDown className="mr-1 h-4 w-4" /> Letter
                       </Button>
                     )}
                     {r.status === "to_post" && (

@@ -483,3 +483,18 @@ export async function purgeStaleApplications(): Promise<number> {
   `;
   return rows.length;
 }
+
+/** Who each card request's welcome letter is for, in the order the ids were given (unknown ids left out) */
+export async function cardRequestLetterRecipients(ids: string[]): Promise<{ id: string; user_id: string; member_name: string | null; recipient_name: string }[]> {
+  if (ids.length === 0) return [];
+  const rows = await sql`
+    SELECT r.id, r.user_id, u.name AS member_name, r.recipient_name
+    FROM card_requests r JOIN users u ON u.id = r.user_id
+    WHERE r.id = ANY(${ids}::uuid[])
+  `;
+  const byId = new Map(rows.map((row: any) => [row.id as string, row]));
+  return ids.filter((id) => byId.has(id)).map((id) => {
+    const row: any = byId.get(id);
+    return { id: row.id, user_id: row.user_id, member_name: row.member_name ?? null, recipient_name: row.recipient_name };
+  });
+}
