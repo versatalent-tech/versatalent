@@ -163,3 +163,155 @@
     @apply list-decimal;
   }
 }
+
+/* ----------------------------------------------------------------------------
+ * Cinematic motion (public site). See docs/superpowers/plans/2026-12-15-cinematic-motion.md
+ * Only transform, opacity, filter and clip-path are animated. Everything here
+ * switches off under prefers-reduced-motion (see the end of this block).
+ * ------------------------------------------------------------------------- */
+:root {
+  --ease-cine: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-wipe: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* Reveal on scroll: hidden only once JS has marked it, so no-JS shows everything */
+.vt-reveal[data-state="hidden"] {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  filter: blur(6px);
+}
+.vt-reveal[data-state="shown"] {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  transition:
+    opacity 700ms var(--ease-cine),
+    transform 700ms var(--ease-cine),
+    filter 700ms var(--ease-cine);
+  transition-delay: var(--vt-delay, 0ms);
+}
+
+/* Film grain over dark sections */
+.vt-grain {
+  position: relative;
+  isolation: isolate;
+}
+.vt-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.vt-grain > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Soft glow on big white headlines */
+.vt-glow {
+  text-shadow: 0 0 32px rgba(255, 255, 255, 0.18);
+}
+
+/* Photo strip in the hero: two copies of the list move left by one copy */
+@keyframes vt-marquee {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.vt-marquee {
+  animation: vt-marquee var(--vt-marquee-duration, 60s) linear infinite;
+}
+.vt-marquee-wrap:hover .vt-marquee,
+.vt-marquee-wrap:focus-within .vt-marquee {
+  animation-play-state: paused;
+}
+
+/* Hero words rise out of a mask on first load */
+@keyframes vt-rise {
+  from {
+    transform: translate3d(0, 105%, 0);
+  }
+}
+.vt-rise {
+  display: inline-block;
+  animation: vt-rise 1100ms var(--ease-cine) both;
+  animation-delay: var(--vt-delay, 0ms);
+}
+
+@keyframes vt-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+}
+.vt-fade-up {
+  animation: vt-fade-up 900ms var(--ease-cine) both;
+  animation-delay: var(--vt-delay, 0ms);
+}
+
+/* Preloader stripes wipe up, one after another */
+@keyframes vt-stripe-out {
+  to {
+    transform: translate3d(0, -101%, 0);
+  }
+}
+.vt-stripe {
+  animation: vt-stripe-out 700ms var(--ease-wipe) both;
+  animation-delay: var(--vt-delay, 0ms);
+}
+
+/* The preloader steps aside once its stripes have gone; skipped on a return visit */
+@keyframes vt-gone {
+  to {
+    visibility: hidden;
+  }
+}
+@keyframes vt-mark-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0);
+  }
+}
+.vt-preloader {
+  animation: vt-gone 0s linear 1.3s forwards;
+}
+.vt-preloader-mark {
+  animation: vt-mark-out 400ms var(--ease-cine) 250ms both;
+}
+.vt-intro-seen .vt-preloader {
+  display: none;
+}
+/* Home entrance waits for the preloader, unless it was skipped */
+.vt-has-intro {
+  --vt-intro: 1000ms;
+}
+.vt-intro-seen .vt-has-intro {
+  --vt-intro: 0ms;
+}
+.vt-rise,
+.vt-fade-up {
+  animation-delay: calc(var(--vt-intro, 0ms) + var(--vt-delay, 0ms));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vt-preloader {
+    display: none;
+  }
+  .vt-reveal[data-state="hidden"] {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  .vt-reveal[data-state="shown"] {
+    transition: none;
+  }
+  .vt-marquee,
+  .vt-rise,
+  .vt-fade-up,
+  .vt-stripe {
+    animation: none;
+  }
+}

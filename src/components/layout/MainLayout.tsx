@@ -1,6 +1,7 @@
 import type React from "react";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
+import { AutoReveal } from "@/components/motion/AutoReveal";
 
 export function MainLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -8,6 +9,7 @@ export function MainLayout({ children }: { children: React.ReactNode }) {
       <Header />
       <main className="flex-1 pt-20">{children}</main>
       <Footer />
+      <AutoReveal />
     </div>
   );
 }

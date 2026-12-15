@@ -19,4 +19,5 @@ if (DATABASE_URL.includes(LIVE_ENDPOINT)) {
 
 export const ADMIN = { username: required('ADMIN_USERNAME'), password: required('ADMIN_PASSWORD') };
 export const SUMUP_MOCK = 'http://127.0.0.1:4010';
+export const S3_MOCK = 'http://127.0.0.1:4013';
 export const ADMIN_STATE = 'e2e/.auth/admin.json';

@@ -11,6 +11,7 @@ import { can, needsFeeApproval } from '@/lib/auth/permissions';
 import { requestFeeChange } from '@/lib/db/repositories/fee-requests';
 import type { FeeMoney } from '@/lib/bookings/types';
 import { notifyBookingChanges, notifyFeeRequestWaiting } from '@/lib/notifications/notify';
+import { announceNewConflicts } from '@/lib/notifications/schedule-notify';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { isValidUUID } from '@/lib/utils/validation';
 
@@ -102,6 +103,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       after: after && { status: after.status, starts_at: after.starts_at, fee_cents: after.money?.fee_cents ?? null },
     });
     await notifyBookingChanges(before, after, ctx.actor.userId);
+    // A clash saved anyway shows on Talent Availability; tell the team now rather than at the hourly sweep
+    await announceNewConflicts();
     const feeRequest = heldMoney ? await requestFeeChange(id, ctx.actor.userId, heldMoney) : null;
     if (feeRequest) await notifyFeeRequestWaiting(feeRequest.id, ctx.actor.userId);
     return successResponse(

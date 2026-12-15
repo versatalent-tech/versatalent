@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionHeading } from "@/components/home/cinematic/SectionHeading";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Instagram } from "lucide-react";
@@ -60,16 +61,18 @@ export function InstagramSection(props: InstagramSectionProps) {
 
   if (props.homepage) {
     return (
-      <section className="py-16 bg-white">
+      <section aria-labelledby="instagram-heading" className="vt-grain bg-black py-24 text-white md:py-32">
         <div className="container px-4 mx-auto">
-          <div className="text-center mb-10">
-            <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-4">
-              Latest from our <span className="text-gold">talent</span>
-            </h2>
-            <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-              What our artists are sharing on Instagram right now
-            </p>
-          </div>
+          <SectionHeading
+            id="instagram-heading"
+            label="On Instagram"
+            title={
+              <>
+                Latest from our <span className="text-gold">talent</span>
+              </>
+            }
+            aside="What our artists are sharing on Instagram right now"
+          />
           {row}
         </div>
       </section>

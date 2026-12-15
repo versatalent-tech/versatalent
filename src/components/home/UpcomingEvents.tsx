@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { SectionHeading, pillClass } from "@/components/home/cinematic/SectionHeading";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,9 +64,9 @@ export function UpcomingEvents() {
 
   if (loading) {
     return (
-      <section className="py-16 bg-white">
+      <section className="vt-grain bg-black py-16">
         <div className="container px-4 mx-auto text-center">
-          <p className="text-gray-600">Loading featured events...</p>
+          <p className="text-sm uppercase tracking-widest text-white/50">Loading featured events...</p>
         </div>
       </section>
     );
@@ -76,22 +77,25 @@ export function UpcomingEvents() {
   }
 
   return (
-    <section className="py-16 bg-white">
+    <section aria-labelledby="events-heading" className="vt-grain bg-black py-24 text-white md:py-32">
       <div className="container px-4 mx-auto">
-        <div className="max-w-xl mx-auto text-center mb-16">
-          <h2
-            className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
-          >
-            Featured <span className="text-gold">Events</span>
-          </h2>
-          <p
-            className="mt-4 text-lg leading-8 text-gray-600"
-          >
-            Check out our latest performances and upcoming events featuring our talented artists
-          </p>
-        </div>
+        <SectionHeading
+          id="events-heading"
+          label="On stage"
+          title={
+            <>
+              Featured <span className="text-gold">Events</span>
+            </>
+          }
+          aside="Check out our latest performances and upcoming events featuring our talented artists"
+          action={
+            <Link href="/events" className={pillClass("solid")}>
+              View All Events
+            </Link>
+          }
+        />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" data-reveal-group>
           {events.map((event, index) => {
             // Get all talents for this event
             const eventTalents = event.talent_ids
@@ -111,16 +115,16 @@ export function UpcomingEvents() {
             return (
               <div
                 key={event.id}
-                className="bg-white rounded-lg shadow-lg border border-gray-200 overflow-hidden hover:shadow-xl transition-all duration-300"
+                className="group overflow-hidden rounded-md border border-white/10 bg-charcoal transition-colors duration-300 hover:border-gold/50"
               >
-                <div className="relative h-48 w-full">
+                <div className="relative h-56 w-full overflow-hidden">
                   <Image
                     src={event.image_url || 'https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?w=800'}
                     alt={event.title}
                     fill
                     sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                     quality={75}
-                    className="object-cover"
+                    className="object-cover transition-transform duration-700 [transition-timing-function:var(--ease-cine)] group-hover:scale-105"
                     loading={index === 0 ? "eager" : "lazy"}
                     priority={index === 0}
                   />
@@ -144,7 +148,7 @@ export function UpcomingEvents() {
                 </div>
 
                 <div className="p-6">
-                  <h3 className="text-xl font-semibold text-foreground mb-2 line-clamp-2">
+                  <h3 className="mb-2 line-clamp-2 font-display text-3xl tracking-wide text-white">
                     {event.title}
                   </h3>
 
@@ -154,30 +158,30 @@ export function UpcomingEvents() {
                     </p>
                   )}
 
-                  <p className="text-gray-600 text-sm mb-4 line-clamp-2">
+                  <p className="mb-4 line-clamp-2 text-sm text-white/60">
                     {event.description}
                   </p>
 
                   <div className="space-y-2 mb-4">
-                    <div className="flex items-center text-sm text-gray-500">
+                    <div className="flex items-center text-sm text-white/55">
                       <Calendar className="h-4 w-4 mr-2 text-gold" />
                       {formatEventDate(event.start_time)}
                     </div>
 
                     {event.display_time && (
-                      <div className="flex items-center text-sm text-gray-500">
+                      <div className="flex items-center text-sm text-white/55">
                         <Clock className="h-4 w-4 mr-2 text-gold" />
                         {event.display_time}
                       </div>
                     )}
 
-                    <div className="flex items-center text-sm text-gray-500">
+                    <div className="flex items-center text-sm text-white/55">
                       <MapPin className="h-4 w-4 mr-2 text-gold" />
                       {event.venue.name}, {event.venue.city}
                     </div>
 
                     {event.expected_attendance && (
-                      <div className="flex items-center text-sm text-gray-500">
+                      <div className="flex items-center text-sm text-white/55">
                         <Users className="h-4 w-4 mr-2 text-gold" />
                         Expected: {event.expected_attendance.toLocaleString()} attendees
                       </div>
@@ -187,9 +191,9 @@ export function UpcomingEvents() {
                   <div className="flex items-center justify-between">
                     <div className="text-sm">
                       {event.price?.isFree ? (
-                        <span className="text-green-600 font-semibold">Free Event</span>
+                        <span className="font-semibold text-gold">Free Event</span>
                       ) : event.price ? (
-                        <span className="text-gray-900 font-semibold">
+                        <span className="font-semibold text-white">
                           From {event.price.currency === 'USD' ? '$' : '£'}{event.price.min}
                           {event.price.max && ` - ${event.price.currency === 'USD' ? '$' : '£'}${event.price.max}`}
                         </span>
@@ -211,16 +215,6 @@ export function UpcomingEvents() {
           })}
         </div>
 
-        <div className="text-center mt-12">
-          <Link href="/events">
-            <Button
-              variant="outline"
-              className="border-gold text-gold hover:bg-gold hover:text-white"
-            >
-              View All Events
-            </Button>
-          </Link>
-        </div>
       </div>
     </section>
   );

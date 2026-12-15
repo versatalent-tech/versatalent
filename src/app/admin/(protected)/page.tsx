@@ -16,6 +16,7 @@ import {
   Inbox,
   KanbanSquare,
   Calendar,
+  Camera,
   CheckCircle2,
   CreditCard,
   Gift,
@@ -34,6 +35,9 @@ import {
   Crown,
   Ticket,
   MessageSquare,
+  CalendarClock,
+  SlidersHorizontal,
+  ImageIcon,
 } from "lucide-react";
 import { AdminAuthGuard } from "@/components/auth/AdminAuthGuard";
 import { MyTasks } from "@/components/tasks/MyTasks";
@@ -56,6 +60,7 @@ const SECTIONS = [
     title: "Bookings & sales",
     links: [
       { title: "Bookings calendar", description: "Holds, confirmed jobs, availability", icon: Calendar, href: "/admin/bookings" },
+      { title: "Talent availability", description: "Everyone's schedule, conflicts and holidays", icon: CalendarClock, href: "/admin/availability" },
       { title: "Pipeline", description: "Deals from lead to won", icon: KanbanSquare, href: "/admin/crm" },
       { title: "Enquiries", description: "Website form messages", icon: Inbox, href: "/admin/crm/enquiries" },
       { title: "Clients", description: "Brands, venues and contacts", icon: Building2, href: "/admin/crm/clients" },
@@ -66,9 +71,11 @@ const SECTIONS = [
     title: "Roster & content",
     links: [
       { title: "Talents", description: "Profiles, portfolios and logins", icon: Users, href: "/admin/talents" },
+      { title: "VersaTalent Creative", description: "Packages, production days and costing", icon: Camera, href: "/admin/creative" },
       { title: "Events", description: "Create, publish and close events", icon: Calendar, href: "/admin/events" },
       { title: "Blog", description: "Posts with images and video", icon: PenLine, href: "/admin/blogs" },
       { title: "Instagram", description: "Posts shown on the website", icon: Instagram, href: "/admin/instagram" },
+      { title: "Home page photos", description: "Choose the photos on the home page", icon: ImageIcon, href: "/admin/home-photos" },
       { title: "Newsletter", description: "Subscribers and exports", icon: Mail, href: "/admin/newsletter" },
     ],
   },
@@ -100,6 +107,7 @@ const SECTIONS = [
       { title: "Notifications", description: "Yours, and phone notifications", icon: Bell, href: "/admin/notifications" },
       { title: "Team & access", description: "Logins, roles and assigned talents", icon: UserCog, href: "/admin/team" },
       { title: "Talent portal", description: "Talent logins, artist perks, profile edits", icon: Gift, href: "/admin/talent-portal" },
+      { title: "Platform settings", description: "Feature switches and business settings", icon: SlidersHorizontal, href: "/admin/platform-settings" },
       { title: "System architecture", description: "Printable technical overview", icon: Layers, href: "/admin/architecture" },
     ],
   },
@@ -181,6 +189,26 @@ function NextBookingsCard({ bookings }: { bookings: Booking[] }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * VersaTalent Creative for managers (running productions) and road managers
+ * (their crew days), shown only while Creative is switched on: the endpoint
+ * refuses when it's off or the person has no access.
+ */
+function CreativeQuickLink({ manager }: { manager: boolean }) {
+  const [on, setOn] = useState(false);
+  const href = manager ? "/admin/creative" : "/admin/productions";
+  useEffect(() => {
+    fetch(manager ? "/api/admin/creative/viewer" : "/api/admin/creative/my-days").then((r) => setOn(r.ok)).catch(() => setOn(false));
+  }, [manager]);
+  if (!on) return null;
+  return (
+    <Link href={href} className="flex items-center gap-3 rounded-lg border bg-white p-4 transition-shadow hover:shadow-md">
+      <Camera className="h-5 w-5 flex-shrink-0 text-gold" />
+      <span className="font-medium">{manager ? "VersaTalent Creative" : "My productions"}</span>
+    </Link>
   );
 }
 
@@ -277,8 +305,9 @@ function ScopedView({
       <section>
         <h2 className="mb-3 text-lg font-semibold">{canUseCrm ? "Bookings & sales" : "Bookings"}</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <CreativeQuickLink manager={canUseCrm} />
           {SECTIONS[0].links
-            .filter((link) => canUseCrm || link.href === "/admin/bookings")
+            .filter((link) => canUseCrm || link.href === "/admin/bookings" || link.href === "/admin/availability")
             .map((link) => {
               const Icon = link.icon;
               return (

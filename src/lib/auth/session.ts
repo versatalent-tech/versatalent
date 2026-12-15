@@ -9,22 +9,25 @@
 export const ADMIN_SESSION_COOKIE = 'admin_session';
 export const STAFF_SESSION_COOKIE = 'staff_session';
 export const TALENT_SESSION_COOKIE = 'talent_session';
+export const CREATIVE_SESSION_COOKIE = 'creative_session';
 
 // Session duration: 24 hours
 export const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 
 // admin/staff run the venue tools; manager/road_manager are team roles that
 // only reach the admin areas their permissions allow (see lib/auth/permissions);
-// artist is a talent signed in to the talent portal (own cookie, own guard)
-export type SessionRole = 'admin' | 'staff' | 'manager' | 'road_manager' | 'artist';
+// artist is a talent signed in to the talent portal (own cookie, own guard);
+// customer is a VersaTalent Creative customer (creative_customers, own cookie)
+export type SessionRole = 'admin' | 'staff' | 'manager' | 'road_manager' | 'artist' | 'customer';
 
-const SESSION_ROLES: readonly string[] = ['admin', 'staff', 'manager', 'road_manager', 'artist'];
+const SESSION_ROLES: readonly string[] = ['admin', 'staff', 'manager', 'road_manager', 'artist', 'customer'];
 
 export interface SessionPayload {
   userId?: string; // database user id; absent for the env-configured admin
   role: SessionRole;
   name?: string;
   email?: string;
+  ver?: number; // customers: must match creative_customers.session_version
   exp: number; // epoch ms
 }
 

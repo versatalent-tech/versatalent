@@ -4,6 +4,7 @@ import { getAllEvents } from '@/lib/db/repositories/events';
 import { getAllBlogPosts } from '@/lib/db/repositories/blogs';
 import { blogPostHref } from '@/lib/blog';
 import { SITE_URL } from '@/lib/site-url';
+import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
 
 // Regenerate at most once an hour
 export const revalidate = 3600;
@@ -31,6 +32,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // If the database is unreachable, still serve the static pages
   try {
+    // VersaTalent Creative pages, once switched on
+    if (await isFeatureEnabled('creative_public')) {
+      for (const path of ['', '/packages', '/calendar', '/models', '/how-it-works', '/portfolio', '/private-production']) {
+        entries.push({ url: `${SITE_URL}/creative${path}`, changeFrequency: path === '/calendar' ? 'daily' : 'weekly', priority: path === '' ? 0.9 : 0.7 });
+      }
+    }
     const talents = await getAllTalents({ activeOnly: true });
     for (const talent of talents) {
       entries.push({
