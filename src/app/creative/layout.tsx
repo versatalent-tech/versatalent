@@ -23,8 +23,7 @@ export default async function CreativeLayout({ children }: { children: React.Rea
   const bookingOn = await isFeatureEnabled("creative_booking");
   return (
     <MainLayout>
-      {/* The site header is ~113px tall but MainLayout leaves 80px: pt-9 keeps the Creative menu clear of it */}
-      <div className={`${bebas.variable} ${montserrat.variable} bg-black pt-9 font-creative text-white`}>
+      <div className={`${bebas.variable} ${montserrat.variable} bg-black font-creative text-white`}>
         <CreativeNav bookingOn={bookingOn} />
         {children}
       </div>

@@ -3,9 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useCreativeStatus } from "./useCreativeStatus";
 
 const navigation = [
@@ -28,73 +28,80 @@ function useNavigation() {
   return [...navigation.slice(0, at), { name: "Creative", href: "/creative" }, ...navigation.slice(at)];
 }
 
+/** Camera-viewfinder corners around a box (decorative) */
+export function FrameCorners({ className = "border-white/60", size = "h-2.5 w-2.5" }: { className?: string; size?: string }) {
+  const c = `pointer-events-none absolute ${size} ${className}`;
+  return (
+    <span aria-hidden="true">
+      <span className={`${c} left-0 top-0 border-l border-t`} />
+      <span className={`${c} right-0 top-0 border-r border-t`} />
+      <span className={`${c} bottom-0 left-0 border-b border-l`} />
+      <span className={`${c} bottom-0 right-0 border-b border-r`} />
+    </span>
+  );
+}
+
 export function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const links = useNavigation();
+  const pathname = usePathname();
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname?.startsWith(href));
 
   return (
-    <header className="fixed w-full bg-background/80 backdrop-blur-md z-50 border-b border-gray-200 shadow-sm">
-      <nav
-        className="mx-auto flex max-w-7xl items-center justify-between p-6 lg:px-8"
-        aria-label="Global"
-      >
+    // h-20 matches the space MainLayout leaves above the page
+    <header className="fixed inset-x-0 top-0 z-50 h-20 border-b border-white/10 bg-black/75 text-white backdrop-blur-md">
+      <nav className="mx-auto flex h-full max-w-7xl items-center justify-between px-5 lg:px-8" aria-label="Global">
         <div className="flex lg:flex-1">
-          <Link href="/" className="-m-1.5 p-1.5">
+          <Link href="/" className="group relative -m-1.5 block p-2">
             <span className="sr-only">VersaTalent</span>
-            <div className="flex items-center">
-              <div className="relative h-16 w-16">
-                <Image
-                  src="/images/versatalent-new-logo.png"
-                  alt="VersaTalent Logo"
-                  fill
-                  sizes="(max-width: 768px) 64px, 64px"
-                  quality={90}
-                  className="object-contain"
-                  priority
-                />
-              </div>
-            </div>
+            <FrameCorners className="border-gold/70 transition-colors group-hover:border-gold" size="h-2 w-2" />
+            <span className="relative block h-10 w-10">
+              <Image
+                src="/images/versatalent-new-logo.png"
+                alt="VersaTalent Logo"
+                fill
+                sizes="40px"
+                quality={90}
+                className="object-contain invert"
+                priority
+              />
+            </span>
           </Link>
         </div>
 
-        {/* Mobile menu button */}
+        {/* Phones and tablets: full-screen menu */}
         <div className="flex lg:hidden">
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="text-foreground">
+              <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white hover:text-gold">
                 <Menu className="h-6 w-6" aria-hidden="true" />
                 <span className="sr-only">Open main menu</span>
-              </Button>
+              </button>
             </SheetTrigger>
-            <SheetContent
-              side="right"
-              className="w-full bg-background border-l border-gray-200"
-            >
-              <div className="mt-6 flow-root">
-                <div className="-my-6 divide-y divide-gray-200">
-                  <div className="space-y-2 py-6">
-                    {links.map((item) => (
-                      <Link
-                        key={item.name}
-                        href={item.href}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className="-mx-3 block rounded-lg px-3 py-2 text-base font-semibold leading-7 text-foreground hover:bg-gold-10 hover:text-gold"
-                      >
-                        {item.name}
-                      </Link>
-                    ))}
-                  </div>
-                  <div className="py-6">
+            <SheetContent side="right" className="w-full border-l border-white/10 bg-black text-white sm:max-w-full [&>button]:text-white">
+              <SheetTitle className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">Menu</SheetTitle>
+              <ul className="mt-10 space-y-1">
+                {links.map((item, i) => (
+                  <li key={item.name} className="vt-fade-up" style={{ ["--vt-delay" as string]: `${80 + i * 45}ms` }}>
                     <Link
-                      href="/contact"
+                      href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="-mx-3 block rounded-lg px-3 py-2.5 text-base font-semibold leading-7 text-gold hover:bg-gold-10"
+                      aria-current={isActive(item.href) ? "page" : undefined}
+                      className={`block py-1.5 font-display text-4xl tracking-wide transition-colors hover:text-gold ${isActive(item.href) ? "text-gold" : "text-white"}`}
                     >
-                      Get in touch
+                      {item.name}
                     </Link>
-                  </div>
-                </div>
-              </div>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/contact"
+                onClick={() => setMobileMenuOpen(false)}
+                className="mt-10 inline-flex items-center gap-2 rounded-full border border-gold px-6 py-3 text-sm font-semibold uppercase tracking-wider text-gold hover:bg-gold hover:text-black"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" />
+                Get in touch
+              </Link>
             </SheetContent>
           </Sheet>
         </div>
@@ -105,7 +112,8 @@ export function Header() {
             <Link
               key={item.name}
               href={item.href}
-              className="whitespace-nowrap text-sm font-semibold leading-6 text-foreground hover:text-gold transition duration-150"
+              aria-current={isActive(item.href) ? "page" : undefined}
+              className={`whitespace-nowrap text-xs font-medium uppercase tracking-wide transition-colors duration-200 hover:text-gold ${isActive(item.href) ? "text-gold" : "text-white/80"}`}
             >
               {item.name}
             </Link>
@@ -114,13 +122,13 @@ export function Header() {
 
         {/* Repeats the Contact link, so it gives way to the menu on mid-size screens */}
         <div className="hidden xl:flex xl:flex-1 xl:justify-end">
-          <Button
-            asChild
-            variant="outline"
-            className="border-gold text-gold hover:bg-gold hover:text-background"
+          <Link
+            href="/contact"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/20 px-4 py-2 text-xs font-medium uppercase tracking-wide text-white transition-colors hover:border-gold hover:text-gold"
           >
-            <Link href="/contact">Get in touch</Link>
-          </Button>
+            <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" />
+            Get in touch
+          </Link>
         </div>
       </nav>
     </header>

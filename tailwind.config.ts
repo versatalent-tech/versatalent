@@ -61,6 +61,8 @@ export default {
         charcoal: '#1F1F1F'
       },
       fontFamily: {
+        // Brand headline font for the public site (loaded in the root layout)
+        display: ['var(--font-display)', 'Impact', 'sans-serif'],
         // VersaTalent Creative only (/creative): loaded by its layout
         'creative-display': ['var(--font-bebas)', 'Impact', 'sans-serif'],
         creative: ['var(--font-montserrat)', 'system-ui', 'sans-serif'],

@@ -1,5 +1,6 @@
 import { sql, query } from '@/lib/db/client';
 import { cache, CACHE_TTL } from '@/lib/utils/cache';
+import { pickHomePhotos, type HomePhoto } from '@/lib/talents/home-photos';
 import type {
   Talent,
   CreateTalentRequest,
@@ -368,4 +369,17 @@ export async function toggleFeatured(id: string): Promise<Talent | null> {
   invalidateTalentCache();
 
   return mapRowToTalent(rows[0]);
+}
+
+/**
+ * Photos for the home page's cinematic sections, from the active talents'
+ * own portfolios (featured talents first, taking turns). See
+ * src/lib/talents/home-photos.ts for the rules.
+ */
+export async function getHomePortfolioPhotos(limit = 12): Promise<HomePhoto[]> {
+  const rows = await sql`SELECT id, name, featured, portfolio FROM talents WHERE is_active = true ORDER BY name`;
+  return pickHomePhotos(
+    rows.map((r) => ({ talentId: r.id as string, name: r.name as string, featured: !!r.featured, portfolio: r.portfolio })),
+    limit,
+  );
 }
