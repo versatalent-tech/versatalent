@@ -52,11 +52,11 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 
 | | |
 |---|---|
-| API routes / handlers | **357** / **469** |
+| API routes / handlers | **359** / **471** |
 | Pages | **119** (about 45 public) |
 | Database tables | **131** (from **64** migration files) |
 | Server functions | **8** on Netlify, **5** of them scheduled |
-| Automated tests | **30** unit test files, **30** end-to-end test files |
+| Automated tests | **30** unit test files, **32** end-to-end test files |
 | Framework | Next.js 15 (App Router), React 18, TypeScript |
 | Database | Neon serverless PostgreSQL |
 | Hosting | Netlify (`@netlify/plugin-nextjs`), built with Bun |
@@ -76,7 +76,7 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 │  │ + customer    │ │              │ │              │ │                │  │
 │  │   accounts    │ │              │ │              │ │                │  │
 │  └───────────────┘ └──────────────┘ └──────────────┘ └────────────────┘  │
-│        │  API route handlers (357), signed-cookie sessions, zod checks   │
+│        │  API route handlers (359), signed-cookie sessions, zod checks   │
 │        ▼                                                                 │
 │  Repositories (src/lib/db/repositories) · pure business rules (src/lib)  │
 │                                                                          │
@@ -136,7 +136,8 @@ early access for members, downloadable tickets, cancellations, door sales.
 
 **Membership and loyalty.** NFC cards with check-ins, VIP tiers and point
 rules, rewards and claims, referrals, paid memberships (V•PRIVILEGE, one
-yearly payment, no auto-renewal), founding members.
+yearly payment, no auto-renewal), founding members, and personalised welcome
+letters printed to post with membership cards.
 
 **Point of sale.** Products, orders and stock; card payments through a SumUp
 card reader (Cloud API) or the SumUp app.
@@ -157,7 +158,9 @@ talents' own calendars read hourly from a private iCal link.
 
 **CRM.** Organisations, contacts, deals, activities, meetings with AI-drafted
 notes, website enquiries, KPI targets and monthly snapshots, prospecting
-campaigns and outreach.
+campaigns and outreach. Sellbird (outreach run on the agency's computer)
+reports approved emails and replies by a signed webhook, and Clients and the
+Pipeline follow.
 
 **Enquiries.** The contact, join, brand and booking forms send each enquiry to both Netlify Forms and the CRM (`/api/enquiries`, limited to 5 an hour per IP address).
 
@@ -175,15 +178,15 @@ with zod; responses use one shape (`src/lib/utils/api-response.ts`).
 | Area | Routes |
 |---|---|
 | Admin: VersaTalent Creative | 87 |
-| Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos…) | 68 |
+| Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos, VIP letters…) | 69 |
 | Staff, POS, NFC, VIP, membership, rewards, referrals, member account | 52 |
 | Creative customers: booking, paying, briefs, garments, account | 39 |
 | Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability | 31 |
 | Talent portal | 27 |
 | CRM, including website enquiries | 26 |
 | Bookings, payouts, earnings, rates, tasks, documents, calendar, users | 25 |
-| Webhooks (SumUp) | 2 |
-| **Total** | **357** |
+| Webhooks (SumUp, Sellbird) | 3 |
+| **Total** | **359** |
 
 ## 8. Database
 
@@ -238,6 +241,7 @@ functions (up to 15 minutes).
 | **Talents' calendars** | Private iCal links, fetched with a guarded fetcher (`safe-fetch`) |
 | **Web Push** | Phone and browser notifications (VAPID keys) |
 | **Anthropic Claude** | Drafting meeting notes from transcripts |
+| **Sellbird** | Brand and agency outreach; its webhook (signed with `SELLBIRD_WEBHOOK_SECRET`) keeps the CRM in step |
 
 No email service is connected: the site sends no automated email.
 

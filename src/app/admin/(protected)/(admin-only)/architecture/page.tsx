@@ -100,7 +100,7 @@ const FEATURES: { title: string; text: string }[] = [
   },
   {
     title: "Membership and loyalty",
-    text: "NFC cards and check-ins, VIP tiers and point rules, rewards and claims, referrals, paid memberships (V•PRIVILEGE: one yearly payment, no auto-renewal) and founding members.",
+    text: "NFC cards and check-ins, VIP tiers and point rules, rewards and claims, referrals, paid memberships (V•PRIVILEGE: one yearly payment, no auto-renewal), founding members and personalised welcome letters.",
   },
   {
     title: "Point of sale",
@@ -116,7 +116,7 @@ const FEATURES: { title: string; text: string }[] = [
   },
   {
     title: "CRM",
-    text: "Organisations, contacts, deals, activities, meetings with AI-drafted notes, website enquiries, KPI targets and monthly snapshots, prospecting campaigns and outreach.",
+    text: "Organisations, contacts, deals, activities, meetings with AI-drafted notes, website enquiries, KPI targets and monthly snapshots, prospecting campaigns and outreach; Sellbird replies arrive by webhook.",
   },
   {
     title: "Content and notifications",
@@ -283,14 +283,14 @@ export default function ArchitecturePage() {
             head={["Area", "Routes"]}
             rows={[
               ["Admin: VersaTalent Creative", 87],
-              ["Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos…)", 68],
+              ["Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos, VIP letters…)", 69],
               ["Staff, POS, NFC, VIP, membership, rewards, referrals, member account", 52],
               ["Creative customers: booking, paying, briefs, garments, account", 39],
               ["Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability", 31],
               ["Talent portal", 27],
               ["CRM, including website enquiries", 26],
               ["Bookings, payouts, earnings, rates, tasks, documents, calendar, users", 25],
-              ["Webhooks (SumUp)", 2],
+              ["Webhooks (SumUp, Sellbird)", 3],
             ]}
           />
           <p className="text-xs text-gray-500 -mt-6 mb-8">The split by area is as of {ARCHITECTURE_UPDATED}; the totals stay current.</p>
@@ -345,6 +345,7 @@ export default function ArchitecturePage() {
               ["Talents' calendars", "Private iCal links, fetched with a guarded fetcher"],
               ["Web Push", "Phone and browser notifications"],
               ["Anthropic Claude", "Drafting meeting notes from transcripts"],
+              ["Sellbird", "Brand and agency outreach; a signed webhook keeps the CRM in step"],
             ]}
           />
           <p className="text-sm text-gray-600">No email service is connected: the site sends no automated email.</p>

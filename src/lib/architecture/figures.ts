@@ -8,9 +8,9 @@
  */
 export const ARCHITECTURE_FIGURES = {
   /** route.ts files under src/app/api */
-  apiRoutes: 357,
+  apiRoutes: 359,
   /** exported GET/POST/PUT/PATCH/DELETE handlers in those files */
-  apiHandlers: 469,
+  apiHandlers: 471,
   /** page.tsx files under src/app */
   pages: 119,
   /** tables created by the migrations and never dropped (the live database matches) */
@@ -23,7 +23,7 @@ export const ARCHITECTURE_FIGURES = {
   scheduledJobs: 5,
   /** unit test files (*.test.ts) and end-to-end test files (e2e/tests/*.spec.ts) */
   unitTestFiles: 30,
-  e2eTestFiles: 30,
+  e2eTestFiles: 32,
 } as const;
 
 /** When the documents were last brought up to date */
