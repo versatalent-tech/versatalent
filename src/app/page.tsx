@@ -6,6 +6,7 @@ import { CTASection } from "@/components/home/CTASection";
 import { InstagramSection } from "@/components/instagram/InstagramSection";
 
 import { MainLayout } from "@/components/layout/MainLayout";
+import { CreativePromo } from "@/components/creative/CreativePromo";
 
 export const metadata: Metadata = {
   title: "VersaTalent | Premier Talent Agency Leeds UK - Artist Management & Creative Representation",
@@ -88,6 +89,9 @@ export default function Home() {
 
       {/* Featured Talents */}
       <FeaturedTalents />
+
+      {/* VersaTalent Creative, while switched on */}
+      <CreativePromo />
 
       {/* Instagram posts chosen in the admin */}
       <InstagramSection homepage />

@@ -1,22 +1,3 @@
 # Migrations not yet run on the live database. The test runner runs these on
 # its copy before the tests (scripts/e2e.mjs). Remove a line once the
 # migration has been run on production.
-048_platform_settings_and_flags.sql
-049_talent_schedule.sql
-050_talent_schedule_portal.sql
-051_creative_catalogue.sql
-052_creative_public.sql
-053_creative_bookings.sql
-054_creative_production_control.sql
-055_creative_briefs.sql
-056_creative_garments.sql
-057_creative_running_the_day.sql
-058_creative_quotations.sql
-059_creative_galleries.sql
-060_creative_selections.sql
-061_creative_finals.sql
-062_creative_licences.sql
-063_creative_analytics.sql
-064_creative_matching.sql
-065_creative_partnerships.sql
-066_external_calendars.sql

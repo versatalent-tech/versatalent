@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MainLayout } from "@/components/layout/MainLayout";
+import { CreativePromo } from "@/components/creative/CreativePromo";
 
 export default function ForBrandsPage() {
   return (
@@ -179,6 +180,9 @@ export default function ForBrandsPage() {
               </div>
             </div>
           </div>
+
+          {/* VersaTalent Creative, while switched on */}
+          <CreativePromo variant="card" />
 
           {/* CTA */}
           <div className="bg-gradient-to-r from-zinc-900 to-black p-12 rounded-lg border border-gold/20">

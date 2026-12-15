@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { useCreativeStatus } from "./useCreativeStatus";
 
 const navigation = [
   { name: "Home", href: "/" },
@@ -21,17 +22,7 @@ const navigation = [
 
 /** "Creative" joins the menu only while the Creative pages are switched on */
 function useNavigation() {
-  const [creative, setCreative] = useState(false);
-  useEffect(() => {
-    let live = true;
-    fetch("/api/creative/status")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s) => live && setCreative(!!s?.public))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
+  const creative = useCreativeStatus().public;
   if (!creative) return navigation;
   const at = navigation.findIndex((n) => n.href === "/for-brands");
   return [...navigation.slice(0, at), { name: "Creative", href: "/creative" }, ...navigation.slice(at)];
@@ -109,19 +100,20 @@ export function Header() {
         </div>
 
         {/* Desktop menu */}
-        <div className="hidden lg:flex lg:gap-x-6">
+        <div className="hidden lg:flex lg:gap-x-4 xl:gap-x-6">
           {links.map((item) => (
             <Link
               key={item.name}
               href={item.href}
-              className="text-sm font-semibold leading-6 text-foreground hover:text-gold transition duration-150"
+              className="whitespace-nowrap text-sm font-semibold leading-6 text-foreground hover:text-gold transition duration-150"
             >
               {item.name}
             </Link>
           ))}
         </div>
 
-        <div className="hidden lg:flex lg:flex-1 lg:justify-end">
+        {/* Repeats the Contact link, so it gives way to the menu on mid-size screens */}
+        <div className="hidden xl:flex xl:flex-1 xl:justify-end">
           <Button
             asChild
             variant="outline"

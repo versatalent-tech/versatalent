@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Instagram, Mail, Phone } from "lucide-react";
+import { useCreativeStatus } from "./useCreativeStatus";
 
 const navigation = {
   main: [
@@ -50,6 +51,12 @@ const navigation = {
 };
 
 export function Footer() {
+  // "Creative" sits next to For Brands while the Creative pages are switched on
+  const creative = useCreativeStatus().public;
+  const at = navigation.main.findIndex((n) => n.href === "/for-brands");
+  const mainLinks = creative
+    ? [...navigation.main.slice(0, at), { name: "VersaTalent Creative", href: "/creative" }, ...navigation.main.slice(at)]
+    : navigation.main;
   return (
     <footer className="bg-gray-50">
       <div className="mx-auto max-w-7xl overflow-hidden px-6 py-12 sm:py-16 lg:px-8">
@@ -92,7 +99,7 @@ export function Footer() {
             <div>
               <h3 className="text-sm font-semibold leading-6 text-gold">Navigation</h3>
               <ul className="mt-2 space-y-2">
-                {navigation.main.map((item) => (
+                {mainLinks.map((item) => (
                   <li key={item.name}>
                     <Link href={item.href} className="text-sm leading-6 text-gray-600 hover:text-gold">
                       {item.name}
