@@ -19,7 +19,7 @@ const FAQS = {
 /** Frequently asked questions as an accordion (native details, works without JavaScript) */
 export function HomeFAQ() {
   return (
-    <section aria-labelledby="faq-heading" className="vt-grain bg-[#0a0a0b] py-24 text-white md:py-32">
+    <section aria-labelledby="faq-heading" className="vt-grain bg-black py-24 text-white md:py-32">
       <div className="container mx-auto px-4">
         <SectionHeading
           id="faq-heading"

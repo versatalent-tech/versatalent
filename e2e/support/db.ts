@@ -95,7 +95,7 @@ export async function createTalent(opts: { name?: string; active?: boolean } = {
   await sql`
     INSERT INTO talents (id, name, industry, gender, age_group, profession, location, bio, tagline, skills, image_src, is_active)
     VALUES (${id}, ${name}, 'music', 'male', 'adult', 'DJ', 'Leeds, UK', 'Test bio', 'Test tagline', ARRAY['Testing'],
-      '/deejaywg/IMG_8999.jpg', ${opts.active ?? true})
+      '/deejaywg/IMG_8976.jpg', ${opts.active ?? true})
   `;
   return { id, name };
 }

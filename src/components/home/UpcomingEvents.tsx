@@ -64,7 +64,7 @@ export function UpcomingEvents() {
 
   if (loading) {
     return (
-      <section className="vt-grain bg-[#0a0a0b] py-16">
+      <section className="vt-grain bg-black py-16">
         <div className="container px-4 mx-auto text-center">
           <p className="text-sm uppercase tracking-widest text-white/50">Loading featured events...</p>
         </div>
@@ -77,7 +77,7 @@ export function UpcomingEvents() {
   }
 
   return (
-    <section aria-labelledby="events-heading" className="vt-grain bg-[#0a0a0b] py-24 text-white md:py-32">
+    <section aria-labelledby="events-heading" className="vt-grain bg-black py-24 text-white md:py-32">
       <div className="container px-4 mx-auto">
         <SectionHeading
           id="events-heading"
@@ -115,7 +115,7 @@ export function UpcomingEvents() {
             return (
               <div
                 key={event.id}
-                className="group overflow-hidden rounded-md border border-white/10 bg-white/[0.02] transition-colors duration-300 hover:border-gold/50"
+                className="group overflow-hidden rounded-md border border-white/10 bg-charcoal transition-colors duration-300 hover:border-gold/50"
               >
                 <div className="relative h-56 w-full overflow-hidden">
                   <Image

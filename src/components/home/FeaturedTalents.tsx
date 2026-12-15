@@ -31,7 +31,7 @@ export function FeaturedTalents() {
 
   if (loading) {
     return (
-      <section className="vt-grain bg-[#0a0a0b] py-16">
+      <section className="vt-grain bg-black py-16">
         <div className="container px-4 mx-auto text-center">
           <p className="text-sm uppercase tracking-widest text-white/50">Loading featured talents...</p>
         </div>
@@ -45,7 +45,7 @@ export function FeaturedTalents() {
 
 
   return (
-    <section aria-labelledby="talents-heading" className="vt-grain bg-[#0a0a0b] py-24 md:py-32">
+    <section aria-labelledby="talents-heading" className="vt-grain bg-black py-24 md:py-32">
       <div className="container px-4 mx-auto">
         <div
         >

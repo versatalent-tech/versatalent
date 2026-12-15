@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { Bebas_Neue, Inter, JetBrains_Mono } from "next/font/google";
+import { Bebas_Neue, JetBrains_Mono, Montserrat } from "next/font/google";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import "lenis/dist/lenis.css";
 import "./globals.css";
 
-const geistSans = Inter({
-  variable: "--font-geist-sans",
+// Brand body font (brand kit: Montserrat for body text and subheadings)
+const brandSans = Montserrat({
+  variable: "--font-brand-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 // Brand headline font (big cinematic headings on the public site)
@@ -46,7 +48,7 @@ export default function RootLayout({
 }>) {
   return (
     // suppressHydrationWarning: the home page's preloader script marks <html> (vt-intro-seen) before React loads
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} ${display.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${brandSans.variable} ${geistMono.variable} ${display.variable}`} suppressHydrationWarning>
       {/* suppressHydrationWarning: browser extensions often add attributes to <body> */}
       <body className="antialiased" suppressHydrationWarning>
         <SmoothScroll>{children}</SmoothScroll>

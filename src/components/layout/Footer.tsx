@@ -58,7 +58,7 @@ export function Footer() {
     ? [...navigation.main.slice(0, at), { name: "VersaTalent Creative", href: "/creative" }, ...navigation.main.slice(at)]
     : navigation.main;
   return (
-    <footer className="vt-grain border-t border-white/10 bg-[#0a0a0b] text-white" data-no-reveal>
+    <footer className="vt-grain border-t border-white/10 bg-black text-white" data-no-reveal>
       <div className="mx-auto max-w-7xl overflow-hidden px-6 pb-10 pt-16 sm:pt-20 lg:px-8">
         <div className="mb-12 flex flex-col justify-between gap-10 md:flex-row">
           <div className="max-w-md">
@@ -115,7 +115,7 @@ export function Footer() {
         </div>
 
         {/* Big wordmark, cut by the bottom edge */}
-        <p aria-hidden="true" className="select-none font-display text-[22vw] leading-[0.78] tracking-tight text-white/[0.06] lg:text-[16rem]">
+        <p aria-hidden="true" className="select-none whitespace-nowrap font-display text-[15vw] leading-[0.78] tracking-[0.1em] text-white/[0.06] lg:text-[12rem]">
           VersaTalent
         </p>
 

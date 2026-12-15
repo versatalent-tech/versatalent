@@ -1,6 +1,16 @@
 import { sql, query } from '@/lib/db/client';
 import { cache, CACHE_TTL } from '@/lib/utils/cache';
-import { pickHomePhotos, type HomePhoto } from '@/lib/talents/home-photos';
+import { logAudit, type AuditActor } from './audit-log';
+import {
+  HOME_PHOTO_LIMIT,
+  homePhotos,
+  parsePicks,
+  resolvePicks,
+  usablePhotos,
+  type HomePhoto,
+  type HomePhotoPick,
+  type PortfolioSource,
+} from '@/lib/talents/home-photos';
 import type {
   Talent,
   CreateTalentRequest,
@@ -371,15 +381,68 @@ export async function toggleFeatured(id: string): Promise<Talent | null> {
   return mapRowToTalent(rows[0]);
 }
 
+// The admin's choice of home page photos lives in platform_settings under
+// this key (not in the settings catalogue, which holds single values only)
+const HOME_PHOTOS_KEY = 'home.photos';
+
+async function activePortfolios(): Promise<PortfolioSource[]> {
+  const rows = await sql`SELECT id, name, featured, portfolio FROM talents WHERE is_active = true ORDER BY name`;
+  return rows.map((r) => ({ talentId: r.id as string, name: r.name as string, featured: !!r.featured, portfolio: r.portfolio }));
+}
+
+/** The admin's chosen home page photos, as saved (may include photos no longer available) */
+export async function getHomePhotoPicks(): Promise<HomePhotoPick[]> {
+  try {
+    const rows = await sql`SELECT value FROM platform_settings WHERE key = ${HOME_PHOTOS_KEY}`;
+    return parsePicks(rows[0]?.value);
+  } catch (error) {
+    console.error('[talents] Could not read the chosen home photos:', error);
+    return [];
+  }
+}
+
 /**
  * Photos for the home page's cinematic sections, from the active talents'
- * own portfolios (featured talents first, taking turns). See
+ * own portfolios: the admin's choice if any of it is still available,
+ * otherwise featured talents first, taking turns. See
  * src/lib/talents/home-photos.ts for the rules.
  */
-export async function getHomePortfolioPhotos(limit = 12): Promise<HomePhoto[]> {
-  const rows = await sql`SELECT id, name, featured, portfolio FROM talents WHERE is_active = true ORDER BY name`;
-  return pickHomePhotos(
-    rows.map((r) => ({ talentId: r.id as string, name: r.name as string, featured: !!r.featured, portfolio: r.portfolio })),
-    limit,
-  );
+export async function getHomePortfolioPhotos(limit = HOME_PHOTO_LIMIT): Promise<HomePhoto[]> {
+  const [talents, picks] = await Promise.all([activePortfolios(), getHomePhotoPicks()]);
+  return homePhotos(talents, picks, limit);
+}
+
+/** For the admin picker: every usable photo, grouped by active talent, plus the current choice */
+export async function getHomePhotoOptions(): Promise<{
+  talents: { id: string; name: string; featured: boolean; photos: HomePhoto[] }[];
+  chosen: HomePhoto[];
+  missing: number;
+}> {
+  const [talents, picks] = await Promise.all([activePortfolios(), getHomePhotoPicks()]);
+  const chosen = resolvePicks(talents, picks);
+  return {
+    talents: talents
+      .map((t) => ({ id: t.talentId, name: t.name, featured: t.featured, photos: usablePhotos(t) }))
+      .filter((t) => t.photos.length > 0),
+    chosen,
+    missing: Math.max(0, Math.min(picks.length, HOME_PHOTO_LIMIT) - chosen.length),
+  };
+}
+
+/**
+ * Saves the admin's choice. Only photos still in an active talent's portfolio
+ * are kept; an empty list hands the choice back to the site. Audited.
+ */
+export async function saveHomePhotoPicks(picks: HomePhotoPick[], actor: AuditActor): Promise<HomePhoto[]> {
+  const talents = await activePortfolios();
+  const chosen = resolvePicks(talents, picks);
+  const before = await getHomePhotoPicks();
+  const value = chosen.map((p) => ({ talentId: p.talentId, url: p.src }));
+  await sql`
+    INSERT INTO platform_settings (key, value, confirmed, updated_by, updated_at)
+    VALUES (${HOME_PHOTOS_KEY}, ${JSON.stringify(value)}, true, ${actor.userId ?? null}, NOW())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+  `;
+  await logAudit(actor, 'update', 'platform_setting', HOME_PHOTOS_KEY, { before: { count: before.length }, after: { count: value.length } });
+  return chosen;
 }

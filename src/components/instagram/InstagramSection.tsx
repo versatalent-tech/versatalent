@@ -61,7 +61,7 @@ export function InstagramSection(props: InstagramSectionProps) {
 
   if (props.homepage) {
     return (
-      <section aria-labelledby="instagram-heading" className="vt-grain bg-[#0a0a0b] py-24 text-white md:py-32">
+      <section aria-labelledby="instagram-heading" className="vt-grain bg-black py-24 text-white md:py-32">
         <div className="container px-4 mx-auto">
           <SectionHeading
             id="instagram-heading"

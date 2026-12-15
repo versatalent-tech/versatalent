@@ -10,7 +10,7 @@ const ROUTES = [
 /** Closing section: a big line on the left, the ways to reach us on the right */
 export function Closing() {
   return (
-    <section aria-labelledby="closing-heading" className="vt-grain border-t border-white/10 bg-[#0a0a0b] py-24 text-white md:py-32">
+    <section aria-labelledby="closing-heading" className="vt-grain border-t border-white/10 bg-black py-24 text-white md:py-32">
       <div className="container mx-auto grid gap-14 px-4 lg:grid-cols-2">
         <div>
           <p className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>

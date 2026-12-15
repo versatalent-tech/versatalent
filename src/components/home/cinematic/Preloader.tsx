@@ -16,7 +16,7 @@ export function Preloader() {
         {Array.from({ length: STRIPES }, (_, i) => (
           <div
             key={i}
-            className={`vt-stripe h-full flex-1 ${i % 2 === 0 ? "bg-gold" : "bg-[#0a0a0b]"}`}
+            className={`vt-stripe h-full flex-1 ${i % 2 === 0 ? "bg-gold" : "bg-black"}`}
             style={{ ["--vt-delay" as string]: `${350 + i * 90}ms` }}
           />
         ))}

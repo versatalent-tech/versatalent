@@ -14,7 +14,7 @@ export function CreativePromo({ variant = "section" }: { variant?: "section" | "
   const { public: on } = useCreativeStatus();
   if (!on) return null;
   const card = (
-    <section aria-labelledby="creative-promo-heading" className="rounded-lg border border-gold/30 bg-zinc-950 p-8 text-white md:p-12">
+    <section aria-labelledby="creative-promo-heading" className="rounded-lg border border-gold/30 bg-charcoal p-8 text-white md:p-12">
       <div>
         <div className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
           <div className="max-w-2xl">

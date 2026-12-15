@@ -37,6 +37,7 @@ import {
   MessageSquare,
   CalendarClock,
   SlidersHorizontal,
+  ImageIcon,
 } from "lucide-react";
 import { AdminAuthGuard } from "@/components/auth/AdminAuthGuard";
 import { MyTasks } from "@/components/tasks/MyTasks";
@@ -74,6 +75,7 @@ const SECTIONS = [
       { title: "Events", description: "Create, publish and close events", icon: Calendar, href: "/admin/events" },
       { title: "Blog", description: "Posts with images and video", icon: PenLine, href: "/admin/blogs" },
       { title: "Instagram", description: "Posts shown on the website", icon: Instagram, href: "/admin/instagram" },
+      { title: "Home page photos", description: "Choose the photos on the home page", icon: ImageIcon, href: "/admin/home-photos" },
       { title: "Newsletter", description: "Subscribers and exports", icon: Mail, href: "/admin/newsletter" },
     ],
   },

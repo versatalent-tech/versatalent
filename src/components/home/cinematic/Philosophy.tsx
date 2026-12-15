@@ -37,7 +37,7 @@ export function Philosophy({ photos }: { photos: HomePhoto[] }) {
   return (
     <section
       aria-labelledby="philosophy-heading"
-      className="vt-grain bg-[#0a0a0b] py-24 text-white md:py-32"
+      className="vt-grain bg-black py-24 text-white md:py-32"
     >
       <div className="container mx-auto px-4">
         <SectionHeading

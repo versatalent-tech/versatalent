@@ -30,7 +30,7 @@ export function Statement() {
   const n = WORDS.length;
 
   return (
-    <section aria-labelledby="statement-heading" className="vt-grain bg-[#0a0a0b] py-28 text-white md:py-40">
+    <section aria-labelledby="statement-heading" className="vt-grain bg-black py-28 text-white md:py-40">
       <div ref={box} className="container mx-auto px-4 text-center" style={{ ["--p" as string]: "1" }}>
         <p className="mb-8 text-xs font-semibold uppercase tracking-[0.3em] text-white/60" data-reveal>
           The people behind VersaTalent

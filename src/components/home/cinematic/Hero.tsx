@@ -40,23 +40,39 @@ export function Hero({ photos }: { photos: HomePhoto[] }) {
   return (
     <section
       aria-labelledby="home-hero-heading"
-      className="vt-grain relative -mt-20 flex min-h-[100svh] flex-col overflow-hidden bg-[#0a0a0b] pt-28 text-white"
+      className="vt-grain relative -mt-20 flex min-h-[100svh] flex-col overflow-hidden bg-black pt-28 text-white"
     >
       {/* Gold light bleeding in at the edges, like a lens */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_left,rgba(212,175,55,0.16),transparent_45%),radial-gradient(ellipse_at_right,rgba(212,175,55,0.12),transparent_45%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_left,rgba(212,175,55,0.12),transparent_45%),radial-gradient(ellipse_at_right,rgba(212,175,55,0.09),transparent_45%)]"
       />
 
       <div className="relative flex flex-1 flex-col justify-center gap-10 pb-10">
-        <h1 id="home-hero-heading" className="px-4 text-center font-display leading-[0.85] tracking-wide">
-          <span className="block overflow-hidden pb-[0.04em]">
-            <span className="vt-rise vt-glow text-[19vw] sm:text-[16vw] lg:text-[11.5rem]" style={{ ["--vt-delay" as string]: "0ms" }}>
-              Versa<span className="text-gold">Talent</span>
+        <div className="flex flex-col items-center gap-5 px-4 text-center">
+          {/* Brand kit wordmark: VERSATALENT in widely spaced capitals */}
+          <h1 id="home-hero-heading" className="font-display leading-[0.85]">
+            <span className="block overflow-hidden pb-[0.04em]">
+              <span
+                className="vt-rise vt-glow -mr-[0.14em] text-[14.5vw] tracking-[0.14em] sm:text-[13vw] lg:text-[9.5rem]"
+                style={{ ["--vt-delay" as string]: "0ms" }}
+              >
+                VersaTalent
+              </span>
             </span>
-          </span>
-          <span className="sr-only">: where talent meets opportunity</span>
-        </h1>
+            <span className="sr-only">: unleash your potential</span>
+          </h1>
+          {/* Brand tagline between thin gold rules */}
+          <p
+            aria-hidden="true"
+            className="vt-fade-up flex items-center gap-4 text-xs font-semibold uppercase tracking-[0.4em] text-gold sm:text-sm"
+            style={{ ["--vt-delay" as string]: "150ms" }}
+          >
+            <span className="h-px w-10 bg-gold/70 sm:w-16" />
+            <span className="-mr-[0.4em]">Unleash your potential</span>
+            <span className="h-px w-10 bg-gold/70 sm:w-16" />
+          </p>
+        </div>
 
         {photos.length > 0 && (
           <div className="vt-fade-up" style={{ ["--vt-delay" as string]: "250ms" }}>
@@ -65,8 +81,8 @@ export function Hero({ photos }: { photos: HomePhoto[] }) {
         )}
 
         <div className="container mx-auto flex flex-col items-center gap-7 px-4 text-center">
-          <p className="vt-fade-up max-w-xl text-sm uppercase leading-relaxed tracking-[0.18em] text-white/75" style={{ ["--vt-delay" as string]: "450ms" }}>
-            Where talent meets opportunity. Empowering artists, creators and innovators to unleash their full potential.
+          <p className="vt-fade-up text-sm text-white/80 sm:text-base" style={{ ["--vt-delay" as string]: "450ms" }}>
+            Talent Management <span className="px-2 text-gold">|</span> Events <span className="px-2 text-gold">|</span> Creative Productions
           </p>
           <div className="vt-fade-up flex flex-col gap-3 sm:flex-row" style={{ ["--vt-delay" as string]: "550ms" }}>
             <Link href="/join" className={pillClass("solid")}>

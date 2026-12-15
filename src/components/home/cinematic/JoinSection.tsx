@@ -15,7 +15,7 @@ export function JoinSection({ photo }: { photo?: HomePhoto }) {
   return (
     <section
       aria-labelledby="join-heading"
-      className="vt-grain bg-[#0a0a0b] py-24 text-white md:py-32"
+      className="vt-grain bg-black py-24 text-white md:py-32"
     >
       <div className="container mx-auto px-4">
         <div className="mb-12 grid items-end gap-8 lg:grid-cols-[1fr_auto]">

@@ -61,12 +61,13 @@ export default {
         charcoal: '#1F1F1F'
       },
       fontFamily: {
+        // Brand kit: Montserrat for body text, Bebas Neue for headlines (both loaded in the root layout)
+        sans: ['var(--font-brand-sans)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         // Brand headline font for the public site (loaded in the root layout)
         display: ['var(--font-display)', 'Impact', 'sans-serif'],
         // VersaTalent Creative only (/creative): loaded by its layout
         'creative-display': ['var(--font-bebas)', 'Impact', 'sans-serif'],
         creative: ['var(--font-montserrat)', 'system-ui', 'sans-serif'],
-        // Bebas Neue for headlines, Montserrat for body text
       },
       borderRadius: {
         lg: 'var(--radius)',

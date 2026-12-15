@@ -13,6 +13,8 @@ import { JoinSection } from "@/components/home/cinematic/JoinSection";
 import { Industries } from "@/components/home/cinematic/Industries";
 import { HomeFAQ } from "@/components/home/cinematic/HomeFAQ";
 import { Closing } from "@/components/home/cinematic/Closing";
+import { BrandValues } from "@/components/home/cinematic/BrandValues";
+import { getFeatureFlags } from "@/lib/db/repositories/platform-settings";
 import { getHomePortfolioPhotos } from "@/lib/db/repositories/talents";
 import type { HomePhoto } from "@/lib/talents/home-photos";
 
@@ -39,13 +41,20 @@ export default async function Home() {
   } catch (error) {
     console.error("Home page: couldn't load portfolio photos", error);
   }
+  // Creative Production links to /creative only while the Creative pages are switched on
+  let creativeOn = false;
+  try {
+    creativeOn = (await getFeatureFlags()).creative_public;
+  } catch {
+    creativeOn = false;
+  }
   // The strip shows them all; the stack and the Join photo use different ones where there are enough
   const stack = photos.length > 6 ? photos.slice(3, 6) : photos.slice(0, 3);
   const joinPhoto = photos.length > 6 ? photos[6] : photos[photos.length - 1];
 
   return (
     <MainLayout>
-      <div className="vt-has-intro bg-[#0a0a0b]">
+      <div className="vt-has-intro bg-black">
         <Preloader />
         <Viewfinder />
         <Hero photos={photos} />
@@ -55,10 +64,11 @@ export default async function Home() {
         <Statement />
         {/* VersaTalent Creative, while switched on */}
         <CreativePromo />
-        <Industries />
+        <Industries creativeOn={creativeOn} />
         <JoinSection photo={joinPhoto} />
         {/* Instagram posts chosen in the admin */}
         <InstagramSection homepage />
+        <BrandValues />
         <HomeFAQ />
         <Closing />
       </div>
