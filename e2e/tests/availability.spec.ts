@@ -13,6 +13,8 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createBooking, createTalent, createTalentLogin, createTeamUser, sql } from '../support/db';
 import { adminApi, anonymousApi, portalApi, teamApi } from '../support/auth';
+// Imported at the top: a mid-test import() of TypeScript fails on Node 20 (the CI's version)
+import { syncExternalCalendars } from '../../src/lib/availability/external-calendars';
 
 // Far-off dates keep these tests clear of each other and of real data
 let dayCounter = 0;
@@ -547,7 +549,6 @@ test.describe("Talents' own calendars", () => {
 
     // The hourly read fails: busy times are kept and the error is shown
     await setFeed(feed, 'down', { status: 503, type: 'text/plain' });
-    const { syncExternalCalendars } = await import('../../src/lib/availability/external-calendars');
     const hourly = await syncExternalCalendars(new Date(Date.now() + 61 * 60_000));
     expect(hourly.skipped).toBe(false);
     expect(hourly.failed).toBeGreaterThanOrEqual(1);
@@ -575,7 +576,6 @@ test.describe("Talents' own calendars", () => {
 
   test('switched off again, the hourly read does nothing', async () => {
     await setFlag(false, 'availability_external_calendars');
-    const { syncExternalCalendars } = await import('../../src/lib/availability/external-calendars');
     expect((await syncExternalCalendars()).skipped).toBe(true);
   });
 });
