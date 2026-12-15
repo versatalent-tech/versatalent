@@ -20,6 +20,7 @@
  * One file, run in order, because it switches Creative on and off.
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createTalent, createTalentLogin, createTeamUser, sql, uniq } from '../support/db';
 import { adminApi, anonymousApi, portalApi, teamApi } from '../support/auth';
@@ -747,7 +748,9 @@ test.describe('Creative public pages', () => {
 // Step 3c: customer accounts, online booking and payment (pretend SumUp)
 // ---------------------------------------------------------------------------
 
-const CUSTOMER_PASSWORD = 'E2e-Booking-2031';
+// Made up for each run (throwaway accounts on the temporary database copy)
+const testPassword = () => `E2e-${randomUUID()}`;
+const CUSTOMER_PASSWORD = testPassword();
 
 /** A new customer, signed in (registers through the API) */
 async function customer(name = 'E2E Customer') {
@@ -852,7 +855,7 @@ test.describe('Creative online booking', () => {
     expect((await api.get('/api/admin/creative/bookings')).status()).toBeGreaterThanOrEqual(401);
 
     for (let i = 0; i < 5; i++) {
-      expect((await anon.post('/api/creative/account/login', { data: { email, password: 'Wrong-Password-1' } })).status()).toBe(401);
+      expect((await anon.post('/api/creative/account/login', { data: { email, password: testPassword() } })).status()).toBe(401);
     }
     const throttled = await anon.post('/api/creative/account/login', { data: { email, password: CUSTOMER_PASSWORD } });
     expect(throttled.status()).toBe(429);
@@ -1024,10 +1027,10 @@ test.describe('Creative online booking', () => {
     expect((await anon.get(`/api/creative/account/reset?token=${token}`)).ok()).toBeTruthy();
     expect(await html(anon, `/creative/account/reset?token=${token}`)).toContain('Set a new password');
 
-    const newPassword = 'E2e-Reset-2031';
+    const newPassword = testPassword();
     expect((await anon.post('/api/creative/account/reset', { data: { token, password: newPassword } })).ok()).toBeTruthy();
     // Used once only, and the customer's other sessions are signed out
-    expect((await anon.post('/api/creative/account/reset', { data: { token, password: 'E2e-Again-2031' } })).status()).toBe(400);
+    expect((await anon.post('/api/creative/account/reset', { data: { token, password: testPassword() } })).status()).toBe(400);
     expect((await (await api.get('/api/creative/account/me')).json()).data).toBeNull();
     const fresh = await anonymousApi();
     expect((await fresh.post('/api/creative/account/login', { data: { email, password: CUSTOMER_PASSWORD } })).status()).toBe(401);
