@@ -167,6 +167,22 @@ const detail = async (admin: APIRequestContext, id: string) => (await (await adm
 
 test.describe.configure({ mode: 'serial' });
 
+// The test database is a copy of the live one, so its costing settings are whatever the
+// team last saved. The costing figures below assume no contingency: pin it for this file
+// and put the copied value back afterwards.
+let savedContingency: unknown = null;
+test.beforeAll(async () => {
+  const rows = await sql`SELECT value FROM platform_settings WHERE key = 'creative.contingency_bp'`;
+  savedContingency = rows[0]?.value ?? null;
+  await sql`INSERT INTO platform_settings (key, value) VALUES ('creative.contingency_bp', '0'::jsonb)
+            ON CONFLICT (key) DO UPDATE SET value = '0'::jsonb`;
+});
+test.afterAll(async () => {
+  if (savedContingency !== null) {
+    await sql`UPDATE platform_settings SET value = ${JSON.stringify(savedContingency)}::jsonb WHERE key = 'creative.contingency_bp'`;
+  }
+});
+
 test.describe('Creative admin', () => {
   test('is hidden until switched on; managers get it without money, road managers not at all', async () => {
     const admin = await adminApi();
