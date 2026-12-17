@@ -8,6 +8,7 @@ import type { Talent } from "@/lib/data/talents";
 import { TalentProfile } from "@/components/talents/TalentProfile";
 import { HeroSection } from "@/components/talents/HeroSection";
 import { BookTalent } from "@/components/talents/BookTalent";
+import { pillClass } from "@/components/home/cinematic/SectionHeading";
 
 function TalentPageContent() {
   const params = useParams();
@@ -46,8 +47,8 @@ function TalentPageContent() {
   if (loading) {
     return (
       <MainLayout>
-        <div className="min-h-screen flex items-center justify-center">
-          <p className="text-gray-600">Loading...</p>
+        <div className="-mt-20 flex min-h-screen items-center justify-center bg-black">
+          <p className="text-xs uppercase tracking-[0.3em] text-white/50">Loading…</p>
         </div>
       </MainLayout>
     );
@@ -56,11 +57,12 @@ function TalentPageContent() {
   if (notFound || !talent) {
     return (
       <MainLayout>
-        <div className="min-h-screen flex items-center justify-center">
+        <div className="-mt-20 flex min-h-screen items-center justify-center bg-black px-4 text-white">
           <div className="text-center">
-            <h1 className="text-2xl font-bold text-gray-900 mb-4">Talent Not Found</h1>
-            <p className="text-gray-600 mb-6">The talent you&apos;re looking for doesn&apos;t exist.</p>
-            <Link href="/talents" className="text-gold hover:underline">
+            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold">Not found</p>
+            <h1 className="vt-glow mb-6 font-display text-6xl tracking-wide">Talent not found</h1>
+            <p className="mb-8 text-white/60">The talent you&apos;re looking for doesn&apos;t exist.</p>
+            <Link href="/talents" className={pillClass("outline")}>
               Back to Talents
             </Link>
           </div>
@@ -76,7 +78,7 @@ function TalentPageContent() {
       {fromCard && (
         <>
           {/* Room so the sticky bar doesn't cover the end of the page */}
-          <div className="h-32" aria-hidden="true" />
+          <div className="h-32 bg-black" aria-hidden="true" />
           <BookTalent talent={talent} source="card_tap" layout="bar" />
         </>
       )}

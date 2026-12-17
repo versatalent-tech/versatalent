@@ -1,6 +1,5 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import { NewsletterForm } from "@/components/layout/NewsletterForm";
 import { ShareButtons } from "@/components/ui/ShareButtons";
 import { BlogBody } from "@/components/blog/BlogBody";
@@ -16,53 +15,73 @@ export function BlogPostContent({ post, relatedPosts }: BlogPostContentProps) {
   const videoEmbed = youtubeEmbedUrl(post.video_url);
 
   return (
-    <article className="bg-white">
+    <article className="bg-black text-white">
       {/* Hero */}
-      <div className={`relative w-full ${post.image_url ? "h-[50vh] md:h-[60vh]" : "py-24 md:py-32"} bg-gradient-to-br from-black via-gray-900 to-black`}>
+      <header
+        className={`vt-grain relative -mt-20 flex w-full flex-col justify-end overflow-hidden bg-black ${
+          post.image_url ? "min-h-[80svh]" : "pb-16 pt-40 md:pb-20 md:pt-48"
+        }`}
+      >
         {post.image_url && (
           <>
-            <Image
-              src={post.image_url}
-              alt={post.title}
-              fill
-              priority
-              className="object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-gray-900/80 to-transparent" />
+            <Image referrerPolicy="no-referrer" src={post.image_url} alt={post.title} fill priority sizes="100vw" className="object-cover" />
+            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-black/20" />
           </>
         )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_left_bottom,rgba(212,175,55,0.14),transparent_50%)]"
+        />
 
-        <div className={post.image_url ? "absolute bottom-0 left-0 right-0 p-6 md:p-12" : "relative px-6 md:px-12"}>
-          <div className="container mx-auto">
-            {post.category && (
-              <Badge className="mb-4 bg-gold text-white border-none">
-                {post.category}
-              </Badge>
-            )}
-            <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-white mb-4 max-w-4xl">{post.title}</h1>
-            <div className="flex items-center text-sm text-gray-200">
-              <span>{formatPostDate(post)}</span>
-              <span className="mx-2">•</span>
-              <span>By {post.author}</span>
-            </div>
-          </div>
+        <div className={`container mx-auto px-4 ${post.image_url ? "pb-12 pt-40 md:pb-16" : ""}`}>
+          <Link
+            href="/blog"
+            className="vt-fade-up mb-8 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.25em] text-white/70 transition-colors hover:text-gold"
+          >
+            ← All posts
+          </Link>
+          {post.category && (
+            <p
+              className="vt-fade-up mb-5 flex items-center gap-4 text-xs font-semibold uppercase tracking-[0.35em] text-gold"
+              style={{ ["--vt-delay" as string]: "50ms" }}
+            >
+              <span aria-hidden="true" className="h-px w-10 bg-gold/70" />
+              {post.category}
+            </p>
+          )}
+          <h1 className="max-w-5xl font-display leading-[0.9]">
+            <span className="block overflow-hidden pb-[0.04em]">
+              <span
+                className="vt-rise vt-glow text-6xl tracking-wide sm:text-7xl lg:text-8xl"
+                style={{ ["--vt-delay" as string]: "100ms" }}
+              >
+                {post.title}
+              </span>
+            </span>
+          </h1>
+          <p
+            className="vt-fade-up mt-6 text-xs uppercase tracking-[0.2em] text-white/60"
+            style={{ ["--vt-delay" as string]: "250ms" }}
+          >
+            {formatPostDate(post)} · By {post.author}
+          </p>
         </div>
-      </div>
+      </header>
 
-      <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+      <div className="container mx-auto px-4 py-16 md:py-24">
+        <div className="grid grid-cols-1 gap-16 lg:grid-cols-3">
           {/* Main Content */}
           <div className="lg:col-span-2">
             {post.excerpt && (
-              <p className="text-xl text-gray-800 leading-relaxed mb-8">{post.excerpt}</p>
+              <p className="mb-10 border-l-2 border-gold pl-6 text-xl leading-relaxed text-white/85 md:text-2xl">{post.excerpt}</p>
             )}
 
-            <div className="prose prose-lg max-w-none">
+            <div>
               <BlogBody content={post.content} />
             </div>
 
             {videoEmbed && (
-              <div className="relative mt-8 aspect-video overflow-hidden rounded-lg">
+              <div className="relative mt-10 aspect-video overflow-hidden rounded-sm">
                 <iframe
                   src={videoEmbed}
                   title={post.title}
@@ -75,23 +94,26 @@ export function BlogPostContent({ post, relatedPosts }: BlogPostContentProps) {
             )}
             {post.video_url && !videoEmbed && (
               <p className="mt-6">
-                <a href={post.video_url} target="_blank" rel="noopener noreferrer" className="text-gold hover:text-gold-80 font-medium">
+                <a href={post.video_url} target="_blank" rel="noopener noreferrer" className="font-medium text-gold hover:underline">
                   Watch the video →
                 </a>
               </p>
             )}
 
             {post.tags.length > 0 && (
-              <div className="mt-10 flex flex-wrap gap-2">
+              <ul className="mt-12 flex flex-wrap gap-2">
                 {post.tags.map((tag) => (
-                  <Badge key={tag} className="bg-gold-10 text-gold border border-gold-20 px-3 py-1.5">
+                  <li
+                    key={tag}
+                    className="rounded-full border border-white/20 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white/80"
+                  >
                     {tag.replace(/-/g, " ")}
-                  </Badge>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
 
-            <div className="mt-10">
+            <div className="mt-12">
               <ShareButtons title={post.title} />
             </div>
 
@@ -102,37 +124,43 @@ export function BlogPostContent({ post, relatedPosts }: BlogPostContentProps) {
 
           {/* Sidebar */}
           <aside>
-            {relatedPosts.length > 0 && (
-              <div className="mb-8">
-                <h2 className="text-xl font-semibold text-foreground mb-4">More from the blog</h2>
-                <div className="space-y-4">
-                  {relatedPosts.map((relatedPost) => (
-                    <Link key={relatedPost.id} href={blogPostHref(relatedPost)} className="block">
-                      <div className="flex items-start p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors border border-gray-200 shadow-sm">
-                        {relatedPost.image_url && (
-                          <div className="relative w-20 h-20 flex-shrink-0 rounded-md overflow-hidden mr-4">
-                            <Image
-                              src={relatedPost.image_url}
-                              alt={relatedPost.title}
-                              fill
-                              className="object-cover"
-                            />
+            <div className="lg:sticky lg:top-28">
+              {relatedPosts.length > 0 && (
+                <div className="mb-10">
+                  <h2 className="mb-6 text-xs font-semibold uppercase tracking-[0.3em] text-gold">More from the blog</h2>
+                  <ul className="border-b border-white/10">
+                    {relatedPosts.map((relatedPost) => (
+                      <li key={relatedPost.id} className="border-t border-white/10">
+                        <Link href={blogPostHref(relatedPost)} className="group flex items-start gap-4 py-5">
+                          {relatedPost.image_url && (
+                            <div className="relative h-20 w-20 flex-shrink-0 overflow-hidden rounded-sm bg-charcoal">
+                              <Image
+                                referrerPolicy="no-referrer"
+                                src={relatedPost.image_url}
+                                alt=""
+                                fill
+                                sizes="80px"
+                                className="object-cover grayscale-[30%] transition group-hover:grayscale-0"
+                              />
+                            </div>
+                          )}
+                          <div>
+                            <h3 className="line-clamp-2 font-display text-2xl leading-tight tracking-wide text-white transition-colors group-hover:text-gold">
+                              {relatedPost.title}
+                            </h3>
+                            <p className="mt-1 text-xs uppercase tracking-wider text-white/45">{formatPostDate(relatedPost)}</p>
                           </div>
-                        )}
-                        <div>
-                          <h3 className="text-foreground font-medium line-clamp-2">{relatedPost.title}</h3>
-                          <p className="text-xs text-gray-500 mt-1">{formatPostDate(relatedPost)}</p>
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
-            )}
+              )}
 
-            <Link href="/blog" className="text-gold hover:text-gold-80 font-medium">
-              ← All posts
-            </Link>
+              <Link href="/blog" className="text-sm font-semibold uppercase tracking-wider text-gold hover:underline">
+                ← All posts
+              </Link>
+            </div>
           </aside>
         </div>
       </div>

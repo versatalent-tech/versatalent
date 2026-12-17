@@ -2,401 +2,208 @@
 import { useState } from "react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { NetlifyForm } from "@/components/forms/NetlifyForm";
-import {
-  Mail,
-  Phone,
-  MapPin,
-  Clock,
-  Send,
-  CheckCircle
-} from "lucide-react";
+import { PageIntro } from "@/components/cinematic/PageIntro";
+import { SectionHeading } from "@/components/home/cinematic/SectionHeading";
+import { FIELD, SUBMIT } from "@/components/cinematic/form-styles";
+import { Mail, Phone, MapPin, Clock, Send } from "lucide-react";
+
+type FormType = "contact" | "talent" | "brand";
+
+const FORM_TYPES: { id: FormType; label: string }[] = [
+  { id: "contact", label: "General Inquiry" },
+  { id: "talent", label: "Join as Talent" },
+  { id: "brand", label: "Book Our Talent" },
+];
+
+const DETAILS = [
+  { icon: Mail, label: "Email", value: "versatalent.management@gmail.com", href: "mailto:versatalent.management@gmail.com" },
+  { icon: Phone, label: "Phone", value: "+44 7714688007", href: "tel:+447714688007" },
+  { icon: MapPin, label: "Location", value: "Leeds, United Kingdom" },
+  { icon: Clock, label: "Response Time", value: "Within 48 hours" },
+];
+
+const REASONS = [
+  "Professional representation across multiple industries",
+  "Personalized career guidance and development",
+  "Extensive industry connections and opportunities",
+  "No upfront fees - we succeed when you succeed",
+];
+
+const ANSWERS = [
+  { title: "Response Time", text: "We respond to all inquiries within 48 hours during business days." },
+  { title: "Application Process", text: "Talent applications are reviewed within 1 week, with next steps communicated promptly." },
+  { title: "Booking Timeline", text: "We recommend booking talent 2-4 weeks in advance for optimal availability." },
+  { title: "Confidentiality", text: "All inquiries and information shared are kept strictly confidential." },
+];
+
+/** A text field whose placeholder doubles as its accessible name */
+function Input({ name, placeholder, type = "text", required }: { name: string; placeholder: string; type?: string; required?: boolean }) {
+  return <input type={type} name={name} placeholder={placeholder} aria-label={placeholder} required={required} className={FIELD} />;
+}
+
+function TextArea({ name, placeholder, rows, required }: { name: string; placeholder: string; rows: number; required?: boolean }) {
+  return <textarea name={name} placeholder={placeholder} aria-label={placeholder} rows={rows} required={required} className={`${FIELD} min-h-[100px]`} />;
+}
+
+function Submit() {
+  return (
+    <button type="submit" className={SUBMIT}>
+      <Send className="h-4 w-4" aria-hidden="true" />
+      Send Message
+    </button>
+  );
+}
 
 export default function ContactPage() {
-  const [formType, setFormType] = useState<'contact' | 'talent' | 'brand'>('contact');
+  const [formType, setFormType] = useState<FormType>("contact");
 
   return (
     <MainLayout>
-      {/* Hero Section */}
-      <section className="bg-gradient-to-br from-black via-gray-900 to-black py-20 md:py-32">
-        <div className="container px-4 mx-auto text-center">
-          <h1
-            className="text-4xl md:text-6xl font-bold text-white mb-6"
-          >
-            Get in <span className="text-gold">Touch</span>
-          </h1>
-          <p
-            className="text-xl md:text-2xl text-gray-300 max-w-3xl mx-auto"
-          >
-            Ready to work with exceptional talent or join our roster? Let&apos;s start the conversation.
-          </p>
-        </div>
-      </section>
+      <div className="bg-black text-white">
+        <PageIntro
+          label="Contact"
+          title={<>Get in <span className="text-gold">touch</span></>}
+          intro="Ready to work with exceptional talent or join our roster? Let's start the conversation."
+        />
 
-      {/* Contact Form Section */}
-      <section className="py-16 bg-white">
-        <div className="container px-4 mx-auto">
-          <div className="max-w-6xl mx-auto">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-              {/* Contact Information */}
-              <div>
-                <h2 className="text-3xl font-bold text-foreground mb-8">
-                  Contact Information
-                </h2>
+        <section className="border-t border-white/10 py-20 md:py-28">
+          <div className="container mx-auto grid gap-14 px-4 lg:grid-cols-[1fr_1.2fr] lg:gap-20 [&>*]:min-w-0">
+            {/* Contact Information */}
+            <div>
+              <p className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+                Reach us
+              </p>
+              <h2 className="vt-glow mb-10 font-display text-5xl leading-[0.92] tracking-wide sm:text-6xl">
+                Contact <span className="text-gold">information</span>
+              </h2>
 
-                <div className="space-y-6 mb-8">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-gold/10 rounded-full flex items-center justify-center">
-                      <Mail className="h-6 w-6 text-gold" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-foreground">Email</h3>
-                      <p className="text-gray-600">versatalent.management@gmail.com</p>
+              <dl className="border-b border-white/10" data-reveal-group>
+                {DETAILS.map(({ icon: Icon, label, value, href }) => (
+                  <div key={label} className="flex items-center gap-5 border-t border-white/10 py-5">
+                    <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-gold/40 text-gold">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <dt className="text-xs uppercase tracking-[0.25em] text-white/45">{label}</dt>
+                      <dd className="mt-1 break-all text-lg text-white/90 sm:break-words">
+                        {href ? (
+                          <a href={href} className="transition-colors hover:text-gold">
+                            {value}
+                          </a>
+                        ) : (
+                          value
+                        )}
+                      </dd>
                     </div>
                   </div>
+                ))}
+              </dl>
 
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-gold/10 rounded-full flex items-center justify-center">
-                      <Phone className="h-6 w-6 text-gold" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-foreground">Phone</h3>
-                      <p className="text-gray-600">+44 7714688007</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-gold/10 rounded-full flex items-center justify-center">
-                      <MapPin className="h-6 w-6 text-gold" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-foreground">Location</h3>
-                      <p className="text-gray-600">Leeds, United Kingdom</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-gold/10 rounded-full flex items-center justify-center">
-                      <Clock className="h-6 w-6 text-gold" />
-                    </div>
-                    <div>
-                      <h3 className="font-semibold text-foreground">Response Time</h3>
-                      <p className="text-gray-600">Within 48 hours</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-gray-50 rounded-lg p-6">
-                  <h3 className="font-semibold text-foreground mb-4">Why Choose VersaTalent?</h3>
-                  <ul className="space-y-2 text-gray-600">
-                    <li className="flex items-center gap-2">
-                      <CheckCircle className="h-4 w-4 text-green-500" />
-                      Professional representation across multiple industries
+              <div className="mt-12" data-reveal>
+                <h3 className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-white/45">Why choose VersaTalent?</h3>
+                <ul className="space-y-3">
+                  {REASONS.map((reason) => (
+                    <li key={reason} className="flex items-start gap-3 text-white/75">
+                      <span aria-hidden="true" className="mt-2.5 h-px w-5 flex-shrink-0 bg-gold" />
+                      {reason}
                     </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle className="h-4 w-4 text-green-500" />
-                      Personalized career guidance and development
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle className="h-4 w-4 text-green-500" />
-                      Extensive industry connections and opportunities
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <CheckCircle className="h-4 w-4 text-green-500" />
-                      No upfront fees - we succeed when you succeed
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              {/* Contact Form */}
-              <div>
-                <div className="bg-white rounded-lg shadow-lg border border-gray-200 p-8">
-                  {/* Form Type Selector */}
-                  <div className="mb-6">
-                    <h3 className="text-lg font-semibold text-foreground mb-4">
-                      What can we help you with?
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setFormType('contact')}
-                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                          formType === 'contact'
-                            ? 'bg-gold text-white'
-                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
-                      >
-                        General Inquiry
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormType('talent')}
-                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                          formType === 'talent'
-                            ? 'bg-gold text-white'
-                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
-                      >
-                        Join as Talent
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormType('brand')}
-                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                          formType === 'brand'
-                            ? 'bg-gold text-white'
-                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
-                      >
-                        Book Our Talent
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* General Contact Form */}
-                  <NetlifyForm
-                    name="versatalent-contact"
-                    style={{ display: formType === 'contact' ? 'block' : 'none' }}
-                  >
-                    <input type="hidden" name="form-name" value="versatalent-contact" />
-
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <input
-                          type="text"
-                          name="firstName"
-                          placeholder="First Name"
-                          required
-                          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        />
-                        <input
-                          type="text"
-                          name="lastName"
-                          placeholder="Last Name"
-                          required
-                          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        />
-                      </div>
-                      <input
-                        type="email"
-                        name="email"
-                        placeholder="Email"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="tel"
-                        name="phone"
-                        placeholder="Phone"
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="text"
-                        name="subject"
-                        placeholder="Subject"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <textarea
-                        name="message"
-                        placeholder="Message"
-                        rows={5}
-                        required
-                        className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-h-[120px]"
-                      />
-                      <button
-                        type="submit"
-                        className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-gold text-white hover:bg-gold/90 h-9 px-4 py-2"
-                      >
-                        <Send className="h-4 w-4 mr-2" />
-                        Send Message
-                      </button>
-                    </div>
-                  </NetlifyForm>
-
-                  {/* Talent Application Form */}
-                  <NetlifyForm
-                    name="versatalent-talent"
-                    style={{ display: formType === 'talent' ? 'block' : 'none' }}
-                  >
-                    <input type="hidden" name="form-name" value="versatalent-talent" />
-
-                    <div className="space-y-6">
-                      <input
-                        type="text"
-                        name="name"
-                        placeholder="Full Name"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="email"
-                        name="email"
-                        placeholder="Email"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="tel"
-                        name="phone"
-                        placeholder="Phone"
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="text"
-                        name="industry"
-                        placeholder="Industry (e.g., Music, Modeling)"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <textarea
-                        name="experience"
-                        placeholder="Briefly describe your experience..."
-                        rows={3}
-                        required
-                        className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-h-[80px]"
-                      />
-                      <input
-                        type="url"
-                        name="portfolioLink"
-                        placeholder="Portfolio Link (Optional)"
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <textarea
-                        name="message"
-                        placeholder="Why do you want to join VersaTalent?"
-                        rows={4}
-                        required
-                        className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-h-[100px]"
-                      />
-                      <button
-                        type="submit"
-                        className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-gold text-white hover:bg-gold/90 h-9 px-4 py-2"
-                      >
-                        <Send className="h-4 w-4 mr-2" />
-                        Send Message
-                      </button>
-                    </div>
-                  </NetlifyForm>
-
-                  {/* Brand Partnership Form */}
-                  <NetlifyForm
-                    name="versatalent-brand"
-                    style={{ display: formType === 'brand' ? 'block' : 'none' }}
-                  >
-                    <input type="hidden" name="form-name" value="versatalent-brand" />
-
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <input
-                          type="text"
-                          name="firstName"
-                          placeholder="First Name"
-                          required
-                          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        />
-                        <input
-                          type="text"
-                          name="lastName"
-                          placeholder="Last Name"
-                          required
-                          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                        />
-                      </div>
-                      <input
-                        type="email"
-                        name="email"
-                        placeholder="Email"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="tel"
-                        name="phone"
-                        placeholder="Phone"
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="text"
-                        name="company"
-                        placeholder="Company Name"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <input
-                        type="text"
-                        name="subject"
-                        placeholder="Subject"
-                        required
-                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      />
-                      <textarea
-                        name="message"
-                        placeholder="Describe your project and talent needs..."
-                        rows={5}
-                        required
-                        className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring min-h-[120px]"
-                      />
-                      <button
-                        type="submit"
-                        className="w-full inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-gold text-white hover:bg-gold/90 h-9 px-4 py-2"
-                      >
-                        <Send className="h-4 w-4 mr-2" />
-                        Send Message
-                      </button>
-                    </div>
-                  </NetlifyForm>
-
-                  <p className="text-xs text-gray-500 text-center mt-4">
-                    We&apos;ll respond within 48 hours. Your information is kept confidential.
-                  </p>
-                </div>
+                  ))}
+                </ul>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* FAQ Section */}
-      <section className="py-16 bg-gray-50">
-        <div className="container px-4 mx-auto">
-          <div className="max-w-4xl mx-auto text-center">
-            <h2 className="text-3xl font-bold text-foreground mb-8">
-              Quick <span className="text-gold">Answers</span>
-            </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
-                <h3 className="font-semibold text-foreground mb-3">Response Time</h3>
-                <p className="text-gray-600 text-sm">
-                  We respond to all inquiries within 48 hours during business days.
-                </p>
+            {/* Contact Form */}
+            <div className="rounded-sm border border-white/10 bg-charcoal p-6 sm:p-10" data-reveal>
+              <h3 className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-gold">What can we help you with?</h3>
+              <div className="mb-8 flex flex-wrap gap-2" role="group" aria-label="What can we help you with?">
+                {FORM_TYPES.map((type) => {
+                  const active = formType === type.id;
+                  return (
+                    <button
+                      key={type.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setFormType(type.id)}
+                      className={`rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors duration-200 ${
+                        active ? "bg-white text-black" : "border border-white/20 text-white/70 hover:border-gold hover:text-gold"
+                      }`}
+                    >
+                      {type.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
-                <h3 className="font-semibold text-foreground mb-3">Application Process</h3>
-                <p className="text-gray-600 text-sm">
-                  Talent applications are reviewed within 1 week, with next steps communicated promptly.
-                </p>
-              </div>
+              {/* General Contact Form */}
+              <NetlifyForm name="versatalent-contact" style={{ display: formType === "contact" ? "block" : "none" }}>
+                <input type="hidden" name="form-name" value="versatalent-contact" />
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <Input name="firstName" placeholder="First Name" required />
+                    <Input name="lastName" placeholder="Last Name" required />
+                  </div>
+                  <Input type="email" name="email" placeholder="Email" required />
+                  <Input type="tel" name="phone" placeholder="Phone" />
+                  <Input name="subject" placeholder="Subject" required />
+                  <TextArea name="message" placeholder="Message" rows={5} required />
+                  <Submit />
+                </div>
+              </NetlifyForm>
 
-              <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
-                <h3 className="font-semibold text-foreground mb-3">Booking Timeline</h3>
-                <p className="text-gray-600 text-sm">
-                  We recommend booking talent 2-4 weeks in advance for optimal availability.
-                </p>
-              </div>
+              {/* Talent Application Form */}
+              <NetlifyForm name="versatalent-talent" style={{ display: formType === "talent" ? "block" : "none" }}>
+                <input type="hidden" name="form-name" value="versatalent-talent" />
+                <div className="space-y-4">
+                  <Input name="name" placeholder="Full Name" required />
+                  <Input type="email" name="email" placeholder="Email" required />
+                  <Input type="tel" name="phone" placeholder="Phone" />
+                  <Input name="industry" placeholder="Industry (e.g., Music, Modeling)" required />
+                  <TextArea name="experience" placeholder="Briefly describe your experience..." rows={3} required />
+                  <Input type="url" name="portfolioLink" placeholder="Portfolio Link (Optional)" />
+                  <TextArea name="message" placeholder="Why do you want to join VersaTalent?" rows={4} required />
+                  <Submit />
+                </div>
+              </NetlifyForm>
 
-              <div className="bg-white rounded-lg p-6 shadow-sm border border-gray-200">
-                <h3 className="font-semibold text-foreground mb-3">Confidentiality</h3>
-                <p className="text-gray-600 text-sm">
-                  All inquiries and information shared are kept strictly confidential.
-                </p>
-              </div>
+              {/* Brand Partnership Form */}
+              <NetlifyForm name="versatalent-brand" style={{ display: formType === "brand" ? "block" : "none" }}>
+                <input type="hidden" name="form-name" value="versatalent-brand" />
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <Input name="firstName" placeholder="First Name" required />
+                    <Input name="lastName" placeholder="Last Name" required />
+                  </div>
+                  <Input type="email" name="email" placeholder="Email" required />
+                  <Input type="tel" name="phone" placeholder="Phone" />
+                  <Input name="company" placeholder="Company Name" required />
+                  <Input name="subject" placeholder="Subject" required />
+                  <TextArea name="message" placeholder="Describe your project and talent needs..." rows={5} required />
+                  <Submit />
+                </div>
+              </NetlifyForm>
+
+              <p className="mt-5 text-center text-xs text-white/45">
+                We&apos;ll respond within 48 hours. Your information is kept confidential.
+              </p>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        {/* FAQ Section */}
+        <section className="border-t border-white/10 py-20 md:py-28">
+          <div className="container mx-auto px-4">
+            <SectionHeading label="Good to know" title={<>Quick <span className="text-gold">answers</span></>} />
+            <ul className="grid gap-px overflow-hidden rounded-sm border border-white/10 bg-white/10 md:grid-cols-2" data-reveal-group>
+              {ANSWERS.map((answer) => (
+                <li key={answer.title} className="bg-black p-8">
+                  <h3 className="mb-3 font-display text-3xl tracking-wide text-white">{answer.title}</h3>
+                  <p className="text-white/60">{answer.text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </div>
     </MainLayout>
   );
 }

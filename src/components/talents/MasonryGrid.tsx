@@ -66,7 +66,7 @@ function GridItem({ item, index, onClick, viewMode }: GridItemProps) {
       onMouseLeave={() => setIsHovered(false)}
       onClick={onClick}
     >
-      <div className={`relative ${aspectRatio} bg-gray-100`}>
+      <div className={`relative ${aspectRatio} bg-charcoal`}>
         {!isLoaded && inView && (
           <ImageSkeleton className="absolute inset-0" />
         )}
@@ -238,14 +238,14 @@ export function MasonryGrid({ items, onItemClick, viewMode }: MasonryGridProps) 
         {loadedCount < items.length && (
           <div ref={loadMoreInViewRef} className="mt-8 flex justify-center">
             {isLoading ? (
-              <div className="flex items-center gap-2 text-gray-500 animate-in fade-in">
-                <div className="w-4 h-4 border-2 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
+              <div className="flex items-center gap-2 text-white/50 animate-in fade-in">
+                <div className="w-4 h-4 border-2 border-white/20 border-t-gold rounded-full animate-spin" />
                 <span>Loading more...</span>
               </div>
             ) : (
               <button
                 onClick={() => setLoadedCount(prev => Math.min(prev + 12, items.length))}
-                className="px-6 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                className="rounded-full border border-white/25 px-6 py-2 text-sm font-semibold uppercase tracking-wider text-white transition-colors hover:border-gold hover:text-gold"
               >
                 Load More ({items.length - loadedCount} remaining)
               </button>
@@ -278,14 +278,14 @@ export function MasonryGrid({ items, onItemClick, viewMode }: MasonryGridProps) 
       {loadedCount < items.length && (
         <div ref={loadMoreInViewRef} className="mt-8 flex justify-center">
           {isLoading ? (
-            <div className="flex items-center gap-2 text-gray-500 animate-in fade-in">
-              <div className="w-4 h-4 border-2 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
+            <div className="flex items-center gap-2 text-white/50 animate-in fade-in">
+              <div className="w-4 h-4 border-2 border-white/20 border-t-gold rounded-full animate-spin" />
               <span>Loading more...</span>
             </div>
           ) : (
             <button
               onClick={() => setLoadedCount(prev => Math.min(prev + 12, items.length))}
-              className="px-6 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+              className="rounded-full border border-white/25 px-6 py-2 text-sm font-semibold uppercase tracking-wider text-white transition-colors hover:border-gold hover:text-gold"
             >
               Load More ({items.length - loadedCount} remaining)
             </button>

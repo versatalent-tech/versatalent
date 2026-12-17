@@ -206,8 +206,11 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .vt-grain > * {
-  position: relative;
   z-index: 2;
+}
+/* Content sits above the grain; absolutely placed layers (photos, glows) keep their place */
+.vt-grain > :not(.absolute) {
+  position: relative;
 }
 
 /* Soft glow on big white headlines */
@@ -296,7 +299,72 @@
   animation-delay: calc(var(--vt-intro, 0ms) + var(--vt-delay, 0ms));
 }
 
+/* Page heroes (talent, event): the photo drifts and the words fade as the
+   page scrolls, driven by --hp from useScrollVar (0 at the top, 1 scrolled away) */
+.vt-hero-media {
+  transform: translate3d(0, calc(var(--hp, 0) * 18%), 0) scale(calc(1.06 + var(--hp, 0) * 0.08));
+  will-change: transform;
+}
+.vt-hero-fade {
+  opacity: calc(1 - var(--hp, 0) * 1.4);
+}
+
+/* Blog post body written in HTML: readable spacing without a typography plugin */
+.vt-article > * + * {
+  margin-top: 1.25em;
+}
+.vt-article {
+  font-size: 1.125rem;
+  line-height: 1.8;
+}
+.vt-article :is(h2, h3, h4) {
+  margin-top: 2em;
+  font-family: var(--font-display, inherit);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: #fff;
+}
+.vt-article h2 {
+  font-size: 2.5rem;
+}
+.vt-article :is(h3, h4) {
+  font-size: 1.9rem;
+}
+.vt-article a {
+  color: #d4af37;
+  text-decoration: underline;
+}
+.vt-article strong {
+  color: #fff;
+}
+.vt-article ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.vt-article ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.vt-article li + li {
+  margin-top: 0.4em;
+}
+.vt-article blockquote {
+  border-left: 2px solid #d4af37;
+  padding-left: 1.25em;
+  color: rgba(255, 255, 255, 0.9);
+  font-style: italic;
+}
+.vt-article img {
+  border-radius: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .vt-hero-media {
+    transform: none;
+  }
+  .vt-hero-fade {
+    opacity: 1;
+  }
   .vt-preloader {
     display: none;
   }

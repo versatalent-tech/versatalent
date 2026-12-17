@@ -8,7 +8,7 @@ const LINK_PATTERN = /\[([^\]]+)\]\(((?:https?:\/\/|www\.)[^\s)]+)\)|((?:https?:
 function PostLink({ href, children }: { href: string; children: ReactNode }) {
   const url = href.startsWith("www.") ? `https://${href}` : href;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="underline break-words">
+    <a href={url} target="_blank" rel="noopener noreferrer" className="break-words text-gold underline">
       {children}
     </a>
   );
@@ -51,7 +51,7 @@ function linkify(line: string): ReactNode[] {
  */
 export function BlogBody({ content }: { content: string }) {
   if (isHtmlContent(content)) {
-    return <SanitizedHtml html={content} className="text-gray-700" />;
+    return <SanitizedHtml html={content} className="vt-article text-white/75" />;
   }
 
   const paragraphs = content
@@ -61,7 +61,7 @@ export function BlogBody({ content }: { content: string }) {
     .filter(Boolean);
 
   return (
-    <div className="text-gray-700">
+    <div className="text-lg text-white/75">
       {paragraphs.map((paragraph, i) => (
         <p key={i} className="mb-4 leading-relaxed">
           {paragraph.split("\n").map((line, j, lines) => (
