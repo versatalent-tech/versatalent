@@ -33,7 +33,7 @@ export function NewsletterForm({
   title = "Subscribe to Our Newsletter",
   description = "Get the latest industry insights and talent spotlights delivered to your inbox.",
   buttonText = "Subscribe",
-  className = "bg-gradient-to-r from-gold-10 to-white border border-gold-20 shadow-sm p-6 rounded-lg",
+  className = "rounded-sm border border-white/10 bg-charcoal p-6 text-white",
   source = "website"
 }: NewsletterFormProps) {
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -89,7 +89,7 @@ export function NewsletterForm({
     <div
       className={className}
     >
-      {title && <h3 className="text-lg font-semibold text-foreground mb-3">{title}</h3>}
+      {title && <h3 className="mb-3 font-display text-3xl tracking-wide text-white">{title}</h3>}
 
       {isSubmitted ? (
         <div
@@ -111,12 +111,12 @@ export function NewsletterForm({
               />
             </svg>
           </div>
-          <p className="text-gray-600 mb-3">
+          <p className="mb-3 text-white/70">
             Thanks for subscribing! We&apos;ll keep you updated with our latest news.
           </p>
           <Button
             variant="outline"
-            className="text-sm border-gold text-gold hover:bg-gold hover:text-white"
+            className="border-gold bg-transparent text-sm text-gold hover:bg-gold hover:text-black"
             onClick={() => setIsSubmitted(false)}
             size="sm"
           >
@@ -125,7 +125,7 @@ export function NewsletterForm({
         </div>
       ) : (
         <>
-          {description && <p className="text-gray-600 text-sm mb-4">{description}</p>}
+          {description && <p className="mb-4 text-sm text-white/60">{description}</p>}
 
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
@@ -146,7 +146,7 @@ export function NewsletterForm({
                     <FormControl>
                       <Input
                         placeholder="Your email address"
-                        className="bg-white border-gray-200 focus:border-gold"
+                        className="border-white/20 bg-black/40 text-white placeholder:text-white/40 focus:border-gold"
                         {...field}
                         autoComplete="email"
                         disabled={isLoading}
@@ -160,7 +160,7 @@ export function NewsletterForm({
               <div>
                 <Button
                   type="submit"
-                  className="w-full bg-gold hover:bg-gold-80 text-white"
+                  className="w-full rounded-full bg-white font-semibold uppercase tracking-wider text-black hover:bg-gold"
                   disabled={isLoading}
                 >
                   {isLoading ? (

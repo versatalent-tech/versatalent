@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import Image from "next/image";
-import { Badge } from "@/components/ui/badge";
 import { Calendar, MapPin, Star, Award } from "lucide-react";
 import type { Talent } from "@/lib/data/talents";
 import type { ProfileStatKey } from "@/lib/talents/profile-stats";
+import { useScrollVar } from "@/components/motion/useScrollVar";
 
 // Figures come from the talent's finished bookings and events (see lib/talents/profile-stats)
 const STAT_ICONS: Record<ProfileStatKey, typeof Star> = {
@@ -18,144 +18,128 @@ interface HeroSectionProps {
   talent: Talent;
 }
 
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * A talent's opening frame: their best photo full screen, the name in huge
+ * capitals, and where they are and what they've done. As the page scrolls the
+ * photo drifts and the words fade, like the home page (none of it with reduced
+ * motion).
+ */
 export function HeroSection({ talent }: HeroSectionProps) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [imageError, setImageError] = useState(false);
-  const [scrollY, setScrollY] = useState(0);
-
-  // Parallax scroll effect
-  useEffect(() => {
-    const handleScroll = () => setScrollY(window.scrollY);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  const section = useRef<HTMLElement>(null);
+  // --hp: 0 with the hero at the top of the screen, 1 once it has scrolled away
+  useScrollVar(section, { start: 0, end: -1, name: "--hp" });
 
   // Get the best hero image (prioritize cover_image, then featured portfolio, then profile image)
   const heroImage = useMemo(() => {
-    // First priority: use cover_image if available
     if (talent.cover_image) return talent.cover_image;
-
-    // Second priority: portfolio images
     if (!talent.portfolio?.length) return talent.imageSrc;
 
-    const imageItems = talent.portfolio.filter(item => item.type === 'image');
-
-    // Try featured professional shots
-    const featuredProfessional = imageItems.find(item => item.featured && item.professional);
+    const imageItems = talent.portfolio.filter((item) => item.type === "image");
+    const featuredProfessional = imageItems.find((item) => item.featured && item.professional);
     if (featuredProfessional) return featuredProfessional.url;
-
-    // Try any featured shots
-    const featured = imageItems.find(item => item.featured);
+    const featured = imageItems.find((item) => item.featured);
     if (featured) return featured.url;
-
-    // Try professional shots
-    const professional = imageItems.find(item => item.professional);
+    const professional = imageItems.find((item) => item.professional);
     if (professional) return professional.url;
 
-    // Finally, use the most recent image or profile image
-    const sortedByYear = imageItems.sort((a, b) => (b.year || 0) - (a.year || 0));
+    const sortedByYear = [...imageItems].sort((a, b) => (b.year || 0) - (a.year || 0));
     return sortedByYear[0]?.url || talent.imageSrc;
   }, [talent.cover_image, talent.portfolio, talent.imageSrc]);
 
   return (
-    <div className="relative h-[70vh] md:h-[80vh] w-full overflow-hidden">
-      {/* Hero Image with Progressive Loading and Parallax */}
-      <div
-        className="absolute inset-0"
-        style={{
-          transform: `translateY(${scrollY * 0.5}px)`,
-        }}
-      >
-        <Image
-          src={heroImage}
-          alt={`${talent.name} - ${talent.profession}`}
-          fill
-          priority
-          className="object-cover transition-transform duration-700"
-          onLoad={() => setIsLoaded(true)}
-          onError={() => setImageError(true)}
-          quality={95}
-        />
-
-        {/* Image overlay for better text contrast */}
-        <div className="absolute inset-0 bg-black/10" />
+    <section
+      ref={section}
+      aria-labelledby="talent-hero-name"
+      className="vt-grain relative -mt-20 flex min-h-[92svh] w-full flex-col justify-end overflow-hidden bg-black text-white"
+    >
+      <div className="vt-hero-media absolute inset-0">
+        {!imageError && (
+          <Image
+            // Portfolio photos on Google Drive refuse requests that say which page they're on
+            referrerPolicy="no-referrer"
+            src={heroImage}
+            alt={`${talent.name} - ${talent.profession}`}
+            fill
+            priority
+            sizes="100vw"
+            quality={90}
+            className={`object-cover transition-opacity duration-1000 ${isLoaded ? "opacity-100" : "opacity-0"}`}
+            onLoad={() => setIsLoaded(true)}
+            onError={() => setImageError(true)}
+          />
+        )}
       </div>
 
-      {/* Fallback for image loading error */}
-      {imageError && (
-        <div className="absolute inset-0 bg-gradient-to-br from-gray-900 to-black flex items-center justify-center">
-          <div className="text-center text-white">
-            <div className="w-20 h-20 bg-gold/20 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Star className="w-10 h-10 text-gold" />
-            </div>
-            <p className="text-xl font-semibold">{talent.name}</p>
-            <p className="text-gold">{talent.profession}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Enhanced Gradient Overlays */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-transparent to-black/40" />
-      <div className="absolute inset-0 bg-gradient-to-br from-gold/10 via-transparent to-purple-900/20" />
-
-      {/* Dynamic lighting effect */}
+      {/* Darken towards the words, with gold light at the edge like a lens */}
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black via-black/45 to-black/20" />
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-black/60 via-transparent to-transparent" />
       <div
-        className="absolute inset-0 bg-gradient-radial from-gold/20 via-transparent to-transparent"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_left_bottom,rgba(212,175,55,0.16),transparent_50%)]"
       />
 
-      {/* Content Overlay */}
-      <div className="absolute inset-0 flex items-end">
-        <div className="container mx-auto px-4 pb-8 md:pb-12">
-          <div className="max-w-4xl">
-            <div>
-              {/* Industry Badge */}
-              <Badge className="mb-4 bg-gold/90 text-black font-medium px-3 py-1.5 text-sm">
-                <Star className="w-3 h-3 mr-1" />
-                {talent.industry.charAt(0).toUpperCase() + talent.industry.slice(1)} Talent
-              </Badge>
+      <div className="vt-hero-fade relative container mx-auto px-4 pb-12 pt-40 md:pb-16">
+        <p
+          className="vt-fade-up mb-5 flex items-center gap-4 text-xs font-semibold uppercase tracking-[0.35em] text-gold"
+          style={{ ["--vt-delay" as string]: "0ms" }}
+        >
+          <span aria-hidden="true" className="h-px w-10 bg-gold/70" />
+          {capitalise(talent.industry)}
+          {talent.profession && (
+            <>
+              <span aria-hidden="true" className="text-gold/50">·</span>
+              {talent.profession}
+            </>
+          )}
+        </p>
 
-              {/* Name and Tagline */}
-              <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold text-white mb-3 leading-tight">
-                {talent.name}
-              </h1>
+        <h1 id="talent-hero-name" className="font-display leading-[0.85]">
+          <span className="block overflow-hidden pb-[0.04em]">
+            <span
+              className="vt-rise vt-glow text-[18vw] tracking-wide sm:text-[13vw] lg:text-[10rem]"
+              style={{ ["--vt-delay" as string]: "100ms" }}
+            >
+              {talent.name}
+            </span>
+          </span>
+        </h1>
 
-              <p className="text-xl md:text-2xl text-gold-200 mb-6 font-light">
-                {talent.tagline}
-              </p>
+        {talent.tagline && (
+          <p
+            className="vt-fade-up mt-5 max-w-2xl text-lg font-light text-white/80 md:text-2xl"
+            style={{ ["--vt-delay" as string]: "300ms" }}
+          >
+            {talent.tagline}
+          </p>
+        )}
 
-              {/* Quick Stats */}
-              <div className="flex flex-wrap gap-4 md:gap-8 text-white/90">
-                <div
-                  className="flex items-center gap-2"
-                >
-                  <MapPin className="w-4 h-4 text-gold" />
-                  <span className="text-sm md:text-base">{talent.location}</span>
-                </div>
-
-                {(talent.stats ?? []).map((stat) => {
-                  const Icon = STAT_ICONS[stat.key];
-                  return (
-                    <div key={stat.key} className="flex items-center gap-2">
-                      <Icon className="w-4 h-4 text-gold" />
-                      <span className="text-sm md:text-base">
-                        {stat.value.toLocaleString("en-GB")} {stat.label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
+        <ul
+          className="vt-fade-up mt-10 flex flex-wrap gap-x-8 gap-y-3 border-t border-white/15 pt-6 text-xs uppercase tracking-[0.2em] text-white/70 sm:text-sm"
+          style={{ ["--vt-delay" as string]: "450ms" }}
+        >
+          {talent.location && (
+            <li className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-gold" aria-hidden="true" />
+              <span>{talent.location}</span>
+            </li>
+          )}
+          {(talent.stats ?? []).map((stat) => {
+            const Icon = STAT_ICONS[stat.key];
+            return (
+              <li key={stat.key} className="flex items-center gap-2">
+                <Icon className="h-4 w-4 text-gold" aria-hidden="true" />
+                <span>
+                  {stat.value.toLocaleString("en-GB")} {stat.label}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-
-      {/* Loading Placeholder */}
-      {!isLoaded && (
-        <div className="absolute inset-0 bg-gray-900 flex items-center justify-center">
-          <div className="w-8 h-8 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
-        </div>
-      )}
-    </div>
+    </section>
   );
 }

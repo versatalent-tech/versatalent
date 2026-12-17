@@ -77,21 +77,21 @@ function ModelingDetailsDisplay({ details }: { details: ModelingDetails }) {
 
   return (
     <div
-      className="bg-gradient-to-br from-pink-50 to-rose-50 p-6 rounded-xl border border-pink-200"
+      className="rounded-xl border border-white/10 bg-charcoal p-6"
     >
-      <h3 className="text-lg font-semibold text-pink-900 mb-4 flex items-center gap-2">
+      <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
         <Ruler className="h-5 w-5" />
         Model Details
       </h3>
 
       {measurements.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-pink-700 mb-2">Measurements</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Measurements</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {measurements.map((m, idx) => (
-              <div key={idx} className="bg-white/70 rounded-lg p-3 text-center">
-                <p className="text-xs text-pink-600 uppercase">{m.label}</p>
-                <p className="text-lg font-semibold text-pink-900">{m.value}</p>
+              <div key={idx} className="bg-white/5 rounded-lg p-3 text-center">
+                <p className="text-xs text-white/50 uppercase">{m.label}</p>
+                <p className="text-lg font-semibold text-white">{m.value}</p>
               </div>
             ))}
           </div>
@@ -100,13 +100,13 @@ function ModelingDetailsDisplay({ details }: { details: ModelingDetails }) {
 
       {sizes.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-pink-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <Shirt className="h-4 w-4" />
             Sizes
           </h4>
           <div className="flex flex-wrap gap-2">
             {sizes.map((s, idx) => (
-              <Badge key={idx} className="bg-pink-100 text-pink-800 border-pink-300">
+              <Badge key={idx} className="bg-gold/10 text-white/85 border-gold/30">
                 {s.label}: {s.value}
               </Badge>
             ))}
@@ -116,15 +116,15 @@ function ModelingDetailsDisplay({ details }: { details: ModelingDetails }) {
 
       {appearance.length > 0 && (
         <div>
-          <h4 className="text-sm font-medium text-pink-700 mb-2">Appearance</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Appearance</h4>
           <div className="grid grid-cols-3 gap-3">
             {appearance.map((a, idx) => (
-              <div key={idx} className="bg-white/70 rounded-lg p-3">
-                <p className="text-xs text-pink-600 flex items-center gap-1">
+              <div key={idx} className="bg-white/5 rounded-lg p-3">
+                <p className="text-xs text-white/50 flex items-center gap-1">
                   {a.icon && <a.icon className="h-3 w-3" />}
                   {a.label}
                 </p>
-                <p className="font-medium text-pink-900">{a.value}</p>
+                <p className="font-medium text-white">{a.value}</p>
               </div>
             ))}
           </div>
@@ -146,9 +146,9 @@ function SportsDetailsDisplay({ details }: { details: SportsDetails }) {
 
   return (
     <div
-      className="bg-gradient-to-br from-green-50 to-emerald-50 p-6 rounded-xl border border-green-200"
+      className="rounded-xl border border-white/10 bg-charcoal p-6"
     >
-      <h3 className="text-lg font-semibold text-green-900 mb-4 flex items-center gap-2">
+      <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
         <Trophy className="h-5 w-5" />
         Sports Profile
       </h3>
@@ -156,21 +156,21 @@ function SportsDetailsDisplay({ details }: { details: SportsDetails }) {
       {/* Main Info */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4">
         {details.sport_type && (
-          <div className="bg-white/70 rounded-lg p-3">
-            <p className="text-xs text-green-600 uppercase">Sport</p>
-            <p className="font-semibold text-green-900">{details.sport_type}</p>
+          <div className="bg-white/5 rounded-lg p-3">
+            <p className="text-xs text-white/50 uppercase">Sport</p>
+            <p className="font-semibold text-white">{details.sport_type}</p>
           </div>
         )}
         {details.current_team && (
-          <div className="bg-white/70 rounded-lg p-3">
-            <p className="text-xs text-green-600 uppercase">Current Team</p>
-            <p className="font-semibold text-green-900">{details.current_team}</p>
+          <div className="bg-white/5 rounded-lg p-3">
+            <p className="text-xs text-white/50 uppercase">Current Team</p>
+            <p className="font-semibold text-white">{details.current_team}</p>
           </div>
         )}
         {details.league_played && (
-          <div className="bg-white/70 rounded-lg p-3">
-            <p className="text-xs text-green-600 uppercase">League</p>
-            <p className="font-semibold text-green-900">{details.league_played}</p>
+          <div className="bg-white/5 rounded-lg p-3">
+            <p className="text-xs text-white/50 uppercase">League</p>
+            <p className="font-semibold text-white">{details.league_played}</p>
           </div>
         )}
       </div>
@@ -178,12 +178,12 @@ function SportsDetailsDisplay({ details }: { details: SportsDetails }) {
       {/* Stats */}
       {stats.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-green-700 mb-2">Career Stats</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Career Stats</h4>
           <div className="grid grid-cols-2 gap-4">
             {stats.map((stat, idx) => (
               <div
                 key={idx}
-                className="bg-green-600 text-white rounded-lg p-4 text-center"
+                className="bg-gold text-black rounded-lg p-4 text-center"
               >
                 <stat.icon className="h-6 w-6 mx-auto mb-1 opacity-80" />
                 <p className="text-3xl font-bold">{stat.value}</p>
@@ -197,10 +197,10 @@ function SportsDetailsDisplay({ details }: { details: SportsDetails }) {
       {/* Positions */}
       {details.positions_played && details.positions_played.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-green-700 mb-2">Positions</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Positions</h4>
           <div className="flex flex-wrap gap-2">
             {details.positions_played.map((pos, idx) => (
-              <Badge key={idx} className="bg-green-100 text-green-800 border-green-300">
+              <Badge key={idx} className="bg-gold/10 text-white/85 border-gold/30">
                 {pos}
               </Badge>
             ))}
@@ -211,10 +211,10 @@ function SportsDetailsDisplay({ details }: { details: SportsDetails }) {
       {/* Previous Teams */}
       {details.teams_played && details.teams_played.length > 0 && (
         <div>
-          <h4 className="text-sm font-medium text-green-700 mb-2">Previous Teams</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Previous Teams</h4>
           <div className="flex flex-wrap gap-2">
             {details.teams_played.map((team, idx) => (
-              <Badge key={idx} variant="outline" className="border-green-300 text-green-700">
+              <Badge key={idx} variant="outline" className="border-gold/30 text-gold">
                 {team}
               </Badge>
             ))}
@@ -224,9 +224,9 @@ function SportsDetailsDisplay({ details }: { details: SportsDetails }) {
 
       {/* Team Position */}
       {details.team_position_in_league && (
-        <div className="mt-4 bg-green-100 rounded-lg p-3 text-center">
-          <p className="text-sm text-green-700">Current League Position</p>
-          <p className="text-2xl font-bold text-green-900">{details.team_position_in_league}</p>
+        <div className="mt-4 bg-gold/10 rounded-lg p-3 text-center">
+          <p className="text-sm text-gold">Current League Position</p>
+          <p className="text-2xl font-bold text-white">{details.team_position_in_league}</p>
         </div>
       )}
     </div>
@@ -240,37 +240,37 @@ function MusicDetailsDisplay({ details }: { details: MusicDetails }) {
 
   return (
     <div
-      className="bg-gradient-to-br from-purple-50 to-violet-50 p-6 rounded-xl border border-purple-200"
+      className="rounded-xl border border-white/10 bg-charcoal p-6"
     >
-      <h3 className="text-lg font-semibold text-purple-900 mb-4 flex items-center gap-2">
+      <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
         <Music className="h-5 w-5" />
         Music Profile
       </h3>
 
       <div className="grid grid-cols-2 gap-4 mb-4">
         {details.record_label && (
-          <div className="bg-white/70 rounded-lg p-3">
-            <p className="text-xs text-purple-600 uppercase flex items-center gap-1">
+          <div className="bg-white/5 rounded-lg p-3">
+            <p className="text-xs text-white/50 uppercase flex items-center gap-1">
               <Disc className="h-3 w-3" />
               Record Label
             </p>
-            <p className="font-semibold text-purple-900">{details.record_label}</p>
+            <p className="font-semibold text-white">{details.record_label}</p>
           </div>
         )}
         {details.years_active && (
-          <div className="bg-white/70 rounded-lg p-3">
-            <p className="text-xs text-purple-600 uppercase">Years Active</p>
-            <p className="font-semibold text-purple-900">{details.years_active}</p>
+          <div className="bg-white/5 rounded-lg p-3">
+            <p className="text-xs text-white/50 uppercase">Years Active</p>
+            <p className="font-semibold text-white">{details.years_active}</p>
           </div>
         )}
       </div>
 
       {details.genre && details.genre.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-purple-700 mb-2">Genre</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Genre</h4>
           <div className="flex flex-wrap gap-2">
             {details.genre.map((g, idx) => (
-              <Badge key={idx} className="bg-purple-600 text-white">
+              <Badge key={idx} className="bg-gold text-black">
                 {g}
               </Badge>
             ))}
@@ -280,10 +280,10 @@ function MusicDetailsDisplay({ details }: { details: MusicDetails }) {
 
       {details.instruments && details.instruments.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-purple-700 mb-2">Instruments</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Instruments</h4>
           <div className="flex flex-wrap gap-2">
             {details.instruments.map((inst, idx) => (
-              <Badge key={idx} variant="outline" className="border-purple-300 text-purple-700">
+              <Badge key={idx} variant="outline" className="border-gold/30 text-gold">
                 {inst}
               </Badge>
             ))}
@@ -294,7 +294,7 @@ function MusicDetailsDisplay({ details }: { details: MusicDetails }) {
       {/* Streaming Links */}
       {details.streaming_links && (details.streaming_links.spotify || details.streaming_links.apple_music || details.streaming_links.soundcloud) && (
         <div>
-          <h4 className="text-sm font-medium text-purple-700 mb-2">Listen Now</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Listen Now</h4>
           <div className="flex gap-3">
             {details.streaming_links.spotify && (
               <a
@@ -343,19 +343,19 @@ function ActingDetailsDisplay({ details }: { details: ActingDetails }) {
 
   return (
     <div
-      className="bg-gradient-to-br from-amber-50 to-yellow-50 p-6 rounded-xl border border-amber-200"
+      className="rounded-xl border border-white/10 bg-charcoal p-6"
     >
-      <h3 className="text-lg font-semibold text-amber-900 mb-4 flex items-center gap-2">
+      <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
         <Film className="h-5 w-5" />
         Acting Profile
       </h3>
 
       {details.acting_type && details.acting_type.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-amber-700 mb-2">Acting Type</h4>
+          <h4 className="text-sm font-medium text-gold mb-2">Acting Type</h4>
           <div className="flex flex-wrap gap-2">
             {details.acting_type.map((type, idx) => (
-              <Badge key={idx} className="bg-amber-600 text-white">
+              <Badge key={idx} className="bg-gold text-black">
                 {type}
               </Badge>
             ))}
@@ -365,13 +365,13 @@ function ActingDetailsDisplay({ details }: { details: ActingDetails }) {
 
       {details.agencies && details.agencies.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-amber-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <Building className="h-4 w-4" />
             Agencies
           </h4>
           <div className="flex flex-wrap gap-2">
             {details.agencies.map((agency, idx) => (
-              <Badge key={idx} variant="outline" className="border-amber-300 text-amber-700">
+              <Badge key={idx} variant="outline" className="border-gold/30 text-gold">
                 {agency}
               </Badge>
             ))}
@@ -381,13 +381,13 @@ function ActingDetailsDisplay({ details }: { details: ActingDetails }) {
 
       {details.notable_roles && details.notable_roles.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-amber-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <Star className="h-4 w-4" />
             Notable Roles
           </h4>
           <ul className="space-y-1">
             {details.notable_roles.map((role, idx) => (
-              <li key={idx} className="text-amber-800 bg-white/70 rounded px-3 py-1">
+              <li key={idx} className="text-white/85 bg-white/5 rounded px-3 py-1">
                 {role}
               </li>
             ))}
@@ -397,13 +397,13 @@ function ActingDetailsDisplay({ details }: { details: ActingDetails }) {
 
       {details.training && details.training.length > 0 && (
         <div>
-          <h4 className="text-sm font-medium text-amber-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <GraduationCap className="h-4 w-4" />
             Training
           </h4>
           <div className="flex flex-wrap gap-2">
             {details.training.map((t, idx) => (
-              <Badge key={idx} variant="outline" className="border-amber-300 text-amber-700">
+              <Badge key={idx} variant="outline" className="border-gold/30 text-gold">
                 {t}
               </Badge>
             ))}
@@ -421,22 +421,22 @@ function CulinaryDetailsDisplay({ details }: { details: CulinaryDetails }) {
 
   return (
     <div
-      className="bg-gradient-to-br from-orange-50 to-red-50 p-6 rounded-xl border border-orange-200"
+      className="rounded-xl border border-white/10 bg-charcoal p-6"
     >
-      <h3 className="text-lg font-semibold text-orange-900 mb-4 flex items-center gap-2">
+      <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
         <ChefHat className="h-5 w-5" />
         Culinary Profile
       </h3>
 
       {details.cuisine_specialties && details.cuisine_specialties.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-orange-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <UtensilsCrossed className="h-4 w-4" />
             Cuisine Specialties
           </h4>
           <div className="flex flex-wrap gap-2">
             {details.cuisine_specialties.map((cuisine, idx) => (
-              <Badge key={idx} className="bg-orange-600 text-white">
+              <Badge key={idx} className="bg-gold text-black">
                 {cuisine}
               </Badge>
             ))}
@@ -446,13 +446,13 @@ function CulinaryDetailsDisplay({ details }: { details: CulinaryDetails }) {
 
       {details.restaurants && details.restaurants.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-orange-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <Building className="h-4 w-4" />
             Restaurants
           </h4>
           <ul className="space-y-1">
             {details.restaurants.map((restaurant, idx) => (
-              <li key={idx} className="text-orange-800 bg-white/70 rounded px-3 py-1">
+              <li key={idx} className="text-white/85 bg-white/5 rounded px-3 py-1">
                 {restaurant}
               </li>
             ))}
@@ -462,13 +462,13 @@ function CulinaryDetailsDisplay({ details }: { details: CulinaryDetails }) {
 
       {details.certifications && details.certifications.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-medium text-orange-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <Award className="h-4 w-4" />
             Certifications
           </h4>
           <div className="flex flex-wrap gap-2">
             {details.certifications.map((cert, idx) => (
-              <Badge key={idx} variant="outline" className="border-orange-300 text-orange-700">
+              <Badge key={idx} variant="outline" className="border-gold/30 text-gold">
                 {cert}
               </Badge>
             ))}
@@ -478,13 +478,13 @@ function CulinaryDetailsDisplay({ details }: { details: CulinaryDetails }) {
 
       {details.tv_appearances && details.tv_appearances.length > 0 && (
         <div>
-          <h4 className="text-sm font-medium text-orange-700 mb-2 flex items-center gap-1">
+          <h4 className="text-sm font-medium text-gold mb-2 flex items-center gap-1">
             <Tv className="h-4 w-4" />
             TV Appearances
           </h4>
           <div className="flex flex-wrap gap-2">
             {details.tv_appearances.map((show, idx) => (
-              <Badge key={idx} variant="outline" className="border-orange-300 text-orange-700">
+              <Badge key={idx} variant="outline" className="border-gold/30 text-gold">
                 {show}
               </Badge>
             ))}

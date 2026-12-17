@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import type { PortfolioItem } from "@/lib/data/talents";
 import { FilterTabs } from "./FilterTabs";
+import { SectionHeading } from "@/components/home/cinematic/SectionHeading";
 import { MasonryGrid } from "./MasonryGrid";
 import { EnhancedLightbox } from "./EnhancedLightbox";
 import { GridSkeleton, MasonrySkeleton } from "@/components/ui/image-skeleton";
@@ -65,20 +66,15 @@ export function PortfolioSection({ portfolioItems }: PortfolioSectionProps) {
 
   return (
     <section
-      className="py-12"
+      className="border-t border-white/10 py-20 md:py-28"
     >
       <div className="container mx-auto px-4">
         {/* Section Header */}
-        <div
-          className="text-center mb-8"
-        >
-          <h2 className="text-3xl md:text-4xl font-bold text-foreground mb-2">
-            Portfolio Gallery
-          </h2>
-          <p className="text-gray-600 max-w-2xl mx-auto">
-            Explore a curated collection of professional work showcasing creativity and expertise
-          </p>
-        </div>
+        <SectionHeading
+          label="Portfolio"
+          title={<>The <span className="text-gold">work</span></>}
+          aside="A curated collection of professional work"
+        />
 
         {/* Filter Tabs */}
         <div>
@@ -115,29 +111,29 @@ export function PortfolioSection({ portfolioItems }: PortfolioSectionProps) {
           <div
             className="mt-12 grid grid-cols-2 md:grid-cols-4 gap-4"
           >
-            <div className="text-center p-4 bg-gray-50 rounded-lg">
-              <div className="text-2xl font-bold text-foreground">
+            <div className="rounded-sm border border-white/10 bg-charcoal p-5 text-center">
+              <div className="font-display text-4xl tracking-wide text-white">
                 {portfolioItems.length}
               </div>
-              <div className="text-sm text-gray-600">Total Works</div>
+              <div className="text-xs uppercase tracking-[0.2em] text-white/50">Total Works</div>
             </div>
-            <div className="text-center p-4 bg-gray-50 rounded-lg">
-              <div className="text-2xl font-bold text-amber-500">
+            <div className="rounded-sm border border-white/10 bg-charcoal p-5 text-center">
+              <div className="font-display text-4xl tracking-wide text-gold">
                 {portfolioItems.filter(i => i.featured).length}
               </div>
-              <div className="text-sm text-gray-600">Featured</div>
+              <div className="text-xs uppercase tracking-[0.2em] text-white/50">Featured</div>
             </div>
-            <div className="text-center p-4 bg-gray-50 rounded-lg">
-              <div className="text-2xl font-bold text-blue-500">
+            <div className="rounded-sm border border-white/10 bg-charcoal p-5 text-center">
+              <div className="font-display text-4xl tracking-wide text-white">
                 {portfolioItems.filter(i => i.professional).length}
               </div>
-              <div className="text-sm text-gray-600">Professional</div>
+              <div className="text-xs uppercase tracking-[0.2em] text-white/50">Professional</div>
             </div>
-            <div className="text-center p-4 bg-gray-50 rounded-lg">
-              <div className="text-2xl font-bold text-foreground">
+            <div className="rounded-sm border border-white/10 bg-charcoal p-5 text-center">
+              <div className="font-display text-4xl tracking-wide text-white">
                 {[...new Set(portfolioItems.map(i => i.category))].filter(Boolean).length}
               </div>
-              <div className="text-sm text-gray-600">Categories</div>
+              <div className="text-xs uppercase tracking-[0.2em] text-white/50">Categories</div>
             </div>
           </div>
         )}

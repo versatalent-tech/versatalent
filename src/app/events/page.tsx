@@ -4,16 +4,16 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { MainLayout } from "@/components/layout/MainLayout";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Calendar, MapPin, Clock, Users, Search } from "lucide-react";
+import { Calendar, MapPin, Clock, Search, ArrowUpRight } from "lucide-react";
+import { PageIntro } from "@/components/cinematic/PageIntro";
+import { pillClass } from "@/components/home/cinematic/SectionHeading";
 import type { Event } from "@/lib/db/types";
 import type { Talent } from "@/lib/data/talents";
 
 // Helper function to format event date
 function formatEventDate(dateString: string | Date): string {
   const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-GB', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -99,198 +99,174 @@ export default function EventsPage() {
 
     const featuringText = formatFeaturing();
 
+    const currency = event.price?.currency === 'USD' ? '$' : '£';
+
     return (
-      <div className="bg-white rounded-lg shadow-lg border border-gray-200 overflow-hidden hover:shadow-xl transition-all duration-300">
-        <div className="relative h-48 w-full">
+      <Link href={`/events/${event.id}`} className="group block">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-sm bg-charcoal">
           <Image
+            referrerPolicy="no-referrer"
             src={event.image_url || 'https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?w=800'}
             alt={event.title}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
             quality={75}
-            className="object-cover"
+            className="object-cover grayscale-[30%] transition duration-700 ease-out group-hover:scale-[1.04] group-hover:grayscale-0"
           />
-          <div className="absolute top-4 left-4 flex gap-2">
-            <Badge className="bg-gold text-white border-none">
+          <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+          <div className="absolute left-4 top-4 flex gap-2">
+            <span className="rounded-full border border-white/25 bg-black/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/90 backdrop-blur-sm">
               {event.type.charAt(0).toUpperCase() + event.type.slice(1)}
-            </Badge>
-          </div>
-          {event.price?.isFree && (
-            <div className="absolute top-4 right-4">
-              <Badge className="bg-green-600 text-white border-none">
+            </span>
+            {event.price?.isFree && (
+              <span className="rounded-full bg-gold px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-black">
                 Free
-              </Badge>
-            </div>
-          )}
-        </div>
-
-        <div className="p-6">
-          <h3 className="text-xl font-semibold text-foreground mb-2 line-clamp-2">
-            {event.title}
-          </h3>
-
-          {featuringText && (
-            <p className="text-sm text-gold mb-3 font-medium">
-              Featuring {featuringText}
-            </p>
-          )}
-
-          <p className="text-gray-600 text-sm mb-4 line-clamp-2">
-            {event.description}
-          </p>
-
-          <div className="space-y-2 mb-4">
-            <div className="flex items-center text-sm text-gray-500">
-              <Calendar className="h-4 w-4 mr-2 text-gold" />
-              {formatEventDate(event.start_time)}
-            </div>
-
-            {event.display_time && (
-              <div className="flex items-center text-sm text-gray-500">
-                <Clock className="h-4 w-4 mr-2 text-gold" />
-                {event.display_time}
-              </div>
-            )}
-
-            <div className="flex items-center text-sm text-gray-500">
-              <MapPin className="h-4 w-4 mr-2 text-gold" />
-              {event.venue.name}, {event.venue.city}
-            </div>
-
-            {event.expected_attendance && (
-              <div className="flex items-center text-sm text-gray-500">
-                <Users className="h-4 w-4 mr-2 text-gold" />
-                Expected: {event.expected_attendance.toLocaleString()} attendees
-              </div>
+              </span>
             )}
           </div>
-
-          <div className="flex items-center justify-between">
-            <div className="text-sm">
-              {event.price?.isFree ? (
-                <span className="text-green-600 font-semibold">Free Event</span>
-              ) : event.price ? (
-                <span className="text-gray-900 font-semibold">
-                  From {event.price.currency === 'USD' ? '$' : '£'}{event.price.min}
-                  {event.price.max && ` - ${event.price.currency === 'USD' ? '$' : '£'}${event.price.max}`}
-                </span>
-              ) : null}
-            </div>
-
-            <Link href={`/events/${event.id}`}>
-              <Button size="sm" className="bg-gold hover:bg-gold/90 text-white">
-                Learn More
-              </Button>
-            </Link>
-          </div>
+          <span
+            aria-hidden="true"
+            className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/30 text-white transition-colors duration-300 group-hover:border-gold group-hover:bg-gold group-hover:text-black"
+          >
+            <ArrowUpRight className="h-4 w-4" />
+          </span>
         </div>
-      </div>
+
+        <p className="mt-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
+          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+          {formatEventDate(event.start_time)}
+        </p>
+        <h3 className="mt-3 line-clamp-2 font-display text-4xl leading-none tracking-wide text-white transition-colors duration-300 group-hover:text-gold">
+          {event.title}
+        </h3>
+        {featuringText && <p className="mt-2 text-sm font-medium text-white/80">Featuring {featuringText}</p>}
+        <p className="mt-3 line-clamp-2 text-sm text-white/55">{event.description}</p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-xs uppercase tracking-wider text-white/50">
+          <span className="flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+            {event.venue.name}, {event.venue.city}
+          </span>
+          {event.display_time && (
+            <span className="flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-gold" aria-hidden="true" />
+              {event.display_time}
+            </span>
+          )}
+          {!event.price?.isFree && event.price && (
+            <span className="ml-auto font-semibold text-white/85">
+              From {currency}{event.price.min}
+              {event.price.max && ` – ${currency}${event.price.max}`}
+            </span>
+          )}
+        </div>
+      </Link>
     );
   };
 
+  const EmptyState = ({ children }: { children: React.ReactNode }) => (
+    <div className="rounded-sm border border-white/10 bg-charcoal py-14 text-center">
+      <Calendar className="mx-auto mb-4 h-10 w-10 text-white/25" aria-hidden="true" />
+      <p className="text-white/55">{children}</p>
+    </div>
+  );
+
   return (
     <MainLayout>
-      {/* Hero Section */}
-      <section className="bg-gradient-to-br from-black via-gray-900 to-black py-16 md:py-24">
-        <div className="container px-4 mx-auto text-center">
-          <h1 className="text-4xl md:text-6xl font-bold text-white mb-4">
-            Events & <span className="text-gold">Performances</span>
-          </h1>
-          <p className="text-xl text-gray-300 max-w-2xl mx-auto">
-            Discover our talent in action at upcoming events and performances
-          </p>
-        </div>
-      </section>
+      <div className="bg-black text-white">
+        <PageIntro
+          label="Live"
+          title={<>Events &amp; <span className="text-gold">performances</span></>}
+          intro="Discover our talent in action at upcoming events and performances."
+        />
 
-      {/* Search and Filter */}
-      <section className="py-8 bg-gray-50 border-b">
-        <div className="container px-4 mx-auto">
-          <div className="max-w-md mx-auto">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-5 w-5" />
+        <section aria-label="Search events" className="container mx-auto px-4">
+          <div className="border-y border-white/10 py-6">
+            <div className="relative max-w-md">
+              <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" aria-hidden="true" />
               <input
-                type="text"
+                type="search"
+                aria-label="Search events"
                 placeholder="Search events..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gold focus:border-transparent"
+                className="w-full rounded-full border border-white/20 bg-transparent py-2.5 pl-11 pr-5 text-sm text-white placeholder:text-white/40 focus:border-gold focus:outline-none"
               />
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Content */}
-      <section className="py-12">
-        <div className="container px-4 mx-auto">
+        <section className="container mx-auto px-4 py-14 md:py-20">
           {loading ? (
-            <div className="text-center py-12">
-              <p className="text-gray-600">Loading events...</p>
-            </div>
+            <p className="py-12 text-center text-xs uppercase tracking-[0.3em] text-white/50">Loading events…</p>
           ) : error ? (
-            <div className="text-center py-12">
-              <p className="text-red-600 mb-4">{error}</p>
-              <Button onClick={fetchEvents} variant="outline">
+            <div className="py-12 text-center">
+              <p className="mb-6 text-red-400">{error}</p>
+              <button type="button" onClick={fetchEvents} className={pillClass("outline")}>
                 Try Again
-              </Button>
+              </button>
             </div>
           ) : (
             <>
               {/* Upcoming Events */}
-              <div className="mb-16">
-                <h2 className="text-3xl font-bold text-foreground mb-8">
-                  Upcoming <span className="text-gold">Events</span>
+              <div className="mb-24">
+                <p className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+                  What&apos;s next
+                </p>
+                <h2 className="vt-glow mb-12 font-display text-5xl leading-[0.92] tracking-wide sm:text-6xl lg:text-7xl">
+                  Upcoming <span className="text-gold">events</span>
                 </h2>
                 {filteredUpcomingEvents.length === 0 ? (
-                  <div className="text-center py-12 bg-gray-50 rounded-lg">
-                    <Calendar className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                    <p className="text-gray-600">No upcoming events found</p>
-                  </div>
+                  <EmptyState>No upcoming events found</EmptyState>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                  <ul className="grid grid-cols-1 gap-x-8 gap-y-14 md:grid-cols-2 lg:grid-cols-3" data-reveal-group>
                     {filteredUpcomingEvents.map((event) => (
-                      <EventCard key={event.id} event={event} />
+                      <li key={event.id}>
+                        <EventCard event={event} />
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 )}
               </div>
 
               {/* Past Events */}
-              <div>
-                <div className="flex items-center justify-between mb-8">
-                  <h2 className="text-3xl font-bold text-foreground">
-                    Past <span className="text-gold">Events</span>
-                  </h2>
-                  <Button
+              <div className="border-t border-white/10 pt-20">
+                <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
+                  <div>
+                    <p className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+                      Archive
+                    </p>
+                    <h2 className="vt-glow font-display text-5xl leading-[0.92] tracking-wide sm:text-6xl lg:text-7xl">
+                      Past <span className="text-gold">events</span>
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={showPastEvents}
                     onClick={() => setShowPastEvents(!showPastEvents)}
-                    variant="outline"
-                    className="border-gold text-gold hover:bg-gold hover:text-white"
+                    className={pillClass("outline")}
                   >
-                    {showPastEvents ? 'Hide Past Events' : 'Show Past Events'}
-                  </Button>
+                    {showPastEvents ? 'Hide past events' : 'Show past events'}
+                  </button>
                 </div>
 
-                {showPastEvents && (
-                  <>
-                    {filteredPastEvents.length === 0 ? (
-                      <div className="text-center py-12 bg-gray-50 rounded-lg">
-                        <Calendar className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-                        <p className="text-gray-600">No past events found</p>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                        {filteredPastEvents.map((event) => (
-                          <EventCard key={event.id} event={event} />
-                        ))}
-                      </div>
-                    )}
-                  </>
-                )}
+                {showPastEvents &&
+                  (filteredPastEvents.length === 0 ? (
+                    <EmptyState>No past events found</EmptyState>
+                  ) : (
+                    <ul className="grid grid-cols-1 gap-x-8 gap-y-14 md:grid-cols-2 lg:grid-cols-3" data-reveal-group>
+                      {filteredPastEvents.map((event) => (
+                        <li key={event.id}>
+                          <EventCard event={event} />
+                        </li>
+                      ))}
+                    </ul>
+                  ))}
               </div>
             </>
           )}
-        </div>
-      </section>
+        </section>
+      </div>
     </MainLayout>
   );
 }

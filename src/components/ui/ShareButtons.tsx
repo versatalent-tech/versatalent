@@ -43,8 +43,8 @@ export function ShareButtons({ title }: ShareButtonsProps) {
   };
 
   return (
-    <div className="border-t border-gray-200 pt-6">
-      <h3 className="text-lg font-semibold text-foreground mb-4">Share this article</h3>
+    <div className="border-t border-white/10 pt-6">
+      <h3 className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold">Share this article</h3>
       <div className="flex items-center gap-3 flex-wrap">
         <FacebookShareButton url={url} hashtag="#VersaTalent">
           <FacebookIcon size={40} round />
@@ -74,7 +74,7 @@ export function ShareButtons({ title }: ShareButtonsProps) {
           variant="outline"
           size="sm"
           onClick={copyToClipboard}
-          className="flex items-center gap-2 border-gray-300 hover:bg-gray-50"
+          className="flex items-center gap-2 rounded-full border-white/25 bg-transparent text-white hover:bg-white hover:text-black"
         >
           {copied ? (
             <>

@@ -1,204 +1,194 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Clock, MapPin, ShieldCheck } from "lucide-react";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { CreativePromo } from "@/components/creative/CreativePromo";
+import { SectionHeading, pillClass } from "@/components/home/cinematic/SectionHeading";
+import { getHomePortfolioPhotos } from "@/lib/db/repositories/talents";
+import type { HomePhoto } from "@/lib/talents/home-photos";
 
-export default function ForBrandsPage() {
+// Portfolio photos are read at most once an hour
+export const revalidate = 3600;
+
+const PROMISES = [
+  "Access to a diverse roster of professional talent",
+  "Personalized talent matching for your specific needs",
+  "Streamlined booking and contract management",
+];
+
+const REASONS = [
+  {
+    icon: ShieldCheck,
+    title: "Vetted Talent",
+    text: "Every talent on our roster has been professionally vetted to ensure the highest standards of quality and professionalism.",
+  },
+  {
+    icon: MapPin,
+    title: "Industry Expertise",
+    text: "Our team brings decades of experience across multiple industries, allowing us to provide targeted talent solutions.",
+  },
+  {
+    icon: Clock,
+    title: "Responsive Service",
+    text: "From initial inquiry to project completion, our team provides attentive service to ensure your collaboration runs smoothly.",
+  },
+];
+
+const STEPS = [
+  { title: "Consultation", text: "We begin with a detailed consultation to understand your project needs, goals, and vision." },
+  { title: "Talent Matching", text: "Our team curates a selection of talent that matches your specific requirements and project goals." },
+  { title: "Proposal & Agreement", text: "We provide a clear proposal and handle all contract details to ensure a smooth collaboration." },
+  { title: "Project Execution", text: "Our talent delivers exceptional work while our team provides ongoing support throughout the project." },
+];
+
+export default async function ForBrandsPage() {
+  // Three photos from the talents' portfolios; the page still works without them
+  let photos: HomePhoto[] = [];
+  try {
+    photos = (await getHomePortfolioPhotos(6)).slice(0, 3);
+  } catch (error) {
+    console.error("For brands: couldn't load portfolio photos", error);
+  }
+
   return (
     <MainLayout>
-      <div className="bg-black py-16 md:py-24">
-        <div className="container px-4 mx-auto">
-          {/* Hero Section */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center mb-24">
+      <div className="bg-black text-white">
+        {/* Hero */}
+        <section className="vt-grain relative -mt-20 overflow-hidden pb-20 pt-40 md:pb-28 md:pt-48">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_left_top,rgba(212,175,55,0.13),transparent_50%)]"
+          />
+          <div className="container mx-auto grid items-center gap-16 px-4 lg:grid-cols-[1.1fr_1fr]">
             <div>
-              <h1 className="text-4xl font-bold text-white mb-4">For <span className="text-gold">Brands</span> & Collaborators</h1>
-              <p className="text-xl text-gray-300 mb-8">
-                Find the perfect talent for your next campaign, project, or event. VersaTalent connects you with exceptional individuals across various industries.
+              <p
+                className="vt-fade-up mb-6 flex items-center gap-4 text-xs font-semibold uppercase tracking-[0.35em] text-gold"
+                style={{ ["--vt-delay" as string]: "0ms" }}
+              >
+                <span aria-hidden="true" className="h-px w-10 bg-gold/70" />
+                For brands &amp; collaborators
               </p>
-              <div className="space-y-4">
-                <div className="flex items-start">
-                  <div className="p-2 rounded-full bg-gold/10 mr-4">
-                    <svg className="h-5 w-5 text-gold" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M5 13L9 17L19 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                  <p className="text-gray-300">Access to a diverse roster of professional talent</p>
-                </div>
-                <div className="flex items-start">
-                  <div className="p-2 rounded-full bg-gold/10 mr-4">
-                    <svg className="h-5 w-5 text-gold" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M5 13L9 17L19 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                  <p className="text-gray-300">Personalized talent matching for your specific needs</p>
-                </div>
-                <div className="flex items-start">
-                  <div className="p-2 rounded-full bg-gold/10 mr-4">
-                    <svg className="h-5 w-5 text-gold" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M5 13L9 17L19 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                  <p className="text-gray-300">Streamlined booking and contract management</p>
-                </div>
-              </div>
-              <div className="mt-10">
-                <Button asChild className="bg-gold hover:bg-gold/80 text-black px-8 py-6 text-lg">
-                  <Link href="/contact">
-                    Let&apos;s Collaborate
-                  </Link>
-                </Button>
-              </div>
-            </div>
-            <div className="relative h-[400px] lg:h-[500px] rounded-lg overflow-hidden">
-              <Image
-                src="https://images.unsplash.com/photo-1542744173-8e7e53415bb0?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&q=80"
-                alt="Brand collaboration"
-                fill
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-black/40" />
-            </div>
-          </div>
-
-          {/* Why Choose VersaTalent */}
-          <div className="mb-24">
-            <div className="text-center mb-16">
-              <h2 className="text-3xl font-bold text-white mb-4">Why Choose <span className="text-gold">VersaTalent</span></h2>
-              <p className="text-gray-300 max-w-2xl mx-auto">
-                We pride ourselves on connecting brands with the perfect talent to bring your vision to life.
+              <h1 className="font-display leading-[0.85]">
+                <span className="block overflow-hidden pb-[0.04em]">
+                  <span
+                    className="vt-rise vt-glow text-[17vw] tracking-wide sm:text-[11vw] lg:text-[8.5rem]"
+                    style={{ ["--vt-delay" as string]: "100ms" }}
+                  >
+                    Book our <span className="text-gold">talent</span>
+                  </span>
+                </span>
+              </h1>
+              <p
+                className="vt-fade-up mt-8 max-w-xl text-lg text-white/70"
+                style={{ ["--vt-delay" as string]: "300ms" }}
+              >
+                Find the perfect talent for your next campaign, project, or event. VersaTalent connects you with exceptional
+                individuals across various industries.
               </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              <div className="bg-zinc-900/50 p-8 rounded-lg border border-zinc-800">
-                <div className="p-3 rounded-full bg-gold/10 w-14 h-14 flex items-center justify-center mb-6">
-                  <svg className="h-7 w-7 text-gold" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M19 20H5V12H19V20Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M16 12V8C16 6.93913 15.5786 5.92172 14.8284 5.17157C14.0783 4.42143 13.0609 4 12 4C10.9391 4 9.92172 4.42143 9.17157 5.17157C8.42143 5.92172 8 6.93913 8 8V12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </div>
-                <h3 className="text-xl font-semibold text-white mb-3">Vetted Talent</h3>
-                <p className="text-gray-300">
-                  Every talent on our roster has been professionally vetted to ensure the highest standards of quality and professionalism.
-                </p>
-              </div>
-
-              <div className="bg-zinc-900/50 p-8 rounded-lg border border-zinc-800">
-                <div className="p-3 rounded-full bg-gold/10 w-14 h-14 flex items-center justify-center mb-6">
-                  <svg className="h-7 w-7 text-gold" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M21 10C21 17 12 23 12 23C12 23 3 17 3 10C3 7.61305 3.94821 5.32387 5.63604 3.63604C7.32387 1.94821 9.61305 1 12 1C14.3869 1 16.6761 1.94821 18.364 3.63604C20.0518 5.32387 21 7.61305 21 10Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M12 13C13.6569 13 15 11.6569 15 10C15 8.34315 13.6569 7 12 7C10.3431 7 9 8.34315 9 10C9 11.6569 10.3431 13 12 13Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </div>
-                <h3 className="text-xl font-semibold text-white mb-3">Industry Expertise</h3>
-                <p className="text-gray-300">
-                  Our team brings decades of experience across multiple industries, allowing us to provide targeted talent solutions.
-                </p>
-              </div>
-
-              <div className="bg-zinc-900/50 p-8 rounded-lg border border-zinc-800">
-                <div className="p-3 rounded-full bg-gold/10 w-14 h-14 flex items-center justify-center mb-6">
-                  <svg className="h-7 w-7 text-gold" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d="M12 6V12L16 14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </div>
-                <h3 className="text-xl font-semibold text-white mb-3">Responsive Service</h3>
-                <p className="text-gray-300">
-                  From initial inquiry to project completion, our team provides attentive service to ensure your collaboration runs smoothly.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Our Process */}
-          <div className="mb-24">
-            <div className="text-center mb-16">
-              <h2 className="text-3xl font-bold text-white mb-4">Our <span className="text-gold">Process</span></h2>
-              <p className="text-gray-300 max-w-2xl mx-auto">
-                We make working with top talent simple and effective. Here&apos;s how our collaboration process works:
-              </p>
-            </div>
-
-            <div className="relative">
-              {/* Process steps */}
-              <div className="hidden md:block absolute left-1/2 top-0 bottom-0 w-px bg-gold/20 -translate-x-1/2 z-0" />
-
-              <div className="space-y-12 relative z-10">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                  <div className="md:text-right">
-                    <div className="flex items-center md:justify-end">
-                      <span className="bg-gold text-black w-8 h-8 rounded-full flex items-center justify-center font-bold mr-3 md:ml-3 md:mr-0 md:order-2">1</span>
-                      <h3 className="text-xl font-semibold text-white md:order-1">Consultation</h3>
-                    </div>
-                    <p className="text-gray-300 mt-3">
-                      We begin with a detailed consultation to understand your project needs, goals, and vision.
-                    </p>
-                  </div>
-                  <div className="hidden md:block" />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                  <div className="hidden md:block" />
-                  <div>
-                    <div className="flex items-center">
-                      <span className="bg-gold text-black w-8 h-8 rounded-full flex items-center justify-center font-bold mr-3">2</span>
-                      <h3 className="text-xl font-semibold text-white">Talent Matching</h3>
-                    </div>
-                    <p className="text-gray-300 mt-3">
-                      Our team curates a selection of talent that matches your specific requirements and project goals.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                  <div className="md:text-right">
-                    <div className="flex items-center md:justify-end">
-                      <span className="bg-gold text-black w-8 h-8 rounded-full flex items-center justify-center font-bold mr-3 md:ml-3 md:mr-0 md:order-2">3</span>
-                      <h3 className="text-xl font-semibold text-white md:order-1">Proposal & Agreement</h3>
-                    </div>
-                    <p className="text-gray-300 mt-3">
-                      We provide a clear proposal and handle all contract details to ensure a smooth collaboration.
-                    </p>
-                  </div>
-                  <div className="hidden md:block" />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-                  <div className="hidden md:block" />
-                  <div>
-                    <div className="flex items-center">
-                      <span className="bg-gold text-black w-8 h-8 rounded-full flex items-center justify-center font-bold mr-3">4</span>
-                      <h3 className="text-xl font-semibold text-white">Project Execution</h3>
-                    </div>
-                    <p className="text-gray-300 mt-3">
-                      Our talent delivers exceptional work while our team provides ongoing support throughout the project.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* VersaTalent Creative, while switched on */}
-          <CreativePromo variant="card" />
-
-          {/* CTA */}
-          <div className="bg-gradient-to-r from-zinc-900 to-black p-12 rounded-lg border border-gold/20">
-            <div className="text-center max-w-2xl mx-auto">
-              <h2 className="text-3xl font-bold text-white mb-4">Ready to Find Your Perfect Talent?</h2>
-              <p className="text-gray-300 mb-8">
-                Whether you need actors for a commercial, models for a campaign, chefs for an event, or athletes for brand representation, we have the talent for you.
-              </p>
-              <Button asChild className="bg-gold hover:bg-gold/80 text-black px-8 py-6 text-lg">
-                <Link href="/contact">
-                  Contact Us Today
+              <ul className="vt-fade-up mt-8 space-y-3" style={{ ["--vt-delay" as string]: "400ms" }}>
+                {PROMISES.map((promise) => (
+                  <li key={promise} className="flex items-start gap-3 text-white/80">
+                    <span aria-hidden="true" className="mt-3 h-px w-5 flex-shrink-0 bg-gold" />
+                    {promise}
+                  </li>
+                ))}
+              </ul>
+              <div className="vt-fade-up mt-10" style={{ ["--vt-delay" as string]: "500ms" }}>
+                <Link href="/contact" className={pillClass("solid")}>
+                  Let&apos;s Collaborate
                 </Link>
-              </Button>
+              </div>
+            </div>
+
+            {photos.length > 0 && (
+              <div className="vt-fade-up grid grid-cols-3 gap-3" style={{ ["--vt-delay" as string]: "350ms" }} aria-hidden="true">
+                {photos.map((photo, i) => (
+                  <div
+                    key={photo.src}
+                    className={`relative aspect-[3/4] overflow-hidden rounded-sm bg-charcoal ${i === 1 ? "translate-y-10" : ""}`}
+                  >
+                    <Image
+                      // Portfolio photos on Google Drive refuse requests that say which page they're on
+                      referrerPolicy="no-referrer"
+                      src={photo.src}
+                      alt=""
+                      fill
+                      sizes="(max-width: 1024px) 33vw, 15vw"
+                      priority
+                      className="object-cover grayscale-[30%]"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Why Choose VersaTalent */}
+        <section className="border-t border-white/10 py-20 md:py-28">
+          <div className="container mx-auto px-4">
+            <SectionHeading
+              label="Why us"
+              title={<>Why choose <span className="text-gold">VersaTalent</span></>}
+              aside="We pride ourselves on connecting brands with the perfect talent to bring your vision to life."
+            />
+            <ul className="grid gap-px overflow-hidden rounded-sm border border-white/10 bg-white/10 md:grid-cols-3" data-reveal-group>
+              {REASONS.map(({ icon: Icon, title, text }) => (
+                <li key={title} className="bg-black p-8 md:p-10">
+                  <Icon className="mb-8 h-7 w-7 text-gold" aria-hidden="true" />
+                  <h3 className="mb-3 font-display text-4xl tracking-wide text-white">{title}</h3>
+                  <p className="text-white/60">{text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* Our Process */}
+        <section className="vt-grain border-t border-white/10 bg-charcoal py-20 md:py-28">
+          <div className="container mx-auto px-4">
+            <SectionHeading
+              label="How it works"
+              title={<>Our <span className="text-gold">process</span></>}
+              aside="We make working with top talent simple and effective."
+            />
+            <ol className="grid gap-10 md:grid-cols-2 lg:grid-cols-4" data-reveal-group>
+              {STEPS.map((step, i) => (
+                <li key={step.title} className="border-t border-gold/40 pt-6">
+                  <span className="font-mono text-sm text-gold">{String(i + 1).padStart(2, "0")}</span>
+                  <h3 className="mt-4 font-display text-4xl leading-none tracking-wide text-white">{step.title}</h3>
+                  <p className="mt-4 text-white/60">{step.text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* VersaTalent Creative, while switched on */}
+        <div className="container mx-auto px-4 pt-20 empty:hidden">
+          <CreativePromo variant="card" />
+        </div>
+
+        {/* CTA */}
+        <section className="py-20 md:py-28">
+          <div className="container mx-auto max-w-4xl px-4 text-center">
+            <p className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+              Let&apos;s talk
+            </p>
+            <h2 className="vt-glow font-display text-6xl leading-[0.9] tracking-wide sm:text-7xl lg:text-8xl">
+              Ready to find your <span className="text-gold">perfect talent?</span>
+            </h2>
+            <p className="mx-auto mt-8 max-w-2xl text-lg text-white/65" data-reveal>
+              Whether you need actors for a commercial, models for a campaign, chefs for an event, or athletes for brand
+              representation, we have the talent for you.
+            </p>
+            <div className="mt-10" data-reveal>
+              <Link href="/contact" className={pillClass("solid")}>
+                Contact Us Today
+              </Link>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </MainLayout>
   );

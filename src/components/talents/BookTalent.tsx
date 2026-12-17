@@ -98,7 +98,7 @@ export function BookTalent({
   const firstName = talent.name.split(" ")[0];
 
   const bar = layout === "bar";
-  const outline = bar ? "border-white/40 bg-transparent text-white hover:bg-white hover:text-black" : "";
+  const outline = "border-white/30 bg-transparent text-white hover:bg-white hover:text-black";
   const size = bar ? "sm" : "default";
   // In the bar: three equal buttons, icon above a short label, so they fit a phone
   const fit = bar ? "h-auto min-w-0 flex-1 flex-col gap-1 px-1 py-2 text-xs" : "";
@@ -139,9 +139,10 @@ export function BookTalent({
           </div>
         </div>
       ) : (
-        <div className="space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-6 shadow-sm">
-          <h2 className="text-xl font-semibold text-foreground">Book {talent.name}</h2>
-          <p className="text-gray-600">
+        <div className="space-y-5 rounded-sm border border-gold/30 bg-charcoal p-6 sm:p-8">
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">Bookings</p>
+          <h2 className="font-display text-4xl leading-none tracking-wide text-white sm:text-5xl">Book {talent.name}</h2>
+          <p className="text-white/60">
             Tell us about your event and we&apos;ll come back to you about availability. All bookings go through the VersaTalent team.
           </p>
           <div className="flex flex-col gap-2">{buttons}</div>

@@ -3,10 +3,20 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { type Talent, type Industry } from "@/lib/data/talents";
+import { PageIntro } from "@/components/cinematic/PageIntro";
+
+const INDUSTRIES: { id: Industry | "all"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "acting", label: "Acting" },
+  { id: "modeling", label: "Modeling" },
+  { id: "music", label: "Music" },
+  { id: "culinary", label: "Culinary Arts" },
+  { id: "sports", label: "Sports" },
+];
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function TalentsPage() {
   const [talents, setTalents] = useState<Talent[]>([]);
@@ -83,154 +93,96 @@ export default function TalentsPage() {
 
   return (
     <MainLayout>
-      <div className="bg-white py-16">
-        <div className="container px-4 mx-auto">
-          <div
-            className="max-w-3xl mx-auto text-center mb-12"
-          >
-            <h1 className="text-4xl font-bold text-foreground mb-4">
-              Talent <span className="text-gold">Directory</span>
-            </h1>
-            <p className="text-gray-600">
-              Discover our exceptional roster of talent across various industries.
-              Use the filters below to find the perfect match for your next project.
-            </p>
-          </div>
+      <div className="bg-black text-white">
+        <PageIntro
+          label="The roster"
+          title={<>Our <span className="text-gold">talent</span></>}
+          intro="Discover our roster across music, sport, fashion, acting and food. Filter by industry or search by name and skill."
+        />
 
-          {/* Search and Filters */}
-          <div
-            className="mb-12"
-          >
-            <div className="flex flex-col md:flex-row gap-4 mb-6">
-              <div className="flex-1">
-                <input
-                  type="text"
-                  placeholder="Search by name, skill, or keyword..."
-                  className="w-full px-4 py-2 bg-white border border-gray-300 rounded-md text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-gold focus:border-transparent"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
+        <section aria-label="Find talent" className="container mx-auto px-4">
+          <div className="flex flex-col gap-6 border-y border-white/10 py-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Industry">
+              {INDUSTRIES.map((industry) => {
+                const active = selectedIndustry === industry.id;
+                return (
+                  <button
+                    key={industry.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleIndustryChange(industry.id)}
+                    className={`rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-wider transition-colors duration-200 ${
+                      active ? "bg-white text-black" : "border border-white/20 text-white/70 hover:border-gold hover:text-gold"
+                    }`}
+                  >
+                    {industry.label}
+                  </button>
+                );
+              })}
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => handleIndustryChange("all")}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                  selectedIndustry === "all"
-                    ? "bg-gold text-white shadow-md"
-                    : "bg-gray-100 text-foreground hover:bg-gray-200"
-                }`}
-              >
-                All Industries
-              </button>
-              <button
-                onClick={() => handleIndustryChange("acting")}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                  selectedIndustry === "acting"
-                    ? "bg-gold text-white shadow-md"
-                    : "bg-gray-100 text-foreground hover:bg-gray-200"
-                }`}
-              >
-                Acting
-              </button>
-              <button
-                onClick={() => handleIndustryChange("modeling")}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                  selectedIndustry === "modeling"
-                    ? "bg-gold text-white shadow-md"
-                    : "bg-gray-100 text-foreground hover:bg-gray-200"
-                }`}
-              >
-                Modeling
-              </button>
-              <button
-                onClick={() => handleIndustryChange("music")}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                  selectedIndustry === "music"
-                    ? "bg-gold text-white shadow-md"
-                    : "bg-gray-100 text-foreground hover:bg-gray-200"
-                }`}
-              >
-                Music
-              </button>
-              <button
-                onClick={() => handleIndustryChange("culinary")}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                  selectedIndustry === "culinary"
-                    ? "bg-gold text-white shadow-md"
-                    : "bg-gray-100 text-foreground hover:bg-gray-200"
-                }`}
-              >
-                Culinary Arts
-              </button>
-              <button
-                onClick={() => handleIndustryChange("sports")}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                  selectedIndustry === "sports"
-                    ? "bg-gold text-white shadow-md"
-                    : "bg-gray-100 text-foreground hover:bg-gray-200"
-                }`}
-              >
-                Sports
-              </button>
-            </div>
+            <input
+              type="search"
+              aria-label="Search talent"
+              placeholder="Search by name, skill, or keyword..."
+              className="w-full rounded-full border border-white/20 bg-transparent px-5 py-2.5 text-sm text-white placeholder:text-white/40 focus:border-gold focus:outline-none lg:max-w-sm"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
           </div>
+        </section>
 
-          {/* Talent grid */}
+        {/* Talent grid */}
+        <section aria-label="Talent" className="container mx-auto px-4 py-14 md:py-20">
           {loading ? (
-            <div className="text-center py-12">
-              <p className="text-gray-600">Loading talents...</p>
-            </div>
+            <p className="py-12 text-center text-xs uppercase tracking-[0.3em] text-white/50">Loading talents…</p>
           ) : filteredTalents.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <ul className="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
               {filteredTalents.map((talent, index) => (
-                <div key={talent.id} className="animate-in fade-in duration-500" style={{ animationDelay: `${index * 100}ms` }}>
-                  <Link href={`/talents/${talent.id}`} className="block h-full">
-                    <Card className="overflow-hidden bg-white border border-gray-200 hover:border-gold transition-all duration-300 h-full shadow-sm">
-                      <div className="relative h-80 w-full overflow-hidden">
-                        <Image
-                          src={talent.cover_image || talent.imageSrc}
-                          alt={talent.name}
-                          fill
-                          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                          quality={80}
-                          className="object-cover transition-transform duration-500 hover:scale-105"
-                          loading={index < 6 ? "eager" : "lazy"}
-                        />
+                <li key={talent.id}>
+                  <Link href={`/talents/${talent.id}`} className="group block">
+                    <div className="relative aspect-[3/4] overflow-hidden rounded-sm bg-charcoal">
+                      <Image
+                        // Portfolio photos on Google Drive refuse requests that say which page they're on
+                        referrerPolicy="no-referrer"
+                        src={talent.cover_image || talent.imageSrc}
+                        alt={talent.name}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        quality={80}
+                        className="object-cover grayscale-[35%] transition duration-700 ease-out group-hover:scale-[1.04] group-hover:grayscale-0"
+                        loading={index < 6 ? "eager" : "lazy"}
+                      />
+                      <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+                      <span className="absolute left-4 top-4 rounded-full border border-white/25 bg-black/40 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/90 backdrop-blur-sm">
+                        {capitalise(talent.industry)}
+                      </span>
+                      <div className="absolute inset-x-0 bottom-0 p-5">
+                        <h2 className="font-display text-4xl leading-none tracking-wide text-white transition-colors duration-300 group-hover:text-gold">
+                          {talent.name}
+                        </h2>
+                        {talent.location && (
+                          <p className="mt-2 text-xs uppercase tracking-[0.2em] text-white/60">{talent.location}</p>
+                        )}
                       </div>
-                      <CardContent className="p-6">
-                        <h2 className="font-bold text-foreground text-xl mb-1">{talent.name}</h2>
-                        <p className="text-gray-500 mb-3 text-sm">{talent.location}</p>
-                        <p className="text-gray-600 mb-4">{talent.tagline}</p>
-                        <div className="flex flex-wrap gap-2">
-                          <Badge variant="outline" className="text-gold border-gold-20">
-                            {talent.industry.charAt(0).toUpperCase() + talent.industry.slice(1)}
-                          </Badge>
-                          {talent.skills.slice(0, 2).map((skill) => (
-                            <Badge key={skill} variant="outline" className="text-gray-600 border-gray-200">
-                              {skill}
-                            </Badge>
-                          ))}
-                          {talent.skills.length > 2 && (
-                            <Badge variant="outline" className="text-gray-500 border-gray-200">
-                              +{talent.skills.length - 2} more
-                            </Badge>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
+                    </div>
+                    {talent.tagline && <p className="mt-4 line-clamp-2 text-sm text-white/60">{talent.tagline}</p>}
+                    {talent.skills.length > 0 && (
+                      <p className="mt-2 text-xs uppercase tracking-wider text-white/40">
+                        {talent.skills.slice(0, 3).join(" · ")}
+                        {talent.skills.length > 3 && ` · +${talent.skills.length - 3}`}
+                      </p>
+                    )}
                   </Link>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
-            <div className="text-center py-12 animate-in fade-in duration-500">
-              <h3 className="text-xl text-foreground mb-2">No talents found</h3>
-              <p className="text-gray-500">Try adjusting your filters or search term</p>
+            <div className="py-16 text-center">
+              <h2 className="mb-3 font-display text-4xl tracking-wide">No talents found</h2>
+              <p className="text-white/50">Try adjusting your filters or search term</p>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </MainLayout>
   );

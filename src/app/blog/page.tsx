@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { NewsletterForm } from "@/components/layout/NewsletterForm";
-import { Mail } from "lucide-react";
+import { ArrowUpRight, Mail } from "lucide-react";
+import { PageIntro } from "@/components/cinematic/PageIntro";
 import { getAllBlogPosts } from "@/lib/db/repositories/blogs";
 import { blogPostHref, formatPostDate } from "@/lib/blog";
 import type { BlogPost } from "@/lib/db/types";
@@ -35,147 +34,133 @@ export default async function BlogPage() {
 
   return (
     <MainLayout>
-      <div className="bg-white py-16 md:py-24">
-        <div className="container px-4 mx-auto">
-          <div
-            className="max-w-3xl mx-auto text-center mb-12"
-          >
-            <h1 className="text-4xl font-bold text-foreground mb-4">
-              VersaTalent <span className="text-gold">Blog</span>
-            </h1>
-            <p className="text-gray-600">
-              Insights, stories, and news from our talent and industry experts.
-            </p>
-          </div>
+      <div className="bg-black text-white">
+        <PageIntro
+          label="Journal"
+          title={<>The <span className="text-gold">blog</span></>}
+          intro="Insights, stories, and news from our talent and industry experts."
+        />
 
+        <div className="container mx-auto px-4 pb-20 md:pb-28">
           {!featuredPost && (
-            <p className="text-center text-gray-600 mb-16">
+            <p className="border-t border-white/10 py-16 text-center text-white/60">
               New posts are on their way. Subscribe below to hear when they&apos;re published.
             </p>
           )}
 
           {/* Featured Post */}
           {featuredPost && (
-            <div className="mb-16">
-              <Link href={blogPostHref(featuredPost)} className="block">
-                <div className="relative rounded-lg overflow-hidden aspect-[16/9] shadow-lg bg-gradient-to-br from-black via-gray-900 to-black">
-                  {featuredPost.image_url && (
-                    <Image
-                      src={featuredPost.image_url}
-                      alt={featuredPost.title}
-                      fill
-                      priority
-                      className="object-cover"
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-gray-900/90 to-transparent" />
-                  <div className="absolute bottom-0 left-0 right-0 p-6 md:p-10">
+            <Link href={blogPostHref(featuredPost)} className="group mb-20 block" data-reveal>
+              <div className="relative aspect-[4/5] overflow-hidden rounded-sm bg-charcoal sm:aspect-[16/9]">
+                {featuredPost.image_url && (
+                  <Image
+                    referrerPolicy="no-referrer"
+                    src={featuredPost.image_url}
+                    alt={featuredPost.title}
+                    fill
+                    priority
+                    sizes="100vw"
+                    className="object-cover transition duration-700 ease-out group-hover:scale-[1.03]"
+                  />
+                )}
+                <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-6 md:p-12">
+                  <p className="mb-4 flex flex-wrap items-center gap-3 text-xs font-semibold uppercase tracking-[0.25em] text-gold">
+                    <span>Featured</span>
                     {featuredPost.category && (
-                      <Badge className="mb-3 bg-gold text-white border-none">{featuredPost.category}</Badge>
+                      <>
+                        <span aria-hidden="true" className="text-gold/50">·</span>
+                        <span>{featuredPost.category}</span>
+                      </>
                     )}
-                    <h2 className="text-2xl md:text-4xl font-bold text-white mb-3">{featuredPost.title}</h2>
-                    {featuredPost.excerpt && (
-                      <p className="text-gray-200 mb-4 max-w-3xl line-clamp-3">{featuredPost.excerpt}</p>
-                    )}
-                    <div className="flex items-center text-sm text-gray-300">
-                      <span>{formatPostDate(featuredPost)}</span>
-                      <span className="mx-2">•</span>
-                      <span>By {featuredPost.author}</span>
-                    </div>
-                  </div>
+                  </p>
+                  <h2 className="vt-glow max-w-4xl font-display text-5xl leading-[0.92] tracking-wide text-white transition-colors group-hover:text-gold sm:text-6xl lg:text-7xl">
+                    {featuredPost.title}
+                  </h2>
+                  {featuredPost.excerpt && (
+                    <p className="mt-4 line-clamp-3 max-w-3xl text-white/75 md:text-lg">{featuredPost.excerpt}</p>
+                  )}
+                  <p className="mt-5 text-xs uppercase tracking-[0.2em] text-white/55">
+                    {formatPostDate(featuredPost)} · By {featuredPost.author}
+                  </p>
                 </div>
-              </Link>
-            </div>
+              </div>
+            </Link>
           )}
 
           {/* Blog Grid */}
           {otherPosts.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <ul className="grid grid-cols-1 gap-x-8 gap-y-14 md:grid-cols-2 lg:grid-cols-3" data-reveal-group>
               {otherPosts.map((post) => (
-                <Link key={post.id} href={blogPostHref(post)} className="block h-full">
-                  <Card className="overflow-hidden bg-white border-gray-200 h-full hover:border-gold hover:shadow-md transition-all duration-300">
-                    <div className="relative h-48 w-full bg-gradient-to-br from-black via-gray-900 to-black">
+                <li key={post.id}>
+                  <Link href={blogPostHref(post)} className="group block">
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-sm bg-charcoal">
                       {post.image_url && (
                         <Image
+                          referrerPolicy="no-referrer"
                           src={post.image_url}
                           alt={post.title}
                           fill
-                          className="object-cover"
+                          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                          className="object-cover grayscale-[30%] transition duration-700 ease-out group-hover:scale-[1.04] group-hover:grayscale-0"
                         />
                       )}
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-4 right-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-black/30 text-white transition-colors duration-300 group-hover:border-gold group-hover:bg-gold group-hover:text-black"
+                      >
+                        <ArrowUpRight className="h-4 w-4" />
+                      </span>
                     </div>
-                    <CardContent className="p-6">
-                      {post.category && (
-                        <div className="mb-3">
-                          <Badge variant="outline" className="text-gold border-gold-20">
-                            {post.category}
-                          </Badge>
-                        </div>
-                      )}
-                      <h3 className="font-bold text-foreground text-xl mb-2 line-clamp-2">
-                        {post.title}
-                      </h3>
-                      {post.excerpt && (
-                        <p className="text-gray-600 mb-4 line-clamp-3">
-                          {post.excerpt}
-                        </p>
-                      )}
-                      <div className="flex items-center text-xs text-gray-500">
-                        <span>{formatPostDate(post)}</span>
-                        <span className="mx-2">•</span>
-                        <span>By {post.author}</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
+                    {post.category && (
+                      <p className="mt-5 text-xs font-semibold uppercase tracking-[0.2em] text-gold">{post.category}</p>
+                    )}
+                    <h3 className="mt-3 line-clamp-2 font-display text-4xl leading-none tracking-wide text-white transition-colors group-hover:text-gold">
+                      {post.title}
+                    </h3>
+                    {post.excerpt && <p className="mt-3 line-clamp-3 text-sm text-white/55">{post.excerpt}</p>}
+                    <p className="mt-4 border-t border-white/10 pt-4 text-xs uppercase tracking-wider text-white/45">
+                      {formatPostDate(post)} · By {post.author}
+                    </p>
+                  </Link>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
+        </div>
 
-          {/* Newsletter Subscription Section */}
-          <div
-            className="mt-16 mb-8"
-          >
-            <div className="max-w-2xl mx-auto">
-              <div className="bg-gradient-to-br from-gray-900 via-gray-800 to-black rounded-2xl p-8 md:p-12 text-center">
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gold/20 text-gold mb-6">
-                  <Mail className="h-8 w-8" />
-                </div>
-                <h3 className="text-2xl md:text-3xl font-bold text-white mb-3">
-                  Stay in the <span className="text-gold">Loop</span>
-                </h3>
-                <p className="text-gray-300 mb-6 max-w-md mx-auto">
-                  Get the latest news, exclusive interviews, and behind-the-scenes content delivered straight to your inbox.
-                </p>
-                <div className="max-w-md mx-auto">
-                  <NewsletterForm
-                    title=""
-                    description=""
-                    buttonText="Subscribe Now"
-                    source="blog_page"
-                    className="bg-white/10 backdrop-blur-sm border border-white/20 p-4 rounded-lg"
-                  />
-                </div>
-              </div>
+        {/* Newsletter Subscription Section */}
+        <section className="vt-grain border-t border-white/10 bg-charcoal py-20 md:py-28">
+          <div className="container mx-auto grid items-center gap-12 px-4 lg:grid-cols-2">
+            <div>
+              <p className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                Newsletter
+              </p>
+              <h2 className="vt-glow font-display text-5xl leading-[0.92] tracking-wide sm:text-6xl lg:text-7xl">
+                Stay in the <span className="text-gold">loop</span>
+              </h2>
+              <p className="mt-6 max-w-md text-white/65" data-reveal>
+                Get the latest news, exclusive interviews, and behind-the-scenes content delivered straight to your inbox.
+              </p>
+            </div>
+            <div data-reveal>
+              <NewsletterForm
+                title=""
+                description=""
+                buttonText="Subscribe Now"
+                source="blog_page"
+                className="rounded-sm border border-white/15 bg-black/40 p-5"
+              />
+              <p className="mt-8 text-sm text-white/55">
+                Have a story to share?{" "}
+                <Link href="/contact" className="font-medium text-gold hover:underline">
+                  Get in touch with us
+                </Link>
+              </p>
             </div>
           </div>
-
-          {/* Call to action */}
-          <div
-            className="mt-8 text-center"
-          >
-            <p className="text-gray-600 mb-2">Have a story to share?</p>
-            <Link
-              href="/contact"
-              className="text-gold hover:text-gold-80 font-medium inline-flex items-center"
-            >
-              Get in touch with us
-              <svg className="ml-2 h-5 w-5" viewBox="0 0 24 24" fill="none">
-                <path d="M5 12h14m-7-7l7 7-7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </Link>
-          </div>
-        </div>
+        </section>
       </div>
     </MainLayout>
   );

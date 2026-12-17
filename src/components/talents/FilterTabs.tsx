@@ -53,10 +53,10 @@ export function FilterTabs({
               key={filter.id}
               onClick={() => onFilterChange(filter.id)}
               className={`
-                px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200
+                px-4 py-2 rounded-full font-semibold uppercase tracking-wider text-xs transition-colors duration-200
                 ${isActive
-                  ? 'bg-gold text-black shadow-md'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  ? 'bg-white text-black'
+                  : 'border border-white/20 text-white/70 hover:border-gold hover:text-gold'
                 }
               `}
             >
@@ -64,7 +64,7 @@ export function FilterTabs({
                 <span>{filter.label}</span>
                 <span className={`
                   text-xs px-1.5 py-0.5 rounded-full
-                  ${isActive ? 'bg-black/20' : 'bg-gray-300'}
+                  ${isActive ? 'bg-black/10' : 'bg-white/10'}
                 `}>
                   {filter.count}
                 </span>
@@ -76,14 +76,14 @@ export function FilterTabs({
 
       {/* View Mode Toggle */}
       <div className="flex items-center gap-2">
-        <span className="text-sm text-gray-600 mr-2">View:</span>
-        <div className="flex bg-gray-100 rounded-lg p-1">
+        <span className="text-xs uppercase tracking-[0.2em] text-white/50 mr-2">View:</span>
+        <div className="flex rounded-full border border-white/15 p-1">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => onViewModeChange('grid')}
-            className={`h-8 px-3 rounded-md ${
-              viewMode === 'grid' ? 'bg-white shadow-sm' : ''
+            className={`h-8 px-3 rounded-full ${
+              viewMode === 'grid' ? 'bg-white text-black hover:bg-white' : 'text-white/60 hover:bg-white/10 hover:text-white'
             }`}
           >
             <Grid className="w-4 h-4" />
@@ -92,8 +92,8 @@ export function FilterTabs({
             variant="ghost"
             size="sm"
             onClick={() => onViewModeChange('masonry')}
-            className={`h-8 px-3 rounded-md ${
-              viewMode === 'masonry' ? 'bg-white shadow-sm' : ''
+            className={`h-8 px-3 rounded-full ${
+              viewMode === 'masonry' ? 'bg-white text-black hover:bg-white' : 'text-white/60 hover:bg-white/10 hover:text-white'
             }`}
           >
             <List className="w-4 h-4" />

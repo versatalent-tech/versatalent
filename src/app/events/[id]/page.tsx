@@ -1,11 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { formatEventDate, type EventItem } from "@/lib/data/events";
 import type { Talent } from "@/lib/data/talents";
@@ -20,9 +18,44 @@ import {
   ArrowLeft,
   Share2,
   Globe,
-  Phone,
-  Mail
 } from "lucide-react";
+import { useScrollVar } from "@/components/motion/useScrollVar";
+import { pillClass } from "@/components/home/cinematic/SectionHeading";
+import { Closing } from "@/components/home/cinematic/Closing";
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The event's opening frame: its image full screen, drifting as the page scrolls */
+function EventHero({ image, alt, children }: { image: string; alt: string; children: ReactNode }) {
+  const section = useRef<HTMLElement>(null);
+  useScrollVar(section, { start: 0, end: -1, name: "--hp" });
+  return (
+    <section
+      ref={section}
+      className="vt-grain relative -mt-20 flex min-h-[88svh] flex-col justify-end overflow-hidden bg-black text-white"
+    >
+      <div className="vt-hero-media absolute inset-0">
+        <Image referrerPolicy="no-referrer" src={image} alt={alt} fill sizes="100vw" quality={90} priority className="object-cover" />
+      </div>
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-black/30" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_left_bottom,rgba(212,175,55,0.16),transparent_50%)]"
+      />
+      <div className="vt-hero-fade relative container mx-auto px-4 pb-14 pt-40 md:pb-20">{children}</div>
+    </section>
+  );
+}
+
+/** A dark panel in the event sidebar */
+function Panel({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="rounded-sm border border-white/10 bg-charcoal p-6" data-reveal>
+      <h3 className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-gold">{label}</h3>
+      {children}
+    </div>
+  );
+}
 
 export default function EventDetailPage() {
   const params = useParams();
@@ -92,8 +125,8 @@ export default function EventDetailPage() {
   if (loading) {
     return (
       <MainLayout>
-        <div className="min-h-screen flex items-center justify-center">
-          <p className="text-gray-600">Loading...</p>
+        <div className="-mt-20 flex min-h-screen items-center justify-center bg-black">
+          <p className="text-xs uppercase tracking-[0.3em] text-white/50">Loading…</p>
         </div>
       </MainLayout>
     );
@@ -102,14 +135,13 @@ export default function EventDetailPage() {
   if (notFound || !event) {
     return (
       <MainLayout>
-        <div className="min-h-screen flex items-center justify-center">
+        <div className="-mt-20 flex min-h-screen items-center justify-center bg-black px-4 text-white">
           <div className="text-center">
-            <h1 className="text-2xl font-bold text-gray-900 mb-4">Event Not Found</h1>
-            <p className="text-gray-600 mb-6">The event you&apos;re looking for doesn&apos;t exist.</p>
-            <Link href="/events">
-              <Button className="bg-gold hover:bg-gold/90 text-white">
-                Back to Events
-              </Button>
+            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold">Not found</p>
+            <h1 className="vt-glow mb-6 font-display text-6xl tracking-wide">Event not found</h1>
+            <p className="mb-8 text-white/60">The event you&apos;re looking for doesn&apos;t exist.</p>
+            <Link href="/events" className={pillClass("outline")}>
+              Back to Events
             </Link>
           </div>
         </div>
@@ -117,167 +149,130 @@ export default function EventDetailPage() {
     );
   }
 
+  const facts = [
+    { icon: Calendar, label: "Date", value: formatEventDate(event.date) },
+    { icon: Clock, label: "Time", value: event.time },
+    { icon: MapPin, label: "Venue", value: event.venue.name, note: `${event.venue.address}, ${event.venue.city}, ${event.venue.country}` },
+    ...(event.expectedAttendance
+      ? [{ icon: Users, label: "Expected attendance", value: `${event.expectedAttendance.toLocaleString("en-GB")} people` }]
+      : []),
+  ].filter((f) => f.value);
+
   return (
     <MainLayout>
-      {/* Hero Section */}
-      <section className="relative bg-black">
-        <div className="absolute inset-0">
-          <Image
-            src={event.imageSrc}
-            alt={event.title}
-            fill
-            quality={90}
-            className="object-cover opacity-40"
-            priority
-          />
-        </div>
+      <EventHero image={event.imageSrc} alt={event.title}>
+        <Link
+          href="/events"
+          className="vt-fade-up mb-8 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.25em] text-white/70 transition-colors hover:text-gold"
+          style={{ ["--vt-delay" as string]: "0ms" }}
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Events
+        </Link>
 
-        <div className="relative z-10 container px-4 mx-auto py-32">
-          <div
-            className="max-w-4xl"
-          >
-            <Link
-              href="/events"
-              className="inline-flex items-center text-white/80 hover:text-white mb-6 transition-colors"
+        <p
+          className="vt-fade-up mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold uppercase tracking-[0.35em] text-gold"
+          style={{ ["--vt-delay" as string]: "50ms" }}
+        >
+          <span aria-hidden="true" className="h-px w-10 bg-gold/70" />
+          {capitalise(event.type)}
+          <span aria-hidden="true" className="text-gold/50">·</span>
+          <span className="text-white/80">{capitalise(event.status)}</span>
+          {event.featured && (
+            <span className="rounded-full bg-gold px-3 py-1 text-[10px] tracking-[0.2em] text-black">Featured</span>
+          )}
+        </p>
+
+        <h1 className="font-display leading-[0.88]">
+          <span className="block overflow-hidden pb-[0.04em]">
+            <span
+              className="vt-rise vt-glow text-[15vw] tracking-wide sm:text-[10vw] lg:text-[8.5rem]"
+              style={{ ["--vt-delay" as string]: "100ms" }}
             >
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back to Events
-            </Link>
+              {event.title}
+            </span>
+          </span>
+        </h1>
 
-            <div className="flex flex-wrap gap-2 mb-4">
-              <Badge className="bg-gold text-white border-none text-sm">
-                {event.type.charAt(0).toUpperCase() + event.type.slice(1)}
-              </Badge>
-              <Badge className={`text-white border-none text-sm ${
-                event.status === 'upcoming' ? 'bg-green-600' :
-                event.status === 'ongoing' ? 'bg-blue-600' : 'bg-gray-600'
-              }`}>
-                {event.status.charAt(0).toUpperCase() + event.status.slice(1)}
-              </Badge>
-              {event.featured && (
-                <Badge className="bg-red-600 text-white border-none text-sm">
-                  Featured Event
-                </Badge>
+        {talent && (
+          <p className="vt-fade-up mt-4 text-lg font-medium text-gold md:text-xl" style={{ ["--vt-delay" as string]: "250ms" }}>
+            Featuring {talent.name}
+          </p>
+        )}
+
+        <p
+          className="vt-fade-up mt-5 max-w-3xl text-lg leading-relaxed text-white/75 md:text-xl"
+          style={{ ["--vt-delay" as string]: "350ms" }}
+        >
+          {event.description}
+        </p>
+      </EventHero>
+
+      <div className="bg-black text-white">
+        {/* Event Details */}
+        <section className="container mx-auto px-4 py-20 md:py-28">
+          <div className="grid grid-cols-1 gap-14 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <p className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+                The details
+              </p>
+              <h2 className="vt-glow mb-10 font-display text-5xl leading-[0.92] tracking-wide sm:text-6xl">
+                Event <span className="text-gold">details</span>
+              </h2>
+
+              <dl className="grid grid-cols-1 border-t border-white/10 md:grid-cols-2" data-reveal-group>
+                {facts.map((fact) => (
+                  <div key={fact.label} className="flex gap-4 border-b border-white/10 py-6 md:pr-6">
+                    <fact.icon className="mt-1 h-5 w-5 flex-shrink-0 text-gold" aria-hidden="true" />
+                    <div>
+                      <dt className="text-xs uppercase tracking-[0.25em] text-white/45">{fact.label}</dt>
+                      <dd className="mt-1 text-lg font-medium text-white">{fact.value}</dd>
+                      {"note" in fact && fact.note && <dd className="mt-1 text-sm text-white/55">{fact.note}</dd>}
+                    </div>
+                  </div>
+                ))}
+              </dl>
+
+              {event.organizer && (
+                <div className="mt-12" data-reveal>
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-white/45">Organised by</h3>
+                  <p className="text-lg text-white/80">{event.organizer}</p>
+                </div>
+              )}
+
+              {event.tags.length > 0 && (
+                <div className="mt-12" data-reveal>
+                  <h3 className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-white/45">Tags</h3>
+                  <ul className="flex flex-wrap gap-2">
+                    {event.tags.map((tag, index) => (
+                      <li
+                        key={index}
+                        className="rounded-full border border-white/20 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white/80"
+                      >
+                        {tag}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </div>
 
-            <h1 className="text-4xl md:text-6xl font-bold text-white mb-6">
-              {event.title}
-            </h1>
-
-            {talent && (
-              <p className="text-xl text-gold mb-4">
-                Featuring {talent.name}
-              </p>
-            )}
-
-            <p className="text-xl text-white/90 max-w-3xl leading-relaxed">
-              {event.description}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Event Details */}
-      <section className="py-16 bg-white">
-        <div className="container px-4 mx-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-            {/* Main Content */}
-            <div className="lg:col-span-2">
-              <div>
-                <h2 className="text-3xl font-bold text-foreground mb-6">Event Details</h2>
-
-                <div className="bg-gray-50 rounded-lg p-6 mb-8">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="flex items-center">
-                      <Calendar className="h-6 w-6 text-gold mr-3" />
-                      <div>
-                        <p className="text-sm text-gray-500">Date</p>
-                        <p className="font-semibold text-foreground">{formatEventDate(event.date)}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center">
-                      <Clock className="h-6 w-6 text-gold mr-3" />
-                      <div>
-                        <p className="text-sm text-gray-500">Time</p>
-                        <p className="font-semibold text-foreground">{event.time}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center">
-                      <MapPin className="h-6 w-6 text-gold mr-3" />
-                      <div>
-                        <p className="text-sm text-gray-500">Venue</p>
-                        <p className="font-semibold text-foreground">{event.venue.name}</p>
-                        <p className="text-sm text-gray-600">
-                          {event.venue.address}, {event.venue.city}, {event.venue.country}
-                        </p>
-                      </div>
-                    </div>
-
-                    {event.expectedAttendance && (
-                      <div className="flex items-center">
-                        <Users className="h-6 w-6 text-gold mr-3" />
-                        <div>
-                          <p className="text-sm text-gray-500">Expected Attendance</p>
-                          <p className="font-semibold text-foreground">
-                            {event.expectedAttendance.toLocaleString()} people
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Organizer Info */}
-                {event.organizer && (
-                  <div className="mb-8">
-                    <h3 className="text-xl font-semibold text-foreground mb-4">Organized by</h3>
-                    <p className="text-gray-600">{event.organizer}</p>
-                  </div>
-                )}
-
-                {/* Tags */}
-                {event.tags.length > 0 && (
-                  <div className="mb-8">
-                    <h3 className="text-xl font-semibold text-foreground mb-4">Tags</h3>
-                    <div className="flex flex-wrap gap-2">
-                      {event.tags.map((tag, index) => (
-                        <Badge key={index} variant="outline" className="border-gold text-gold">
-                          {tag}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
             {/* Sidebar */}
-            <div className="lg:col-span-1">
-              <div
-                className="sticky top-8"
-              >
-                {/* Pricing */}
-                <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6 shadow-sm">
-                  <h3 className="text-xl font-semibold text-foreground mb-4">Pricing</h3>
-
+            <aside className="lg:col-span-1">
+              <div className="space-y-6 lg:sticky lg:top-28">
+                <div className="rounded-sm border border-gold/40 bg-charcoal p-6" data-reveal>
+                  <h3 className="mb-5 text-xs font-semibold uppercase tracking-[0.3em] text-gold">Tickets</h3>
                   {event.price?.isFree ? (
-                    <div className="text-2xl font-bold text-green-600 mb-4">
-                      Free Event
-                    </div>
+                    <p className="mb-6 font-display text-5xl tracking-wide text-white">Free event</p>
                   ) : (
-                    <div className="mb-4">
-                      <div className="text-2xl font-bold text-foreground">
+                    <div className="mb-6">
+                      <p className="font-display text-5xl tracking-wide text-white">
                         £{event.price?.min}
                         {event.price?.max && event.price.max !== event.price.min && (
-                          <span className="text-lg text-gray-500"> - £{event.price.max}</span>
+                          <span className="text-3xl text-white/50"> – £{event.price.max}</span>
                         )}
-                      </div>
-                      <p className="text-sm text-gray-500">
-                        {event.price?.currency} per ticket
                       </p>
+                      <p className="mt-1 text-xs uppercase tracking-[0.2em] text-white/45">{event.price?.currency} per ticket</p>
                     </div>
                   )}
 
@@ -285,72 +280,54 @@ export default function EventDetailPage() {
                     const onSale = tickets.ticket_types.filter((t) => t.on_sale);
                     const from = onSale.length ? Math.min(...onSale.map((t) => t.price_cents)) : null;
                     return onSale.length > 0 ? (
-                      <Link href={`/events/${event.id}/tickets`}>
-                        <Button className="w-full bg-gold hover:bg-gold/90 text-white">
-                          <Ticket className="h-4 w-4 mr-2" />
-                          Buy tickets{from !== null && from > 0 ? ` from ${formatPrice(from, onSale[0].currency)}` : ""}
-                        </Button>
+                      <Link href={`/events/${event.id}/tickets`} className={`${pillClass("solid")} w-full`}>
+                        <Ticket className="h-4 w-4" aria-hidden="true" />
+                        Buy tickets{from !== null && from > 0 ? ` from ${formatPrice(from, onSale[0].currency)}` : ""}
                       </Link>
                     ) : (
-                      <p className="text-center text-sm text-gray-500">
+                      <p className="text-center text-sm text-white/55">
                         {tickets.ticket_types.find((t) => t.note)?.note ?? "Tickets aren't on sale"}
                       </p>
                     );
                   })() : event.ticketsUrl && event.status === 'upcoming' && (
-                    <a href={event.ticketsUrl} target="_blank" rel="noopener noreferrer">
-                      <Button className="w-full bg-gold hover:bg-gold/90 text-white">
-                        <Ticket className="h-4 w-4 mr-2" />
-                        Get Tickets
-                        <ExternalLink className="h-4 w-4 ml-2" />
-                      </Button>
+                    <a href={event.ticketsUrl} target="_blank" rel="noopener noreferrer" className={`${pillClass("solid")} w-full`}>
+                      <Ticket className="h-4 w-4" aria-hidden="true" />
+                      Get Tickets
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
                     </a>
                   )}
                 </div>
 
-                {/* Venue Details */}
-                <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6 shadow-sm">
-                  <h3 className="text-xl font-semibold text-foreground mb-4">Venue Information</h3>
+                <Panel label="Venue">
+                  <p className="font-display text-3xl tracking-wide text-white">{event.venue.name}</p>
+                  <p className="mt-2 text-sm text-white/60">
+                    {event.venue.address}
+                    <br />
+                    {event.venue.city}, {event.venue.country}
+                  </p>
+                  {event.venue.capacity && (
+                    <p className="mt-4 text-xs uppercase tracking-[0.2em] text-white/45">
+                      Capacity <span className="text-white/85">{event.venue.capacity.toLocaleString("en-GB")}</span>
+                    </p>
+                  )}
+                  {event.venue.website && (
+                    <a
+                      href={event.venue.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 inline-flex items-center gap-1.5 text-sm text-gold hover:underline"
+                    >
+                      <Globe className="h-4 w-4" aria-hidden="true" />
+                      Visit venue website
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </Panel>
 
-                  <div className="space-y-3">
-                    <div>
-                      <p className="font-semibold text-foreground">{event.venue.name}</p>
-                      <p className="text-sm text-gray-600">
-                        {event.venue.address}<br />
-                        {event.venue.city}, {event.venue.country}
-                      </p>
-                    </div>
-
-                    {event.venue.capacity && (
-                      <div>
-                        <p className="text-sm text-gray-500">Capacity</p>
-                        <p className="font-semibold text-foreground">
-                          {event.venue.capacity.toLocaleString()} people
-                        </p>
-                      </div>
-                    )}
-
-                    {event.venue.website && (
-                      <a
-                        href={event.venue.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center text-gold hover:underline text-sm"
-                      >
-                        <Globe className="h-4 w-4 mr-1" />
-                        Visit Venue Website
-                        <ExternalLink className="h-4 w-4 ml-1" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-
-                {/* Share */}
-                <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
-                  <h3 className="text-xl font-semibold text-foreground mb-4">Share Event</h3>
-
-                  <Button
-                    variant="outline"
-                    className="w-full border-gold text-gold hover:bg-gold hover:text-white"
+                <Panel label="Share">
+                  <button
+                    type="button"
+                    className={`${pillClass("outline")} w-full`}
                     onClick={() => {
                       if (navigator.share) {
                         navigator.share({
@@ -364,121 +341,99 @@ export default function EventDetailPage() {
                       }
                     }}
                   >
-                    <Share2 className="h-4 w-4 mr-2" />
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
                     Share Event
-                  </Button>
-                </div>
+                  </button>
+                </Panel>
               </div>
-            </div>
+            </aside>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Featured Talent */}
-      {talent && (
-        <section className="py-16 bg-gray-50">
-          <div className="container px-4 mx-auto">
-            <h2 className="text-3xl font-bold text-foreground mb-8">Featured Talent</h2>
-
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <div className="flex flex-col md:flex-row gap-6">
-                <div className="relative w-full md:w-48 h-48 rounded-lg overflow-hidden">
+        {/* Featured Talent */}
+        {talent && (
+          <section className="border-t border-white/10 py-20 md:py-28">
+            <div className="container mx-auto px-4">
+              <p className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+                On the bill
+              </p>
+              <h2 className="vt-glow mb-12 font-display text-5xl leading-[0.92] tracking-wide sm:text-6xl">
+                Featured <span className="text-gold">talent</span>
+              </h2>
+              <Link
+                href={`/talents/${talent.id}`}
+                className="group grid gap-8 md:grid-cols-[280px_1fr] md:items-center"
+                data-reveal
+              >
+                <div className="relative aspect-[3/4] overflow-hidden rounded-sm bg-charcoal">
                   <Image
+                    referrerPolicy="no-referrer"
                     src={talent.imageSrc}
                     alt={talent.name}
                     fill
-                    className="object-cover"
+                    sizes="(max-width: 768px) 100vw, 280px"
+                    className="object-cover grayscale-[30%] transition duration-700 group-hover:scale-[1.04] group-hover:grayscale-0"
                   />
                 </div>
-
-                <div className="flex-1">
-                  <h3 className="text-2xl font-semibold text-foreground mb-2">{talent.name}</h3>
-                  <p className="text-gold font-medium mb-3">{talent.profession}</p>
-                  <p className="text-gray-600 mb-4 line-clamp-3">{talent.bio}</p>
-
-                  <Link href={`/talents/${talent.id}`}>
-                    <Button variant="outline" className="border-gold text-gold hover:bg-gold hover:text-white">
-                      View Full Profile
-                    </Button>
-                  </Link>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold">{talent.profession}</p>
+                  <h3 className="mt-3 font-display text-6xl leading-none tracking-wide text-white transition-colors group-hover:text-gold">
+                    {talent.name}
+                  </h3>
+                  <p className="mt-5 line-clamp-3 max-w-2xl text-white/60">{talent.bio}</p>
+                  <span className={`${pillClass("outline")} mt-8`}>View full profile</span>
                 </div>
-              </div>
+              </Link>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {/* Related Events */}
-      {relatedEvents.length > 0 && (
-        <section className="py-16 bg-white">
-          <div className="container px-4 mx-auto">
-            <h2 className="text-3xl font-bold text-foreground mb-8">
-              More {event.type} Events
-            </h2>
+        {/* Related Events */}
+        {relatedEvents.length > 0 && (
+          <section className="border-t border-white/10 py-20 md:py-28">
+            <div className="container mx-auto px-4">
+              <p className="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+                More like this
+              </p>
+              <h2 className="vt-glow mb-12 font-display text-5xl leading-[0.92] tracking-wide sm:text-6xl">
+                More {event.type} <span className="text-gold">events</span>
+              </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {relatedEvents.map((relatedEvent) => {
-                const relatedTalent = talents.get(relatedEvent.talentIds[0]);
-
-                return (
-                  <Link key={relatedEvent.id} href={`/events/${relatedEvent.id}`}>
-                    <div className="bg-white rounded-lg shadow border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow">
-                      <div className="relative h-32 w-full">
-                        <Image
-                          src={relatedEvent.imageSrc}
-                          alt={relatedEvent.title}
-                          fill
-                          className="object-cover"
-                        />
-                      </div>
-
-                      <div className="p-4">
-                        <h4 className="font-semibold text-foreground mb-1 line-clamp-1">
-                          {relatedEvent.title}
-                        </h4>
-
-                        {relatedTalent && (
-                          <p className="text-sm text-gold mb-2">
-                            {relatedTalent.name}
-                          </p>
-                        )}
-
-                        <p className="text-xs text-gray-500">
+              <ul className="grid grid-cols-1 gap-8 md:grid-cols-3" data-reveal-group>
+                {relatedEvents.map((relatedEvent) => {
+                  const relatedTalent = talents.get(relatedEvent.talentIds[0]);
+                  return (
+                    <li key={relatedEvent.id}>
+                      <Link href={`/events/${relatedEvent.id}`} className="group block">
+                        <div className="relative aspect-[16/10] overflow-hidden rounded-sm bg-charcoal">
+                          <Image
+                            referrerPolicy="no-referrer"
+                            src={relatedEvent.imageSrc}
+                            alt={relatedEvent.title}
+                            fill
+                            sizes="(max-width: 768px) 100vw, 33vw"
+                            className="object-cover grayscale-[30%] transition duration-700 group-hover:scale-[1.04] group-hover:grayscale-0"
+                          />
+                        </div>
+                        <p className="mt-4 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
                           {formatEventDate(relatedEvent.date)}
                         </p>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
+                        <h3 className="mt-2 line-clamp-1 font-display text-3xl tracking-wide text-white transition-colors group-hover:text-gold">
+                          {relatedEvent.title}
+                        </h3>
+                        {relatedTalent && <p className="mt-1 text-sm text-white/60">{relatedTalent.name}</p>}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
+      </div>
 
-      {/* Contact CTA */}
-      <section className="py-16 bg-gold text-white">
-        <div className="container px-4 mx-auto text-center">
-          <h2 className="text-3xl font-bold mb-4">Interested in booking our talent?</h2>
-          <p className="text-xl mb-8 opacity-90 max-w-2xl mx-auto">
-            Contact us to discuss custom events, private performances, and collaboration opportunities.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/contact">
-              <Button className="bg-white text-gold hover:bg-gray-100">
-                <Mail className="h-4 w-4 mr-2" />
-                Get in Touch
-              </Button>
-            </Link>
-            <a href="tel:+1234567890">
-              <Button variant="outline" className="border-white text-white hover:bg-white hover:text-gold">
-                <Phone className="h-4 w-4 mr-2" />
-                Call Us
-              </Button>
-            </a>
-          </div>
-        </div>
-      </section>
+      {/* Same ending as the home page: the ways to reach us */}
+      <Closing />
     </MainLayout>
   );
 }

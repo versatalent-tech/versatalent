@@ -1,6 +1,6 @@
 "use client";
 
-import { SectionHeading } from "@/components/home/cinematic/SectionHeading";
+import { SectionHeading, pillClass } from "@/components/home/cinematic/SectionHeading";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Instagram } from "lucide-react";
@@ -40,7 +40,7 @@ export function InstagramSection(props: InstagramSectionProps) {
         <div key={post.id} className="w-[326px] max-w-[85vw] shrink-0 snap-start space-y-2">
           <InstagramEmbed permalink={post.permalink} />
           {props.homepage && (
-            <p className="text-sm text-center text-gray-600">
+            <p className="text-sm text-center text-white/60">
               {post.talent ? (
                 <Link href={`/talents/${post.talent.id}`} className="hover:text-gold">
                   {post.talent.name}
@@ -80,25 +80,32 @@ export function InstagramSection(props: InstagramSectionProps) {
   }
 
   return (
-    <div className="mb-8">
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <h2 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Instagram className="h-6 w-6 text-gold" />
-          On Instagram
-        </h2>
-        {props.instagramUrl && (
-          <a
-            href={props.instagramUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm text-gray-600 hover:text-gold"
-          >
-            Follow on Instagram
-          </a>
-        )}
+    <section aria-labelledby="talent-instagram-heading" className="border-t border-white/10 py-20 md:py-28">
+      <div className="container mx-auto px-4">
+        <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <p className="mb-5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-gold" data-reveal>
+              <Instagram className="h-4 w-4" aria-hidden="true" />
+              Latest posts
+            </p>
+            <h2 id="talent-instagram-heading" className="vt-glow font-display text-5xl leading-[0.92] tracking-wide text-white sm:text-6xl">
+              On <span className="text-gold">Instagram</span>
+            </h2>
+          </div>
+          {props.instagramUrl && (
+            <a
+              href={props.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={pillClass("outline")}
+            >
+              Follow on Instagram
+            </a>
+          )}
+        </div>
+        {row}
       </div>
-      {row}
-    </div>
+    </section>
   );
 }
 
