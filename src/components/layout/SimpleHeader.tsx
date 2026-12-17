@@ -42,7 +42,7 @@ export function SimpleHeader() {
             </span>
           </Link>
           {inAdmin && (
-            <span className="ml-4 hidden items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.3em] text-gold sm:flex">
+            <span className="ml-4 hidden items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.3em] text-gold sm:flex lg:hidden xl:flex">
               <span className="h-px w-6 bg-gold" aria-hidden="true" />
               Team
             </span>
