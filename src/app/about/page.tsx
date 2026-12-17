@@ -1,7 +1,14 @@
 import { MainLayout } from "@/components/layout/MainLayout";
+import { pageMetadata } from "@/lib/seo";
 import { PageIntro } from "@/components/cinematic/PageIntro";
 import { SectionHeading } from "@/components/home/cinematic/SectionHeading";
 import { Closing } from "@/components/home/cinematic/Closing";
+
+export const metadata = pageMetadata({
+  title: "About VersaTalent | Talent Agency in Leeds",
+  description: "VersaTalent discovers, develops and promotes exceptional talent across music, sport, fashion, acting and food, from Leeds to the UK and beyond.",
+  path: "/about",
+});
 
 const VALUES = [
   { title: "Authenticity", text: "We encourage our talent to embrace what makes them unique, and we represent them with honesty and transparency." },

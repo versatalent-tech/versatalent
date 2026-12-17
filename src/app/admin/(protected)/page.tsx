@@ -358,7 +358,7 @@ function ScopedView({
         )}
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-2">
+      <section className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         <NextBookingsCard bookings={bookings} />
         <UpcomingEventsCard events={summary.upcoming_events} linkToAll={false} />
       </section>
@@ -541,7 +541,7 @@ export default function AdminPage() {
                 </section>
 
                 {/* Upcoming events + recent orders */}
-                <section className="grid gap-6 lg:grid-cols-2">
+                <section className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
                   <NextBookingsCard bookings={summary.upcoming_bookings} />
                   <UpcomingEventsCard events={summary.upcoming_events} linkToAll />
 

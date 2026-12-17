@@ -1,0 +1,325 @@
+/* ----------------------------------------------------------------------------
+ * Admin theme: the website's look (black, charcoal, champagne gold, Bebas Neue
+ * headings) for every page under /admin, without touching the public site.
+ *
+ * src/app/admin/layout.tsx wraps the admin in .vt-admin. Rules are keyed on
+ * body:has(.vt-admin) so dialogs, drop-downs and toasts (rendered at the end of
+ * <body>) get the theme too. The admin pages were written for a light theme, so
+ * the second half maps their light utility classes (white cards, grey text,
+ * pastel status boxes) to dark equivalents.
+ *
+ * Opt out: put .vt-light on anything that should stay paper-white on screen
+ * (printable sheets). Everything is screen-only, so printing stays light.
+ * ------------------------------------------------------------------------- */
+@media screen {
+  body:has(.vt-admin) {
+    --background: 0 0% 0%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 8%;
+    --card-foreground: 0 0% 96%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 46 65% 52%;
+    --primary-foreground: 0 0% 0%;
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 64%;
+    --accent: 0 0% 15%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 4 72% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 17%;
+    --input: 0 0% 22%;
+    --ring: 46 65% 52%;
+    background-color: #000;
+    color: hsl(0 0% 92%);
+    color-scheme: dark;
+  }
+
+  /* Headings: Bebas Neue, as on the website */
+  body:has(.vt-admin) main h1:not(.vt-light *) {
+    font-family: var(--font-display), Impact, sans-serif;
+    font-weight: 400;
+    letter-spacing: .02em;
+    line-height: .95;
+    font-size: clamp(2.6rem, 5vw, 4rem);
+  }
+  body:has(.vt-admin) main h2:not(.vt-light *),
+  body:has(.vt-admin) [role="dialog"] h2 {
+    font-family: var(--font-display), Impact, sans-serif;
+    font-weight: 400;
+    letter-spacing: .03em;
+    line-height: 1;
+  }
+  body:has(.vt-admin) main h2:not(.vt-light *) { font-size: max(1.75rem, 1em); }
+  body:has(.vt-admin) [role="dialog"] h2 { font-size: 1.9rem; }
+
+  /* Title bands: black with the website's gold glow */
+  body:has(.vt-admin) main section[class*="from-black"][class*="via-gray-900"] {
+    background: radial-gradient(55% 120% at 85% 0%, rgba(212,175,55,.16), transparent 70%), #000;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+
+  /* Cards and form controls */
+  body:has(.vt-admin) .shadow-sm:not(.vt-light *),
+  body:has(.vt-admin) .shadow:not(.vt-light *),
+  body:has(.vt-admin) .shadow-md:not(.vt-light *) { box-shadow: none; }
+  body:has(.vt-admin) main :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.vt-light *) {
+    background-color: rgba(255,255,255,.04);
+    color: #fff;
+    border-color: rgba(255,255,255,.18);
+  }
+  body:has(.vt-admin) main :is(input, textarea)::placeholder { color: rgba(255,255,255,.38); }
+  body:has(.vt-admin) select option { background: #141414; color: #fff; }
+  body:has(.vt-admin) :is(input, select, textarea):focus-visible { border-color: #D4AF37; outline-color: #D4AF37; }
+  body:has(.vt-admin) code:not(.vt-light *) { color: #e9d48a; }
+
+  /* Black pill buttons (active filters) become the website's solid white pill */
+  body:has(.vt-admin) main :is(button, a)[class*="rounded-full"].bg-black:not(.vt-light *) { background-color: #fff; color: #000; border-color: #fff; }
+
+  /* ---- Light utility classes used by the admin pages, mapped to dark ---- */
+  body:has(.vt-admin) .bg-white:not(.vt-light, .vt-light *) { background-color: #141414; }
+  body:has(.vt-admin) .bg-gray-50:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-slate-50:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-neutral-50:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-zinc-50:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.03); }
+  body:has(.vt-admin) .bg-gray-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-slate-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-neutral-100:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.06); }
+  body:has(.vt-admin) .bg-gray-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-slate-200:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.1); }
+  body:has(.vt-admin) .bg-gray-300:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.16); }
+  body:has(.vt-admin) .bg-gray-400:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.26); }
+  body:has(.vt-admin) .hover\:bg-gray-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-slate-50:hover:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.05); }
+  body:has(.vt-admin) .hover\:bg-gray-100:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-slate-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.08); }
+  body:has(.vt-admin) .hover\:bg-gray-200:hover:not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.12); }
+  body:has(.vt-admin) .bg-white\/80:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-white\/90:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .bg-white\/95:not(.vt-light, .vt-light *) { background-color: rgba(20,20,20,.9); }
+  body:has(.vt-admin) .text-black:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: #fff; }
+  body:has(.vt-admin) .text-gray-900:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: rgba(255,255,255,.95); }
+  body:has(.vt-admin) .text-slate-900:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: rgba(255,255,255,.95); }
+  body:has(.vt-admin) .text-gray-800:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: rgba(255,255,255,.9); }
+  body:has(.vt-admin) .text-gray-700:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: rgba(255,255,255,.8); }
+  body:has(.vt-admin) .text-gray-600:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: rgba(255,255,255,.68); }
+  body:has(.vt-admin) .text-gray-500:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: rgba(255,255,255,.58); }
+  body:has(.vt-admin) .text-slate-500:not(.bg-gold):not(.bg-yellow-400):not(.bg-amber-400):not(.vt-light, .vt-light *) { color: rgba(255,255,255,.58); }
+  body:has(.vt-admin) main .hover\:text-black:hover:not([class*="hover:bg-white"]):not(.vt-light, .vt-light *),
+  body:has(.vt-admin) main .hover\:text-gray-900:hover:not([class*="hover:bg-white"]):not(.vt-light, .vt-light *) { color: #fff; }
+  body:has(.vt-admin) .border-gray-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-gray-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-slate-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-neutral-200:not(.vt-light, .vt-light *) { border-color: rgba(255,255,255,.1); }
+  body:has(.vt-admin) .border-gray-300:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-slate-300:not(.vt-light, .vt-light *) { border-color: rgba(255,255,255,.18); }
+  body:has(.vt-admin) main .border-black:not(.vt-light, .vt-light *) { border-color: rgba(255,255,255,.7); }
+  body:has(.vt-admin) .divide-gray-100:not(.vt-light, .vt-light *) > :not([hidden]) ~ :not([hidden]) { border-color: rgba(255,255,255,.1); }
+  body:has(.vt-admin) .divide-gray-200:not(.vt-light, .vt-light *) > :not([hidden]) ~ :not([hidden]) { border-color: rgba(255,255,255,.1); }
+  body:has(.vt-admin) .bg-red-50:not(.vt-light, .vt-light *) { background-color: rgba(239,68,68,.1); }
+  body:has(.vt-admin) .bg-red-100:not(.vt-light, .vt-light *) { background-color: rgba(239,68,68,.17); }
+  body:has(.vt-admin) .hover\:bg-red-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-red-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(239,68,68,.2); }
+  body:has(.vt-admin) .text-red-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-red-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-red-900:not(.vt-light, .vt-light *) { color: #f3a59b; }
+  body:has(.vt-admin) .text-red-600:not(.vt-light, .vt-light *) { color: #f08a7e; }
+  body:has(.vt-admin) .hover\:text-red-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-red-800:hover:not(.vt-light, .vt-light *) { color: #f3a59b; }
+  body:has(.vt-admin) .border-red-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-red-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-red-300:not(.vt-light, .vt-light *) { border-color: rgba(239,68,68,.35); }
+  body:has(.vt-admin) .bg-rose-50:not(.vt-light, .vt-light *) { background-color: rgba(244,63,94,.1); }
+  body:has(.vt-admin) .bg-rose-100:not(.vt-light, .vt-light *) { background-color: rgba(244,63,94,.17); }
+  body:has(.vt-admin) .hover\:bg-rose-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-rose-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(244,63,94,.2); }
+  body:has(.vt-admin) .text-rose-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-rose-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-rose-900:not(.vt-light, .vt-light *) { color: #f6a3b3; }
+  body:has(.vt-admin) .text-rose-600:not(.vt-light, .vt-light *) { color: #f2869b; }
+  body:has(.vt-admin) .hover\:text-rose-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-rose-800:hover:not(.vt-light, .vt-light *) { color: #f6a3b3; }
+  body:has(.vt-admin) .border-rose-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-rose-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-rose-300:not(.vt-light, .vt-light *) { border-color: rgba(244,63,94,.35); }
+  body:has(.vt-admin) .bg-green-50:not(.vt-light, .vt-light *) { background-color: rgba(34,197,94,.1); }
+  body:has(.vt-admin) .bg-green-100:not(.vt-light, .vt-light *) { background-color: rgba(34,197,94,.17); }
+  body:has(.vt-admin) .hover\:bg-green-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-green-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(34,197,94,.2); }
+  body:has(.vt-admin) .text-green-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-green-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-green-900:not(.vt-light, .vt-light *) { color: #93d9a7; }
+  body:has(.vt-admin) .text-green-600:not(.vt-light, .vt-light *) { color: #6cc888; }
+  body:has(.vt-admin) .hover\:text-green-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-green-800:hover:not(.vt-light, .vt-light *) { color: #93d9a7; }
+  body:has(.vt-admin) .border-green-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-green-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-green-300:not(.vt-light, .vt-light *) { border-color: rgba(34,197,94,.35); }
+  body:has(.vt-admin) .bg-emerald-50:not(.vt-light, .vt-light *) { background-color: rgba(16,185,129,.1); }
+  body:has(.vt-admin) .bg-emerald-100:not(.vt-light, .vt-light *) { background-color: rgba(16,185,129,.17); }
+  body:has(.vt-admin) .hover\:bg-emerald-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-emerald-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(16,185,129,.2); }
+  body:has(.vt-admin) .text-emerald-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-emerald-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-emerald-900:not(.vt-light, .vt-light *) { color: #86dbbb; }
+  body:has(.vt-admin) .text-emerald-600:not(.vt-light, .vt-light *) { color: #5ccb9f; }
+  body:has(.vt-admin) .hover\:text-emerald-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-emerald-800:hover:not(.vt-light, .vt-light *) { color: #86dbbb; }
+  body:has(.vt-admin) .border-emerald-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-emerald-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-emerald-300:not(.vt-light, .vt-light *) { border-color: rgba(16,185,129,.35); }
+  body:has(.vt-admin) .bg-amber-50:not(.vt-light, .vt-light *) { background-color: rgba(245,158,11,.1); }
+  body:has(.vt-admin) .bg-amber-100:not(.vt-light, .vt-light *) { background-color: rgba(245,158,11,.17); }
+  body:has(.vt-admin) .hover\:bg-amber-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-amber-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(245,158,11,.2); }
+  body:has(.vt-admin) .text-amber-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-amber-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-amber-900:not(.vt-light, .vt-light *) { color: #f3cd72; }
+  body:has(.vt-admin) .text-amber-600:not(.vt-light, .vt-light *) { color: #efbb4a; }
+  body:has(.vt-admin) .hover\:text-amber-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-amber-800:hover:not(.vt-light, .vt-light *) { color: #f3cd72; }
+  body:has(.vt-admin) .border-amber-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-amber-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-amber-300:not(.vt-light, .vt-light *) { border-color: rgba(245,158,11,.35); }
+  body:has(.vt-admin) .bg-yellow-50:not(.vt-light, .vt-light *) { background-color: rgba(234,179,8,.1); }
+  body:has(.vt-admin) .bg-yellow-100:not(.vt-light, .vt-light *) { background-color: rgba(234,179,8,.17); }
+  body:has(.vt-admin) .hover\:bg-yellow-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-yellow-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(234,179,8,.2); }
+  body:has(.vt-admin) .text-yellow-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-yellow-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-yellow-900:not(.vt-light, .vt-light *) { color: #f1d574; }
+  body:has(.vt-admin) .text-yellow-600:not(.vt-light, .vt-light *) { color: #ebc54c; }
+  body:has(.vt-admin) .hover\:text-yellow-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-yellow-800:hover:not(.vt-light, .vt-light *) { color: #f1d574; }
+  body:has(.vt-admin) .border-yellow-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-yellow-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-yellow-300:not(.vt-light, .vt-light *) { border-color: rgba(234,179,8,.35); }
+  body:has(.vt-admin) .bg-orange-50:not(.vt-light, .vt-light *) { background-color: rgba(249,115,22,.1); }
+  body:has(.vt-admin) .bg-orange-100:not(.vt-light, .vt-light *) { background-color: rgba(249,115,22,.17); }
+  body:has(.vt-admin) .hover\:bg-orange-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-orange-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(249,115,22,.2); }
+  body:has(.vt-admin) .text-orange-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-orange-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-orange-900:not(.vt-light, .vt-light *) { color: #f7b483; }
+  body:has(.vt-admin) .text-orange-600:not(.vt-light, .vt-light *) { color: #f39a5c; }
+  body:has(.vt-admin) .hover\:text-orange-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-orange-800:hover:not(.vt-light, .vt-light *) { color: #f7b483; }
+  body:has(.vt-admin) .border-orange-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-orange-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-orange-300:not(.vt-light, .vt-light *) { border-color: rgba(249,115,22,.35); }
+  body:has(.vt-admin) .bg-blue-50:not(.vt-light, .vt-light *) { background-color: rgba(59,130,246,.1); }
+  body:has(.vt-admin) .bg-blue-100:not(.vt-light, .vt-light *) { background-color: rgba(59,130,246,.17); }
+  body:has(.vt-admin) .hover\:bg-blue-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-blue-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(59,130,246,.2); }
+  body:has(.vt-admin) .text-blue-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-blue-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-blue-900:not(.vt-light, .vt-light *) { color: #a3c4fa; }
+  body:has(.vt-admin) .text-blue-600:not(.vt-light, .vt-light *) { color: #7eaaf6; }
+  body:has(.vt-admin) .hover\:text-blue-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-blue-800:hover:not(.vt-light, .vt-light *) { color: #a3c4fa; }
+  body:has(.vt-admin) .border-blue-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-blue-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-blue-300:not(.vt-light, .vt-light *) { border-color: rgba(59,130,246,.35); }
+  body:has(.vt-admin) .bg-sky-50:not(.vt-light, .vt-light *) { background-color: rgba(14,165,233,.1); }
+  body:has(.vt-admin) .bg-sky-100:not(.vt-light, .vt-light *) { background-color: rgba(14,165,233,.17); }
+  body:has(.vt-admin) .hover\:bg-sky-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-sky-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(14,165,233,.2); }
+  body:has(.vt-admin) .text-sky-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-sky-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-sky-900:not(.vt-light, .vt-light *) { color: #93d3f3; }
+  body:has(.vt-admin) .text-sky-600:not(.vt-light, .vt-light *) { color: #62bdeb; }
+  body:has(.vt-admin) .hover\:text-sky-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-sky-800:hover:not(.vt-light, .vt-light *) { color: #93d3f3; }
+  body:has(.vt-admin) .border-sky-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-sky-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-sky-300:not(.vt-light, .vt-light *) { border-color: rgba(14,165,233,.35); }
+  body:has(.vt-admin) .bg-indigo-50:not(.vt-light, .vt-light *) { background-color: rgba(99,102,241,.1); }
+  body:has(.vt-admin) .bg-indigo-100:not(.vt-light, .vt-light *) { background-color: rgba(99,102,241,.17); }
+  body:has(.vt-admin) .hover\:bg-indigo-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-indigo-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(99,102,241,.2); }
+  body:has(.vt-admin) .text-indigo-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-indigo-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-indigo-900:not(.vt-light, .vt-light *) { color: #b4b6fa; }
+  body:has(.vt-admin) .text-indigo-600:not(.vt-light, .vt-light *) { color: #9496f5; }
+  body:has(.vt-admin) .hover\:text-indigo-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-indigo-800:hover:not(.vt-light, .vt-light *) { color: #b4b6fa; }
+  body:has(.vt-admin) .border-indigo-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-indigo-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-indigo-300:not(.vt-light, .vt-light *) { border-color: rgba(99,102,241,.35); }
+  body:has(.vt-admin) .bg-purple-50:not(.vt-light, .vt-light *) { background-color: rgba(168,85,247,.1); }
+  body:has(.vt-admin) .bg-purple-100:not(.vt-light, .vt-light *) { background-color: rgba(168,85,247,.17); }
+  body:has(.vt-admin) .hover\:bg-purple-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-purple-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(168,85,247,.2); }
+  body:has(.vt-admin) .text-purple-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-purple-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-purple-900:not(.vt-light, .vt-light *) { color: #d2abfb; }
+  body:has(.vt-admin) .text-purple-600:not(.vt-light, .vt-light *) { color: #bb85f8; }
+  body:has(.vt-admin) .hover\:text-purple-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-purple-800:hover:not(.vt-light, .vt-light *) { color: #d2abfb; }
+  body:has(.vt-admin) .border-purple-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-purple-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-purple-300:not(.vt-light, .vt-light *) { border-color: rgba(168,85,247,.35); }
+  body:has(.vt-admin) .bg-violet-50:not(.vt-light, .vt-light *) { background-color: rgba(139,92,246,.1); }
+  body:has(.vt-admin) .bg-violet-100:not(.vt-light, .vt-light *) { background-color: rgba(139,92,246,.17); }
+  body:has(.vt-admin) .hover\:bg-violet-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-violet-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(139,92,246,.2); }
+  body:has(.vt-admin) .text-violet-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-violet-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-violet-900:not(.vt-light, .vt-light *) { color: #c3adfb; }
+  body:has(.vt-admin) .text-violet-600:not(.vt-light, .vt-light *) { color: #a88bf8; }
+  body:has(.vt-admin) .hover\:text-violet-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-violet-800:hover:not(.vt-light, .vt-light *) { color: #c3adfb; }
+  body:has(.vt-admin) .border-violet-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-violet-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-violet-300:not(.vt-light, .vt-light *) { border-color: rgba(139,92,246,.35); }
+  body:has(.vt-admin) .bg-pink-50:not(.vt-light, .vt-light *) { background-color: rgba(236,72,153,.1); }
+  body:has(.vt-admin) .bg-pink-100:not(.vt-light, .vt-light *) { background-color: rgba(236,72,153,.17); }
+  body:has(.vt-admin) .hover\:bg-pink-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-pink-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(236,72,153,.2); }
+  body:has(.vt-admin) .text-pink-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-pink-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-pink-900:not(.vt-light, .vt-light *) { color: #f5aacd; }
+  body:has(.vt-admin) .text-pink-600:not(.vt-light, .vt-light *) { color: #ef85b6; }
+  body:has(.vt-admin) .hover\:text-pink-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-pink-800:hover:not(.vt-light, .vt-light *) { color: #f5aacd; }
+  body:has(.vt-admin) .border-pink-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-pink-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-pink-300:not(.vt-light, .vt-light *) { border-color: rgba(236,72,153,.35); }
+  body:has(.vt-admin) .bg-teal-50:not(.vt-light, .vt-light *) { background-color: rgba(20,184,166,.1); }
+  body:has(.vt-admin) .bg-teal-100:not(.vt-light, .vt-light *) { background-color: rgba(20,184,166,.17); }
+  body:has(.vt-admin) .hover\:bg-teal-50:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:bg-teal-100:hover:not(.vt-light, .vt-light *) { background-color: rgba(20,184,166,.2); }
+  body:has(.vt-admin) .text-teal-700:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-teal-800:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .text-teal-900:not(.vt-light, .vt-light *) { color: #85dbd0; }
+  body:has(.vt-admin) .text-teal-600:not(.vt-light, .vt-light *) { color: #56c9ba; }
+  body:has(.vt-admin) .hover\:text-teal-700:hover:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .hover\:text-teal-800:hover:not(.vt-light, .vt-light *) { color: #85dbd0; }
+  body:has(.vt-admin) .border-teal-100:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-teal-200:not(.vt-light, .vt-light *),
+  body:has(.vt-admin) .border-teal-300:not(.vt-light, .vt-light *) { border-color: rgba(20,184,166,.35); }
+
+  /* Gold buttons: black text on gold, as on the website */
+  body:has(.vt-admin) :is(.bg-gold, .bg-primary):not(.vt-light *) { color: #000; }
+  body:has(.vt-admin) :is(.bg-gold, .bg-primary):not(.vt-light *) svg { color: #000; }
+
+  /* See-through light tints (bg-gray-50/70, bg-white/80, bg-red-50/40...) */
+  body:has(.vt-admin) :is([class*=" bg-gray-50/"], [class^="bg-gray-50/"], [class*=" bg-gray-100/"], [class^="bg-gray-100/"], [class*=" bg-gray-200/"], [class^="bg-gray-200/"], [class*=" bg-slate-50/"], [class*=" bg-slate-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(255,255,255,.04); }
+  body:has(.vt-admin) :is([class*=" bg-white/50"], [class*=" bg-white/60"], [class*=" bg-white/70"], [class*=" bg-white/80"], [class*=" bg-white/90"], [class*=" bg-white/95"], [class^="bg-white/50"], [class^="bg-white/60"], [class^="bg-white/70"], [class^="bg-white/80"], [class^="bg-white/90"], [class^="bg-white/95"]):not(.vt-light, .vt-light *) { background-color: rgba(20,20,20,.9); }
+  body:has(.vt-admin) :is([class*=" bg-red-50/"], [class^="bg-red-50/"], [class*=" bg-red-100/"], [class^="bg-red-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(239,68,68,.08); }
+  body:has(.vt-admin) :is([class*=" bg-rose-50/"], [class^="bg-rose-50/"], [class*=" bg-rose-100/"], [class^="bg-rose-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(244,63,94,.08); }
+  body:has(.vt-admin) :is([class*=" bg-green-50/"], [class^="bg-green-50/"], [class*=" bg-green-100/"], [class^="bg-green-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(34,197,94,.08); }
+  body:has(.vt-admin) :is([class*=" bg-emerald-50/"], [class^="bg-emerald-50/"], [class*=" bg-emerald-100/"], [class^="bg-emerald-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(16,185,129,.08); }
+  body:has(.vt-admin) :is([class*=" bg-amber-50/"], [class^="bg-amber-50/"], [class*=" bg-amber-100/"], [class^="bg-amber-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(245,158,11,.08); }
+  body:has(.vt-admin) :is([class*=" bg-yellow-50/"], [class^="bg-yellow-50/"], [class*=" bg-yellow-100/"], [class^="bg-yellow-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(234,179,8,.08); }
+  body:has(.vt-admin) :is([class*=" bg-orange-50/"], [class^="bg-orange-50/"], [class*=" bg-orange-100/"], [class^="bg-orange-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(249,115,22,.08); }
+  body:has(.vt-admin) :is([class*=" bg-blue-50/"], [class^="bg-blue-50/"], [class*=" bg-blue-100/"], [class^="bg-blue-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(59,130,246,.08); }
+  body:has(.vt-admin) :is([class*=" bg-sky-50/"], [class^="bg-sky-50/"], [class*=" bg-sky-100/"], [class^="bg-sky-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(14,165,233,.08); }
+  body:has(.vt-admin) :is([class*=" bg-indigo-50/"], [class^="bg-indigo-50/"], [class*=" bg-indigo-100/"], [class^="bg-indigo-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(99,102,241,.08); }
+  body:has(.vt-admin) :is([class*=" bg-purple-50/"], [class^="bg-purple-50/"], [class*=" bg-purple-100/"], [class^="bg-purple-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(168,85,247,.08); }
+  body:has(.vt-admin) :is([class*=" bg-violet-50/"], [class^="bg-violet-50/"], [class*=" bg-violet-100/"], [class^="bg-violet-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(139,92,246,.08); }
+  body:has(.vt-admin) :is([class*=" bg-pink-50/"], [class^="bg-pink-50/"], [class*=" bg-pink-100/"], [class^="bg-pink-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(236,72,153,.08); }
+  body:has(.vt-admin) :is([class*=" bg-teal-50/"], [class^="bg-teal-50/"], [class*=" bg-teal-100/"], [class^="bg-teal-100/"]):not(.vt-light, .vt-light *) { background-color: rgba(20,184,166,.08); }
+}

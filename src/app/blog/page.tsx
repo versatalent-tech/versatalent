@@ -8,14 +8,16 @@ import { PageIntro } from "@/components/cinematic/PageIntro";
 import { getAllBlogPosts } from "@/lib/db/repositories/blogs";
 import { blogPostHref, formatPostDate } from "@/lib/blog";
 import type { BlogPost } from "@/lib/db/types";
+import { pageMetadata } from "@/lib/seo";
 
 // Newly published posts show up within a minute
 export const revalidate = 60;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Blog | VersaTalent",
   description: "Insights, stories, and news from VersaTalent and our talent.",
-};
+  path: "/blog",
+});
 
 async function getPublishedPosts(): Promise<BlogPost[]> {
   try {

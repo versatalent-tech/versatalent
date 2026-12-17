@@ -11,14 +11,15 @@ import { getReferralConfig } from '@/lib/db/repositories/referrals';
 import { normaliseReferralCode } from '@/lib/referrals/types';
 import { getActiveTierBenefits } from '@/lib/db/repositories/vip-tier-benefits';
 import { getTierSettings } from '@/lib/services/vip-tiers';
+import { pageMetadata } from "@/lib/seo";
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'VIP Membership | VersaTalent',
-  description:
-    'Join the VersaTalent VIP programme: a free NFC membership card, points at every event, and Silver, Gold and Black tier rewards.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: "VIP Membership | VersaTalent",
+  description: "Join the VersaTalent VIP programme: a free NFC membership card, points at every event, and Silver, Gold and Black tier rewards.",
+  path: "/membership",
+});
 
 // Each tier's card face: brushed silver, gold, and black with a gold edge
 const TIERS = [
