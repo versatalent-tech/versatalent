@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VersaTalent website review · 17 December 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --gold:#D4AF37; --char:#1F1F1F; --line:rgba(255,255,255,.1); --mute:rgba(255,255,255,.62); --good:#8fcf9a; --warn:#e8c46a; --bad:#e68a7d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#000; color:#fff; font:15px/1.65 Montserrat, system-ui, sans-serif; }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
+  h1,h2,h3 { font-family:"Bebas Neue", Impact, sans-serif; font-weight:400; letter-spacing:.02em; line-height:.95; margin:0; }
+  h2 { font-size:clamp(40px,6vw,64px); margin-bottom:28px; }
+  h3 { font-size:26px; margin-bottom:10px; }
+  .label { color:var(--gold); font-size:11px; font-weight:600; letter-spacing:.3em; text-transform:uppercase; display:flex; gap:12px; align-items:center; margin-bottom:18px; }
+  .label::before { content:""; width:28px; height:1px; background:var(--gold); }
+  section { padding:72px 0; border-top:1px solid var(--line); }
+  section.alt { background:var(--char); }
+  p { margin:0 0 14px; color:var(--mute); }
+  strong { color:#fff; font-weight:600; }
+  .gold { color:var(--gold); }
+
+  header { position:relative; overflow:hidden; padding:96px 0 72px; background:radial-gradient(60% 80% at 80% 0%, rgba(212,175,55,.18), transparent 70%), #000; }
+  header h1 { font-size:clamp(64px,12vw,150px); }
+  header .meta { margin-top:20px; color:var(--mute); max-width:640px; }
+  .score { display:flex; gap:40px; flex-wrap:wrap; margin-top:44px; align-items:flex-end; }
+  .big { font-family:"Bebas Neue"; font-size:clamp(96px,16vw,168px); line-height:.8; color:var(--gold); }
+  .big small { font-size:.32em; color:var(--mute); }
+  .split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; min-width:280px; flex:1; max-width:520px; }
+  .chip { border:1px solid var(--line); padding:14px 16px; }
+  .chip b { display:block; font-family:"Bebas Neue"; font-size:40px; font-weight:400; line-height:1; }
+  .chip span { font-size:12px; color:var(--mute); }
+
+  .bars { display:grid; gap:12px; }
+  .bar { display:grid; grid-template-columns:220px 1fr 48px; gap:16px; align-items:center; }
+  .bar .name { font-size:14px; }
+  .bar .track { height:8px; background:rgba(255,255,255,.08); position:relative; }
+  .bar .fill { position:absolute; inset:0 auto 0 0; background:var(--gold); }
+  .bar .fill.mid { background:var(--warn); } .bar .fill.low { background:var(--bad); }
+  .bar .val { font-family:"Bebas Neue"; font-size:24px; text-align:right; }
+  .bar .why { grid-column:2 / 4; font-size:12.5px; color:var(--mute); margin-top:-6px; }
+
+  .grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:40px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
+  ul.list { list-style:none; padding:0; margin:0; }
+  ul.list li { padding:14px 0; border-top:1px solid var(--line); color:var(--mute); }
+  ul.list li strong { display:block; margin-bottom:2px; }
+  .tag { display:inline-block; font-size:10.5px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; padding:3px 8px; border:1px solid currentColor; margin-right:8px; vertical-align:2px; }
+  .t-high { color:var(--bad); } .t-med { color:var(--warn); } .t-low { color:var(--good); }
+
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:11px 12px; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--gold); font-size:11px; letter-spacing:.2em; text-transform:uppercase; font-weight:600; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td { color:var(--mute); } td:first-child { color:#fff; }
+  tr.total td { color:#fff; font-weight:600; border-top:1px solid rgba(212,175,55,.5); }
+
+  .card { border:1px solid var(--line); padding:22px; background:rgba(255,255,255,.02); }
+  .card .k { font-family:"Bebas Neue"; font-size:44px; line-height:1; color:var(--gold); }
+  .card .s { font-size:12px; color:var(--mute); }
+  .note { font-size:12.5px; color:var(--mute); border-left:2px solid var(--gold); padding:8px 0 8px 14px; margin-top:18px; }
+  .scen { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
+  .scen .card h3 { margin-bottom:4px; }
+  .scen .card .k { margin:8px 0 14px; }
+  .scen .card table td { padding:7px 0; font-size:13px; }
+  .scen .card table td.num { padding-left:8px; }
+  .meter { height:10px; background:rgba(255,255,255,.08); margin:6px 0 4px; }
+  .meter > div { height:100%; background:var(--gold); }
+  footer { padding:40px 0 64px; color:var(--mute); font-size:12px; border-top:1px solid var(--line); }
+
+  @media (max-width:820px) {
+    .grid2, .grid3, .scen { grid-template-columns:1fr; }
+    .bar { grid-template-columns:1fr 44px; }
+    .bar .track { grid-column:1 / 3; grid-row:2; }
+    .bar .why { grid-column:1 / 3; }
+    table { font-size:13px; }
+    .scroll { overflow-x:auto; }
+    .scroll > table { min-width:560px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="label">Website review · 17 December 2026</div>
+    <h1>VersaTalent,<br><span class="gold">rated</span></h1>
+    <p class="meta">A review of versatalent.netlify.app and the platform behind it: the code, the live site on a phone, and the live business figures (totals only). It covers what's great, what to improve, features to add, and what the systems in place can realistically earn.</p>
+    <div class="score">
+      <div class="big">7.2<small> / 10</small></div>
+      <div class="split">
+        <div class="chip"><b>9.0</b><span>The platform: what's built, how well, how safely</span></div>
+        <div class="chip"><b>4.0</b><span>Commercial readiness: what's actually on sale today</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="label">The verdict</div>
+    <h2>A flagship platform<br>with an empty <span class="gold">shop window</span></h2>
+    <div class="grid2">
+      <div>
+        <p><strong>As software, this is far beyond what an agency of this size usually has.</strong> One custom platform runs the public site, talent management, bookings and payouts, events and tickets, NFC membership cards and loyalty, a till, a CRM with prospecting, Creative productions from enquiry to final delivery, and a central availability system that stops double booking. It's tested (207 unit and 348 end-to-end tests on every change) and, since this week, it looks premium on every public page.</p>
+      </div>
+      <div>
+        <p><strong>Commercially, almost none of it is switched on yet.</strong> All six Creative packages are drafts, and the public Packages page says they're "being finalised". The only upcoming event is unpublished, and Founding Membership is off sale. The site runs on a netlify.app address, with no analytics and no email. To date the platform has recorded about <strong>£640 of commission</strong> and <strong>£152.50 of till sales</strong>. The next gains come from switching things on, not from building more.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="label">The rating</div>
+    <h2>Nine areas,<br>scored</h2>
+    <div class="bars">
+      <div class="bar"><div class="name">Breadth of systems</div><div class="track"><div class="fill" style="width:95%"></div></div><div class="val">9.5</div><div class="why">Bookings, payouts, events, tickets, loyalty, POS, CRM, Creative and availability in one place, with 119 pages, 359 API routes and 134 tables.</div></div>
+      <div class="bar"><div class="name">Design and brand</div><div class="track"><div class="fill" style="width:85%"></div></div><div class="val">8.5</div><div class="why">Consistent cinematic style on every public page, true to the brand kit (Bebas Neue, Montserrat, black, charcoal, gold), with real talent photography.</div></div>
+      <div class="bar"><div class="name">Engineering and testing</div><div class="track"><div class="fill" style="width:85%"></div></div><div class="val">8.5</div><div class="why">TypeScript throughout, clean lint, tests on a throwaway database copy for every pull request, careful payment checks. Held back by three outdated dependencies with advisories.</div></div>
+      <div class="bar"><div class="name">Security and privacy</div><div class="track"><div class="fill" style="width:80%"></div></div><div class="val">8.0</div><div class="why">Role-based access, rate-limited forms, payments verified with SumUp, encrypted Instagram tokens, no message access, minimal public member data. DOMPurify (cleans blog HTML) needs updating.</div></div>
+      <div class="bar"><div class="name">Accessibility</div><div class="track"><div class="fill mid" style="width:72%"></div></div><div class="val">7.2</div><div class="why">Respects reduced motion, labelled form fields, one heading per page, no sideways scrolling on phones. 15 images without alt text.</div></div>
+      <div class="bar"><div class="name">Speed</div><div class="track"><div class="fill mid" style="width:70%"></div></div><div class="val">7.0</div><div class="why">Pages answer in 0.2 to 1 s when warm. After a quiet spell, For Brands and Blog waited 5 to 10 s. The Talents page downloads 2.7 MB on a phone.</div></div>
+      <div class="bar"><div class="name">Upkeep for the team size</div><div class="track"><div class="fill mid" style="width:60%"></div></div><div class="val">6.0</div><div class="why">About 123,000 lines and 66 migrations, maintained by a very small team. Powerful, but every feature is something to keep working.</div></div>
+      <div class="bar"><div class="name">Search and sharing</div><div class="track"><div class="fill low" style="width:40%"></div></div><div class="val">4.0</div><div class="why">The sitemap and robots file are good. But there's no own domain, six pages share one generic title, no page has a share image, there's no structured data, and nothing measures visitors.</div></div>
+      <div class="bar"><div class="name">Commercial activation</div><div class="track"><div class="fill low" style="width:35%"></div></div><div class="val">3.5</div><div class="why">Creative has nothing published, the next event is unpublished, memberships are off sale and card fees are waived. One enquiry and three newsletter subscribers are on record.</div></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="grid2">
+      <div>
+        <div class="label">What's great</div>
+        <h2>Keep</h2>
+        <ul class="list">
+          <li><strong>One system, no double bookings</strong>Every booking, event and Creative day writes to one schedule per talent, and talents' own calendars are read in hourly. Most agencies juggle spreadsheets for this.</li>
+          <li><strong>Payments done properly</strong>SumUp for online checkouts, card reader and Tap to Pay. A payment is trusted only after the site checks its status, amount and currency with SumUp.</li>
+          <li><strong>A unique membership idea</strong>Physical NFC cards with tiers, check-ins, points, posted welcome letters and phone taps. It's memorable, and it's hard for competitors to copy.</li>
+          <li><strong>Creative is a complete product</strong>Packages, production days, slots, deposits, briefs, garments, proofs, selections, final delivery and partnerships, all with costing and margin warnings built in.</li>
+          <li><strong>Premium look</strong>The cinematic redesign makes a small agency look established. Talent profiles now read like campaign pages.</li>
+          <li><strong>Safety nets</strong>Automated tests on every change, database backups before migrations, and features behind switches, so nothing goes live half-finished.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="label">What needs work</div>
+        <h2>Improve</h2>
+        <ul class="list">
+          <li><span class="tag t-high">High</span><strong>Nothing to buy</strong>Publish Creative packages and the first production days, publish the March event, and put Founding Membership on sale. Or hide what isn't ready (Creative's public pages are on but empty).</li>
+          <li><span class="tag t-high">High</span><strong>No own domain</strong>versatalent.netlify.app costs trust with brands and ranking with Google, and it blocks proper email later.</li>
+          <li><span class="tag t-high">High</span><strong>Flying blind</strong>No visitor analytics, so there's no way to tell which page, post or talent brings enquiries.</li>
+          <li><span class="tag t-med">Medium</span><strong>Search and share basics</strong>Own titles for six pages, share images for WhatsApp and Instagram links, and event structured data so events show in Google.</li>
+          <li><span class="tag t-med">Medium</span><strong>No automatic email</strong>A deliberate choice, but it holds back confirmations, renewal reminders, member accounts and prospecting.</li>
+          <li><span class="tag t-med">Medium</span><strong>Dependency updates</strong>DOMPurify and PostCSS (high) and Next.js (moderate). <code>npm audit fix</code>, then the tests.</li>
+          <li><span class="tag t-low">Low</span><strong>Polish</strong>Alt text on 15 images, smaller portfolio images on Talents, faster first visits to For Brands and Blog.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="label">Earning capacity</div>
+    <h2>What the systems<br>can <span class="gold">earn</span></h2>
+    <p style="max-width:760px">There are six income streams built and live. Running costs are low: hosting and database are on small plans, SumUp takes a share of each payment (roughly 1.7% in person and 2.5% online), and the R2 storage for Creative media will cost pennies at this size. Almost all costs are per job, so <strong>the business doesn't need much volume to make money</strong>. It needs the volume to start.</p>
+
+    <h3 style="margin-top:36px">Recorded so far (live database, 17 Dec)</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Stream</th><th>What's built</th><th>Status</th><th class="num">Recorded</th></tr></thead>
+      <tbody>
+        <tr><td>Talent bookings</td><td>Fees, commission (35% default), staff shares, payouts</td><td>Live · 6 active talents, 5 bookings, 3 of 9 deals won</td><td class="num">£1,827 fees<br>£640 commission</td></tr>
+        <tr><td>VersaTalent Creative</td><td>Packages £299 / £399 / £695, private and campaign quotes, partnerships</td><td>Switched on, but all 6 packages are drafts and there are no production days</td><td class="num">£0</td></tr>
+        <tr><td>Events and tickets</td><td>Ticket types, SumUp checkout, PDFs, door scanning, member presale</td><td>One event (14 Mar 2027), unpublished, 30 tickets in all</td><td class="num">£0 (tests only)</td></tr>
+        <tr><td>Bar and till</td><td>POS with card reader, member discounts and points</td><td>Used at events</td><td class="num">£152.50</td></tr>
+        <tr><td>V•PRIVILEGE Founding</td><td>£29.99 a year, 30 places, benefits managed in the admin</td><td>Off sale</td><td class="num">£0</td></tr>
+        <tr><td>Card delivery</td><td>£3.99 card fee</td><td>Waived for all 11 requests</td><td class="num">£0</td></tr>
+        <tr class="total"><td>Total</td><td></td><td></td><td class="num">≈ £790 to the agency</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 style="margin-top:48px">Where the margin is: one Creative day</h3>
+    <div class="grid3">
+      <div class="card"><div class="s">VT Collection · 4 bookings</div><div class="k">£1,620</div><div class="s">£2,780 in, about £1,160 out (studio, photographer, videographer, model, 13% contingency, card fees). <strong>58% margin.</strong> Two bookings cover the day.</div></div>
+      <div class="card"><div class="s">VT Social · 4 bookings</div><div class="k">£470</div><div class="s">£1,596 in on the same day costs. Worth running, but far thinner.</div></div>
+      <div class="card"><div class="s">VT Launch · 4 bookings</div><div class="k">£80</div><div class="s">£1,196 in. Roughly break-even if a Launch day needs the same crew, so pair Launch slots with Collection slots on one day.</div></div>
+    </div>
+    <p class="note">Day costs are from the Creative costing example (studio £180, photographer £300, videographer £300, one model 8 hours net £182) plus the live 13% contingency and 2.5% card fees. Real costs vary by package and crew.</p>
+
+    <h3 style="margin-top:48px">First-year potential with what's built</h3>
+    <p style="max-width:760px">These are illustrative scenarios, not forecasts. They show what the systems can carry if the shop window opens. Figures are the agency's share before its own time and overheads. Ticket income is gross, before venue costs.</p>
+    <div class="scen">
+      <div class="card">
+        <h3>Steady start</h3><div class="s">Things switched on, little marketing</div>
+        <div class="k">≈ £13k</div>
+        <table>
+          <tr><td>Bookings: 3 a month, £350 avg</td><td class="num">£4.4k</td></tr>
+          <tr><td>Creative: 6 days at £1k</td><td class="num">£6.0k</td></tr>
+          <tr><td>Events: 3 × 30 tickets × £20</td><td class="num">£1.8k</td></tr>
+          <tr><td>Founding: 30 × £29.99</td><td class="num">£0.9k</td></tr>
+        </table>
+      </div>
+      <div class="card" style="border-color:rgba(212,175,55,.5)">
+        <h3>Working it</h3><div class="s">Monthly Creative days, regular events</div>
+        <div class="k">≈ £35k</div>
+        <table>
+          <tr><td>Bookings: 6 a month, £400 avg</td><td class="num">£10.1k</td></tr>
+          <tr><td>Creative: 12 days at £1.2k</td><td class="num">£14.4k</td></tr>
+          <tr><td>Events: 6 × 60 × £20</td><td class="num">£7.2k</td></tr>
+          <tr><td>Partnerships: 2 brands</td><td class="num">£2.0k</td></tr>
+          <tr><td>Founding</td><td class="num">£0.9k</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h3>Full use</h3><div class="s">Two Creative days a month, bigger events</div>
+        <div class="k">≈ £84k</div>
+        <table>
+          <tr><td>Bookings: 10 a month, £500 avg</td><td class="num">£21.0k</td></tr>
+          <tr><td>Creative: 24 days at £1.4k</td><td class="num">£33.6k</td></tr>
+          <tr><td>Events: 10 × 100 × £22</td><td class="num">£22.0k</td></tr>
+          <tr><td>Partnerships: 5 brands</td><td class="num">£6.0k</td></tr>
+          <tr><td>Founding</td><td class="num">£0.9k</td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:40px">
+      <div>
+        <h3>What drives it</h3>
+        <p><strong>Creative is the biggest lever:</strong> one full Collection day is worth more than two and a half years of today's till sales. <strong>Bookings grow with the roster.</strong> The tools already handle many more than 6 active talents. <strong>Events build the community</strong> that membership and the bar earn from. Membership itself is small money (£900 a year at the founding cap) but keeps people coming back.</p>
+      </div>
+      <div>
+        <h3>What limits it</h3>
+        <p>Acquisition, not technology. Without an own domain, analytics, share images or automatic email, every sale relies on Instagram and word of mouth. The other limit is the team's time: the platform can run far more work than a small team can sell and deliver.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="label">Ideas</div>
+    <h2>Features worth<br>building next</h2>
+    <div class="grid3">
+      <div>
+        <h3 class="gold">Earn more</h3>
+        <ul class="list">
+          <li><strong>Deposits on talent bookings</strong>Send a SumUp payment request from the booking, using the payment checks already in place.</li>
+          <li><strong>Invoices</strong>Numbered invoices and receipts from bookings and Creative (the KPIs already expect them).</li>
+          <li><strong>Creative gift vouchers</strong>Prepaid credit already exists for partnerships, so vouchers reuse it.</li>
+          <li><strong>Ticket discount codes and member-only tickets</strong>Already on the list, and they turn membership into ticket sales.</li>
+          <li><strong>Waitlists</strong>For sold-out events and full production days.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="gold">Get found</h3>
+        <ul class="list">
+          <li><strong>Own domain and email</strong>Unlocks trust, search ranking, confirmations and reminders.</li>
+          <li><strong>Share images and page titles</strong>Generated share images per talent, event and post.</li>
+          <li><strong>Event and talent structured data</strong>Google event listings and rich results.</li>
+          <li><strong>Case studies and client logos</strong>Proof for brands on For Brands and Creative.</li>
+          <li><strong>Instagram insights (phase 3)</strong>Which talent and content actually grows the audience.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="gold">Run smoother</h3>
+        <ul class="list">
+          <li><strong>Comp card generator</strong>A printable PDF from each talent's profile and measurements.</li>
+          <li><strong>Visitor analytics in the admin</strong>Enquiries by source next to the KPIs.</li>
+          <li><strong>One-page launch checklist</strong>An admin page that shows what's switched on, published and on sale, so empty shop windows can't happen.</li>
+          <li><strong>Simplify before adding</strong>Retire features that never get used, to keep upkeep manageable.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="label">Next 30 days</div>
+    <h2>Open the<br><span class="gold">shop window</span></h2>
+    <table>
+      <thead><tr><th>#</th><th>Do this</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Add the R2 bucket and key, confirm the Creative terms, the £500 cover and the address, then publish the packages and two production days</td><td>Unlocks the highest-margin stream</td></tr>
+        <tr><td>2</td><td>Publish the 14 March event and review its 30-ticket limit</td><td>Tickets, bar, check-ins and points all follow from events</td></tr>
+        <tr><td>3</td><td>Buy the domain and point the site at it</td><td>Trust with brands, and Google</td></tr>
+        <tr><td>4</td><td>Add privacy-friendly analytics</td><td>Measure what works before spending on marketing</td></tr>
+        <tr><td>5</td><td>Page titles, share images, structured data and dependency updates</td><td>About a day of work, and every link shared afterwards looks better</td></tr>
+        <tr><td>6</td><td>Decide the membership terms and open Founding sales</td><td>30 committed members ahead of the March event</td></tr>
+      </tbody>
+    </table>
+    <p class="note">The to-do list (<code>.same/todos.md</code>) has been updated with all of this: a new "Start earning" section at the top, the Creative go-live decisions, checks for this week's deploys, the search, speed and dependency fixes, and December's completed work.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="label">Kept up to date</div>
+    <h2>Changes since<br>the <span class="gold">review</span></h2>
+    <p style="max-width:760px">This review is updated with every feature that's added, changed or finished: scores, lists, earning figures and next steps move with the site. Newest first.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Date</th><th>Change</th><th>Effect on the review</th></tr></thead>
+      <tbody>
+        <tr><td>17 Dec 2026</td><td>First review (main at 30de76f, PR #88)</td><td>Baseline: 7.2 / 10</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Method: code review of the main branch (30de76f); live pages checked on a 390 px phone screen on 17 Dec 2026; business figures are totals read from the live database without personal details; dependency advisories from <code>npm audit</code>. Scenario figures are illustrative.</div>
+</footer>
+
+</body>
+</html>
