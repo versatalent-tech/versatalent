@@ -1,6 +1,17 @@
 # VersaTalent Todos
 
-_Last updated 11 Dec 2026. Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. All migrations up to 047 are on production. Tests: `npm run test:e2e` (255 tests, also run on GitHub for every PR)._
+_Last updated 17 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html`. Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 066 are on production. Tests: `npm run test:e2e` (348 tests) and `npm run test:unit` (207), both run on GitHub for every PR._
+
+## 0. Start earning (top priorities from the 17 Dec review)
+Everything below is built and live but has nothing on sale, so the site currently earns from talent bookings only.
+- [ ] Creative: publish the packages (all 6 are drafts; the public Packages page says "being finalised") and create the first production days. A full VT Collection day (4 bookings) costs about £1,090 and brings in £2,780; two Collection bookings cover a day. Until then, consider switching off `creative_public` so visitors don't find an empty shop
+- [ ] Creative go-live blockers: Cloudflare R2 bucket and access key in Netlify (proofs and final files), and confirm the Creative terms, the £500 garment cover and the business address on quotes and terms
+- [ ] Contingency is set to 13% on the live site (16 Dec): confirm it's intended, as it's added to every Creative day's costs and lowers the margin shown
+- [ ] Publish the 14 Mar 2027 event ("VersaTalent VIP – Beyond the Ordinary" is unpublished) and check its ticket limits: 30 tickets in all (5 + 10 + 15), at most £762.50 of sales
+- [ ] Founding Membership: decide the terms (section 1) and put it on sale (`founding_on_sale` is off; 30 places at £29.99)
+- [ ] Own domain (e.g. versatalent.co.uk) instead of versatalent.netlify.app: needed for trust, search ranking and, later, email. Update `SITE_URL`, the welcome letter template and the membership link in member outreach
+- [ ] Privacy-friendly visitor analytics (e.g. Plausible or Netlify Analytics), so marketing can be measured; there's none today
+
 
 ## 1. Decisions waiting (business owner)
 Built but switched off until these are made: Founding Membership sales, rewards, referrals. Ticket sales are built and live, but nothing is on sale until ticket types are added.
@@ -15,10 +26,15 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Ticket points rate (VIP → Point Rules → Ticket Points; 1 point per £3, while the till gives 1 per £2). Recommended: no extra bonus for buying on the website; buyers already earn twice (buying and checking in), and a temporary double-points launch offer can be tried later
 - [ ] Email provider and owned domain: unlocks automatic member emails, ticket confirmation emails and prospecting v2
 - [ ] Pausing team earnings: clearing a manager's or road manager's rate and setting it again counts as a first rate, so they get a share on every booking not yet paid to the talent, including ones made while the rate was cleared. Keep that, or make clearing a pause
-- [ ] GitGuardian incident #38257341: mark it as a false positive on the GitGuardian dashboard (a random test password in the test helpers, not a real secret)
+- [ ] GitGuardian incident #38257341: check it's marked as a false positive on the GitGuardian dashboard (a random test password in the test helpers). The two December findings (42964710, 42964711) were marked on 15 Dec
+- [ ] Whether Creative enquiries and customers should join the CRM (Clients and Pipeline)
+- [ ] Email: still no provider (decided 9 Dec). It's the one decision that unlocks the most: ticket and booking confirmations, member accounts, renewal reminders, Creative customer emails and prospecting v2
 
 ## 2. Check after the latest deploys
-- [ ] VIP welcome letters (download checked on the live site 11 Dec): scan a printed letter's QR with a phone to check it opens the member's pass, then print the letters for the 11 members waiting and post them with their cards
+- [ ] Redesigned public pages (PR #87, 16 Dec): look through them on your own phone, especially Contact, Join and the membership sign-up, and send one test enquiry from each form (contact, join, brand) to check it reaches Netlify Forms and CRM → Enquiries
+- [ ] Creative, once a package and a day are published: make one real low-value booking, pay it, refund it in SumUp, and record the refund
+- [ ] Outside calendars: ask one talent to paste their calendar's private iCal link in the portal and check their busy times appear within the hour
+- [ ] VIP welcome letters (download checked on the live site 11 Dec): scan a printed letter's QR with a phone to check it opens the member's pass, then print the letters for the members waiting (8 cards still to post on 17 Dec) and post them with their cards
 - [ ] Ticket points for members buying with another email: buy a £3+ test ticket with a different email and your membership email in the new box (or tap your card on an Android phone), check the points arrive and your VIP card finds the ticket at the door, then refund it. Also try "Forgot to add your membership?" on a paid order's page
 - [ ] Ticket PDFs and door scanning (migration 045 on production 11 Nov 2026): in Admin → Tickets make a PDF for a test order and open it; on the event day page scan its QR with a phone (Android and iPhone), tap a VIP card with and without a ticket, and find and admit a ticket by name
 - [ ] New task: CRM → Tasks → New task, give a test talent a to-do (check it reaches their portal and the bell) and link one to a deal (check it shows on the deal page)
@@ -43,6 +59,10 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Set this month's KPI targets (CRM → KPIs, target icon); the nightly snapshots are already running
 
 ## 3. To build
+- [ ] Search and sharing: own title and description for Talents, Events, For Brands, Contact, About and Join (they show the generic one); share images (`og:image`) for every page (none today, so links shared on WhatsApp and Instagram show no picture); structured data for events and talent profiles, so events can show in Google's results
+- [ ] Dependency updates: `npm audit` reports DOMPurify (high; it cleans blog HTML), PostCSS (high, build-time) and Next.js (moderate). Run `npm audit fix`, then the tests
+- [ ] Images: the Talents page downloads about 2.7 MB on a phone (serve smaller portfolio images); 12 home images and 3 For Brands photos have no alt text
+- [ ] Cold starts: the first visit after a quiet spell waited 5 to 10 s for For Brands and Blog (fast afterwards). Cache those pages, or keep them static and refresh them in the background
 - [ ] Instagram phase 2: migration 040 is on production (29 Oct 2026). Set up the Meta app and Netlify variables (`docs/INSTAGRAM_SETUP.md`), connect @versatalent in Admin → Instagram, and ask each talent to connect from their portal
 - [ ] Instagram phase 3: insights page (engagement by talent, format, content tags, posting time)
 - [ ] More tests (Playwright, `e2e/tests`): loyalty at the till (tier boundaries, discounts, till refunds), referrals; CRM (document access rules, prospecting steps and outcomes, KPI figures); bookings and talent calendars; booking documents; staff and guest card taps
@@ -76,6 +96,9 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 
 ## Completed
 ### December 2026
+- [x] Review of the whole website with ratings, ideas and earning capacity (17 Dec, `docs/reviews/2026-12-17-website-review.html`)
+- [x] Cinematic style on every public page: talents, events, About, Contact, Join, For Brands, Blog and Membership; Creative e2e tests no longer depend on the live switches and contingency (PR #87)
+- [x] VersaTalent Creative (packages, production days, booking and payment, quotations, briefs, garments, proofs and final delivery, partnerships) and central talent availability with outside calendars; cinematic home page with the photo picker (migrations 048 to 066, PR #86)
 - [x] Personalised VIP welcome letters to post with membership cards: Admin → Membership cards → Letter, or Print letters for the ticked ones; the member's first name and a QR code to their pass on the designed A5 letter (PR #84)
 - [x] Sellbird outreach synced into the CRM (Clients and Pipeline) (PR #83)
 - [x] Founding early ticket access, and orders cancelled when the buyer leaves SumUp (migration 047, PR #82)
