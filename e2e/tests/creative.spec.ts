@@ -167,20 +167,26 @@ const detail = async (admin: APIRequestContext, id: string) => (await (await adm
 
 test.describe.configure({ mode: 'serial' });
 
-// The test database is a copy of the live one, so its costing settings are whatever the
-// team last saved. The costing figures below assume no contingency: pin it for this file
-// and put the copied value back afterwards.
+// The test database is a copy of the live one, so its Creative switches and costing settings
+// are whatever the team last saved. These tests start from the defaults (every Creative
+// switch off, no contingency) and switch on what each needs, so reset both for this file
+// and put the copied values back afterwards.
+const CREATIVE_FLAGS = ['creative_admin', 'creative_public', 'creative_booking', 'creative_partnerships'];
 let savedContingency: unknown = null;
+let savedFlags: { key: string; enabled: boolean }[] = [];
 test.beforeAll(async () => {
   const rows = await sql`SELECT value FROM platform_settings WHERE key = 'creative.contingency_bp'`;
   savedContingency = rows[0]?.value ?? null;
   await sql`INSERT INTO platform_settings (key, value) VALUES ('creative.contingency_bp', '0'::jsonb)
             ON CONFLICT (key) DO UPDATE SET value = '0'::jsonb`;
+  savedFlags = (await sql`SELECT key, enabled FROM feature_flags WHERE key = ANY(${CREATIVE_FLAGS})`) as typeof savedFlags;
+  await sql`UPDATE feature_flags SET enabled = false WHERE key = ANY(${CREATIVE_FLAGS})`;
 });
 test.afterAll(async () => {
   if (savedContingency !== null) {
     await sql`UPDATE platform_settings SET value = ${JSON.stringify(savedContingency)}::jsonb WHERE key = 'creative.contingency_bp'`;
   }
+  for (const f of savedFlags) await setFlag(f.enabled, f.key);
 });
 
 test.describe('Creative admin', () => {
