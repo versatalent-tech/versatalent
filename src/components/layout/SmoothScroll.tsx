@@ -1,6 +1,7 @@
 "use client";
 
 import Lenis from "lenis";
+import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -41,9 +42,11 @@ function LenisRoot() {
  * ------------------------------------------------------------------------- */
 export function SmoothScroll({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
+  // The team area is a working tool used all day: plain, immediate scrolling there
+  const isAdmin = usePathname()?.startsWith("/admin") ?? false;
   return (
     <>
-      {!reduced && <LenisRoot />}
+      {!reduced && !isAdmin && <LenisRoot />}
       {children}
     </>
   );

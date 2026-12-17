@@ -59,9 +59,10 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Set this month's KPI targets (CRM → KPIs, target icon); the nightly snapshots are already running
 
 ## 3. To build
-- [ ] Search and sharing: own title and description for Talents, Events, For Brands, Contact, About and Join (they show the generic one); share images (`og:image`) for every page (none today, so links shared on WhatsApp and Instagram show no picture); structured data for events and talent profiles, so events can show in Google's results
+- [ ] Staff and talent portal screens (`/staff`, `/portal`) in the same dark look as the team area
+- [ ] Share images with the name and date drawn on (talents, events); structured data for talents and blog posts
 - [ ] Dependency updates: `npm audit` reports DOMPurify (high; it cleans blog HTML), PostCSS (high, build-time) and Next.js (moderate). Run `npm audit fix`, then the tests
-- [ ] Images: the Talents page downloads about 2.7 MB on a phone (serve smaller portfolio images); 12 home images and 3 For Brands photos have no alt text
+- [ ] Images: the Talents page downloads about 2.7 MB on a phone (serve smaller portfolio images)
 - [ ] Cold starts: the first visit after a quiet spell waited 5 to 10 s for For Brands and Blog (fast afterwards). Cache those pages, or keep them static and refresh them in the background
 - [ ] Instagram phase 2: migration 040 is on production (29 Oct 2026). Set up the Meta app and Netlify variables (`docs/INSTAGRAM_SETUP.md`), connect @versatalent in Admin → Instagram, and ask each talent to connect from their portal
 - [ ] Instagram phase 3: insights page (engagement by talent, format, content tags, posting time)
@@ -96,6 +97,7 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 
 ## Completed
 ### December 2026
+- [x] Team area restyled in the website's look; search and sharing basics: page titles and descriptions, canonical addresses, a branded default share image, agency and event details for Google, team area hidden from search (17 Dec)
 - [x] Review of the whole website with ratings, ideas and earning capacity (17 Dec, `docs/reviews/2026-12-17-website-review.html`)
 - [x] Cinematic style on every public page: talents, events, About, Contact, Join, For Brands, Blog and Membership; Creative e2e tests no longer depend on the live switches and contingency (PR #87)
 - [x] VersaTalent Creative (packages, production days, booking and payment, quotations, briefs, garments, proofs and final delivery, partnerships) and central talent availability with outside calendars; cinematic home page with the photo picker (migrations 048 to 066, PR #86)

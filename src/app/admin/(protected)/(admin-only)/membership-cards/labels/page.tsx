@@ -20,7 +20,7 @@ function Labels() {
   if (!requests) return <p className="p-8">Loading…</p>;
 
   return (
-    <div className="bg-white p-6 text-black">
+    <div className="vt-light bg-white p-6 text-black">
       <style>{`@media print { .no-print { display: none !important; } @page { margin: 10mm; } }`}</style>
       <div className="no-print mb-6 flex items-center justify-between">
         <p>{requests.length} label{requests.length === 1 ? "" : "s"}</p>

@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { FrameCorners } from "./FrameCorners";
 
 const navigation = [
   { name: "Home", href: "/" },
@@ -18,60 +19,54 @@ const navigation = [
   { name: "Contact", href: "/contact" },
 ];
 
+/**
+ * The website's header for the team area and account set-up: same black bar,
+ * framed logo and gold accents as Header, but without Radix dialogs (kept
+ * simple for the admin) and with a Dashboard button for the team.
+ */
 export function SimpleHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const inAdmin = usePathname()?.startsWith("/admin") ?? false;
+  const action = inAdmin ? { name: "Dashboard", href: "/admin" } : { name: "Get in touch", href: "/contact" };
 
   return (
-    <header className="fixed w-full bg-background/80 backdrop-blur-md z-50 border-b border-gray-200 shadow-sm">
-      <nav
-        className="mx-auto flex max-w-7xl items-center justify-between p-6 lg:px-8"
-        aria-label="Global"
-      >
+    // h-20 matches the space SimpleMainLayout leaves above the page
+    <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-black/80 text-white backdrop-blur-md">
+      <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 lg:px-8" aria-label="Global">
         <div className="flex lg:flex-1">
-          <Link href="/" className="-m-1.5 p-1.5">
-            <span className="sr-only">VersaTalent</span>
-            <div className="flex items-center">
-              <div className="relative h-16 w-16">
-                <Image
-                  src="/images/versatalent-new-logo.png"
-                  alt="VersaTalent Logo"
-                  fill
-                  sizes="(max-width: 768px) 64px, 64px"
-                  quality={90}
-                  className="object-contain"
-                  priority
-                />
-              </div>
-            </div>
-          </Link>
-        </div>
-
-        {/* Mobile menu button - simple version without Sheet */}
-        <div className="flex lg:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="text-foreground"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          >
-            {mobileMenuOpen ? (
-              <X className="h-6 w-6" aria-hidden="true" />
-            ) : (
-              <Menu className="h-6 w-6" aria-hidden="true" />
-            )}
-            <span className="sr-only">
-              {mobileMenuOpen ? "Close menu" : "Open menu"}
+          <Link href={inAdmin ? "/admin" : "/"} className="group relative -m-1.5 block p-2">
+            <span className="sr-only">{inAdmin ? "VersaTalent team dashboard" : "VersaTalent"}</span>
+            <FrameCorners className="border-gold/70 transition-colors group-hover:border-gold" size="h-2 w-2" />
+            <span className="relative block h-10 w-10">
+              <Image src="/images/versatalent-new-logo.png" alt="" fill sizes="40px" quality={90} className="object-contain invert" priority />
             </span>
-          </Button>
+          </Link>
+          {inAdmin && (
+            <span className="ml-4 hidden items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.3em] text-gold sm:flex">
+              <span className="h-px w-6 bg-gold" aria-hidden="true" />
+              Team
+            </span>
+          )}
         </div>
 
-        {/* Desktop menu */}
-        <div className="hidden lg:flex lg:gap-x-6">
+        <div className="flex lg:hidden">
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-white hover:text-gold"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="h-6 w-6" aria-hidden="true" /> : <Menu className="h-6 w-6" aria-hidden="true" />}
+            <span className="sr-only">{mobileMenuOpen ? "Close menu" : "Open menu"}</span>
+          </button>
+        </div>
+
+        <div className="hidden lg:flex lg:gap-x-4 xl:gap-x-6">
           {navigation.map((item) => (
             <Link
               key={item.name}
               href={item.href}
-              className="text-sm font-semibold leading-6 text-foreground hover:text-gold transition duration-150"
+              className="whitespace-nowrap text-xs font-medium uppercase tracking-wide text-white/80 transition-colors duration-200 hover:text-gold"
             >
               {item.name}
             </Link>
@@ -79,40 +74,32 @@ export function SimpleHeader() {
         </div>
 
         <div className="hidden lg:flex lg:flex-1 lg:justify-end">
-          <Button
-            asChild
-            variant="outline"
-            className="border-gold text-gold hover:bg-gold hover:text-background"
+          <Link
+            href={action.href}
+            className="inline-flex items-center gap-2 rounded-full border border-gold px-5 py-2 text-xs font-semibold uppercase tracking-wider text-gold transition-colors hover:bg-gold hover:text-black"
           >
-            <Link href="/contact">Get in touch</Link>
-          </Button>
+            <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden="true" />
+            {action.name}
+          </Link>
         </div>
       </nav>
 
-      {/* Simple mobile menu - no animations */}
+      {/* Simple menu for phones and tablets, no animation */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-gray-200 bg-background">
-          <div className="px-6 py-4 space-y-2">
-            {navigation.map((item) => (
-              <Link
-                key={item.name}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 text-base font-semibold text-foreground hover:bg-gold-10 hover:text-gold rounded-lg"
-              >
-                {item.name}
-              </Link>
+        <div className="max-h-[calc(100svh-5rem)] overflow-y-auto border-t border-white/10 bg-black lg:hidden">
+          <ul className="space-y-1 px-6 py-6">
+            {[action, ...navigation].map((item) => (
+              <li key={item.name}>
+                <Link
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`block py-1.5 font-display text-3xl tracking-wide transition-colors hover:text-gold ${item === action ? "text-gold" : "text-white"}`}
+                >
+                  {item.name}
+                </Link>
+              </li>
             ))}
-            <div className="pt-4 border-t border-gray-200">
-              <Link
-                href="/contact"
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 text-base font-semibold text-gold hover:bg-gold-10 rounded-lg"
-              >
-                Get in touch
-              </Link>
-            </div>
-          </div>
+          </ul>
         </div>
       )}
     </header>

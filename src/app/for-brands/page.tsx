@@ -6,6 +6,13 @@ import { CreativePromo } from "@/components/creative/CreativePromo";
 import { SectionHeading, pillClass } from "@/components/home/cinematic/SectionHeading";
 import { getHomePortfolioPhotos } from "@/lib/db/repositories/talents";
 import type { HomePhoto } from "@/lib/talents/home-photos";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "Book Talent for Your Brand | VersaTalent",
+  description: "Models, musicians, DJs, athletes and creators for campaigns, events and productions. Tell us the brief and VersaTalent matches the right talent.",
+  path: "/for-brands",
+});
 
 // Portfolio photos are read at most once an hour
 export const revalidate = 3600;
@@ -111,7 +118,7 @@ export default async function ForBrandsPage() {
                       // Portfolio photos on Google Drive refuse requests that say which page they're on
                       referrerPolicy="no-referrer"
                       src={photo.src}
-                      alt=""
+                      alt={photo.alt}
                       fill
                       sizes="(max-width: 1024px) 33vw, 15vw"
                       priority

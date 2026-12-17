@@ -17,13 +17,17 @@ import { BrandValues } from "@/components/home/cinematic/BrandValues";
 import { getFeatureFlags } from "@/lib/db/repositories/platform-settings";
 import { getHomePortfolioPhotos } from "@/lib/db/repositories/talents";
 import type { HomePhoto } from "@/lib/talents/home-photos";
+import { jsonLdString, organizationJsonLd, pageMetadata } from "@/lib/seo";
 
 // Portfolio photos are read at most once an hour
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "VersaTalent | Premier Talent Agency Leeds UK - Artist Management & Creative Representation",
-  description: "VersaTalent is a leading talent agency in Leeds, UK, representing exceptional artists, models, musicians, and creators. Professional talent management and creative representation services.",
+  ...pageMetadata({
+    title: "VersaTalent | Talent Agency in Leeds, UK · Artist Management & Creative Representation",
+    description: "VersaTalent is a talent agency in Leeds, UK, representing models, musicians, DJs, athletes and creators, and producing fashion and product shoots with VersaTalent Creative.",
+    path: "/",
+  }),
   keywords: "talent agency Leeds, artist management UK, creative representation, talent agency UK, model agency Leeds, music talent management, acting representation Leeds",
 };
 
@@ -54,6 +58,7 @@ export default async function Home() {
 
   return (
     <MainLayout>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(organizationJsonLd()) }} />
       <div className="vt-has-intro bg-black">
         <Preloader />
         <Viewfinder />
