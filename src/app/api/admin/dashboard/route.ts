@@ -28,6 +28,10 @@ import { countQueues } from '@/lib/db/repositories/customer-messages';
 import { listExpiringDocuments } from '@/lib/db/repositories/documents';
 import { EXPIRY_WARNING_DAYS } from '@/lib/documents/types';
 import { STALE_DEAL_DAYS } from '@/lib/crm/types';
+import { summariseCreativePay } from '@/lib/db/repositories/creative-payouts';
+import { getCreativeTakings, getMoneyOwed } from '@/lib/db/repositories/creative-money-owed';
+import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
+import { creativeAttentionItems } from '@/lib/creative/dashboard';
 import { errorResponse, successResponse } from '@/lib/utils/api-response';
 
 export const dynamic = 'force-dynamic';
@@ -202,11 +206,14 @@ export async function GET(request: NextRequest) {
         href: '/admin/talent-portal',
       });
     }
+    // VersaTalent Creative money, for those who see Creative finance (admins), while Creative is on
+    const creative = can(session.role, 'creative.finance') ? await creativeMoney(bookingScope) : null;
+    if (creative) bookingItems.push(...creative.items);
     const attention = [...crmItems, ...bookingItems, ...summary.attention];
 
     const data =
       scope === 'all'
-        ? { view: 'full' as const, viewer, ...summary, upcoming_bookings: upcomingBookings, attention }
+        ? { view: 'full' as const, viewer, ...summary, upcoming_bookings: upcomingBookings, attention, creative_takings: creative?.takings ?? null }
         : { view: 'scoped' as const, viewer, ...summary, upcoming_bookings: upcomingBookings, attention };
 
     const response = successResponse(data);
@@ -263,4 +270,38 @@ async function crmAttentionItems(session: Parameters<typeof getCrmScope>[0]): Pr
     });
   }
   return items;
+}
+
+/**
+ * Creative's money to act on, and its takings. Nothing while Creative's admin
+ * is switched off, and nothing rather than a failed dashboard if a Creative
+ * query fails (e.g. before migration 067 runs on the database).
+ */
+async function creativeMoney(scope: Awaited<ReturnType<typeof getBookingScope>>) {
+  try {
+    if (!(await isFeatureEnabled('creative_admin'))) return null;
+    const [pay, owed, takings] = await Promise.all([
+      summariseCreativePay(scope).catch(() => ({ owedCount: 0, owedPence: 0, unconfirmedDays: 0 })),
+      getMoneyOwed(true),
+      getCreativeTakings(),
+    ]);
+    const customerLines = owed.lines.filter((l) => l.kind !== 'refund');
+    const refunds = owed.lines.filter((l) => l.kind === 'refund');
+    return {
+      items: creativeAttentionItems({
+        payOwed: { count: pay.owedCount, pence: pay.owedPence },
+        unconfirmedDays: pay.unconfirmedDays,
+        customerOwed: {
+          count: customerLines.length,
+          pence: customerLines.reduce((n, l) => n + l.amountPence, 0),
+          overdue: customerLines.filter((l) => l.state === 'overdue').length,
+        },
+        refundsDue: { count: refunds.length, pence: owed.totals.refund },
+      }),
+      takings,
+    };
+  } catch (error) {
+    console.error('Dashboard: Creative money unavailable', error);
+    return null;
+  }
 }

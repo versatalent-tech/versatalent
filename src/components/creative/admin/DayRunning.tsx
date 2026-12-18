@@ -548,9 +548,18 @@ export function DayRunning({ dayId, dayStartsAt, dayEndsAt, refreshKey }: { dayI
                       )}
                       {m.confirmed ? (
                         <span className="flex items-center justify-end gap-2">
-                          <Pill className="bg-green-100 text-green-800">Confirmed</Pill>
-                          {m.changedSinceConfirmed && <span className="text-xs text-amber-800">now {gbp(m.workedOut.netPence)}</span>}
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => api(`${base}/model-pay`, { method: "POST", json: { roster_id: m.rosterId, confirm: false } }), "Confirmation undone")}>Undo</Button>
+                          {m.paidAt ? (
+                            // Paid out in Payouts: changes go through undoing the payment there
+                            <a href="/admin/bookings/payouts" className="hover:underline">
+                              <Pill className="bg-green-100 text-green-800">Paid {new Date(m.paidAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</Pill>
+                            </a>
+                          ) : (
+                            <>
+                              <Pill className="bg-green-100 text-green-800">Confirmed</Pill>
+                              {m.changedSinceConfirmed && <span className="text-xs text-amber-800">now {gbp(m.workedOut.netPence)}</span>}
+                              <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => api(`${base}/model-pay`, { method: "POST", json: { roster_id: m.rosterId, confirm: false } }), "Confirmation undone")}>Undo</Button>
+                            </>
+                          )}
                         </span>
                       ) : (
                         <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api(`${base}/model-pay`, { method: "POST", json: { roster_id: m.rosterId, confirm: true } }), `${m.name}’s pay confirmed`)}>

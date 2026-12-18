@@ -1970,6 +1970,72 @@ test.describe('Creative running the day', () => {
     expect((await mgr.post(`/api/admin/creative/days/${day.id}/model-pay`, { data: { roster_id: line.rosterId, confirm: true } })).status()).toBe(403);
   });
 
+  test('confirmed model pay is owed in Payouts once the day ends, is paid there, and the model sees it', async () => {
+    test.slow();
+    const admin = await adminApi();
+    const model = await creativeModel(admin, { hourly_pence: 7_000, commission_bp: 3_500, usage_policy: 'uncommissioned', usage_pence: 5_000 });
+    const login = await createTalentLogin(model.id, model.name);
+    const { slug, day, sessions } = await bookableDay(admin);
+    expect((await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } })).status()).toBe(201);
+    const { api } = await customer();
+    await paidBooking(api, slug, sessions[0]);
+    const line = (await running(admin, day.id)).modelPay.find((m: any) => m.talentId === model.id);
+    expect((await admin.post(`/api/admin/creative/days/${day.id}/model-pay`, { data: { roster_id: line.rosterId, confirm: true } })).ok()).toBeTruthy();
+
+    const owed = async () => ((await (await admin.get('/api/payouts/creative?view=owed')).json()).data as any[]).filter((l) => l.rosterId === line.rosterId);
+    // Not owed while the day is still to come
+    expect(await owed()).toHaveLength(0);
+
+    // The day happened
+    // Test days are years ahead: move it to a month ago. Sessions must stay inside
+    // their day (checked at commit), so move both together by the same amount.
+    const [{ shift }] = await sql`SELECT EXTRACT(EPOCH FROM starts_at - (now() - interval '30 days'))::bigint AS shift FROM creative_production_days WHERE id = ${day.id}`;
+    await sql.transaction([
+      sql`UPDATE creative_production_days SET starts_at = starts_at - make_interval(secs => ${shift}), ends_at = ends_at - make_interval(secs => ${shift}) WHERE id = ${day.id}`,
+      sql`UPDATE creative_time_slots SET starts_at = starts_at - make_interval(secs => ${shift}), ends_at = ends_at - make_interval(secs => ${shift}) WHERE day_id = ${day.id}`,
+    ]);
+    expect(await owed()).toEqual([expect.objectContaining({ netPence: 23_200, dayTitle: day.title, talent: { id: model.id, name: model.name } })]);
+    const dashboard = (await (await admin.get('/api/admin/dashboard')).json()).data;
+    expect(dashboard.attention.some((i: any) => i.key === 'creative-pay-owed' && i.href === '/admin/bookings/payouts')).toBe(true);
+    expect(dashboard.creative_takings).toEqual(expect.objectContaining({ current: expect.any(Number) }));
+    const portal = await portalApi(login.email, login.password);
+    let earnings = (await (await portal.get('/api/portal/earnings')).json()).data;
+    expect(earnings.creative_days).toEqual([expect.objectContaining({ id: line.rosterId, payout: 'owed', net_cents: 23_200 })]);
+
+    // Managers manage talent payouts but not Creative model pay
+    const manager = await createTeamUser('manager');
+    const mgr = await teamApi(manager.email, manager.password);
+    expect((await mgr.get('/api/payouts/creative')).status()).toBe(403);
+    expect((await mgr.post('/api/payouts/creative/paid', { data: { roster_ids: [line.rosterId], paid_on: '2026-01-01' } })).status()).toBe(403);
+    expect((await (await mgr.get('/api/bookings/options')).json()).data.can.creativePayouts).toBe(false);
+    expect((await (await admin.get('/api/bookings/options')).json()).data.can.creativePayouts).toBe(true);
+
+    // Paid: no longer owed, listed as paid, locked on the day, and in the model's earnings
+    const today = new Date().toISOString().slice(0, 10);
+    expect((await admin.post('/api/payouts/creative/paid', { data: { roster_ids: [line.rosterId], paid_on: '2999-01-01' } })).status()).toBe(400);
+    const paid = await admin.post('/api/payouts/creative/paid', { data: { roster_ids: [line.rosterId], paid_on: today, reference: 'BACS 42' } });
+    expect(paid.ok(), await paid.text()).toBeTruthy();
+    expect((await paid.json()).data).toMatchObject({ skipped: 0, paid: [{ rosterId: line.rosterId, paidPence: 23_200, paidReference: 'BACS 42' }] });
+    expect(await owed()).toHaveLength(0);
+    const recent = ((await (await admin.get('/api/payouts/creative?view=paid')).json()).data as any[]).find((l) => l.rosterId === line.rosterId);
+    expect(recent).toMatchObject({ paidPence: 23_200, paidReference: 'BACS 42' });
+    // Paying twice does nothing
+    expect((await (await admin.post('/api/payouts/creative/paid', { data: { roster_ids: [line.rosterId], paid_on: today } })).json()).data.skipped).toBe(1);
+    const unconfirm = await admin.post(`/api/admin/creative/days/${day.id}/model-pay`, { data: { roster_id: line.rosterId, confirm: false } });
+    expect(unconfirm.status()).toBe(409);
+    expect((await running(admin, day.id)).modelPay.find((m: any) => m.rosterId === line.rosterId).paidAt).not.toBeNull();
+    earnings = (await (await portal.get('/api/portal/earnings')).json()).data;
+    expect(earnings.creative_days).toEqual([expect.objectContaining({ payout: 'paid', paid_cents: 23_200 })]);
+    expect(earnings.currency_totals.find((t: any) => t.currency === 'GBP').paid_this_year).toBeGreaterThanOrEqual(23_200);
+    const notes = await sql`SELECT 1 FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.id = ${login.id} AND n.kind = 'payout_paid'`;
+    expect(notes.length).toBe(1);
+
+    // Undone by mistake: owed again
+    expect((await admin.delete(`/api/payouts/creative/${line.rosterId}`)).ok()).toBeTruthy();
+    expect(await owed()).toHaveLength(1);
+    expect((await admin.delete(`/api/payouts/creative/${line.rosterId}`)).status()).toBe(404);
+  });
+
   test('the call sheet: admins and the day’s crew only, with no customer contact details', async () => {
     const admin = await adminApi();
     const { slug, day, sessions } = await bookableDay(admin);

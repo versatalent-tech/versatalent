@@ -7,6 +7,7 @@ import { updateTalent } from './talents';
 import type {
   AdminPerk,
   ArtistPerk,
+  EarningsCreativeDay,
   EarningsSummary,
   PointsEntry,
   PortalProfile,
@@ -18,6 +19,7 @@ import type {
   TalentLogin,
   Tier,
 } from '@/lib/portal/types';
+import { listTalentCreativePay } from './creative-payouts';
 
 /**
  * Data for the talent portal. Every query is fixed to one talent, taken from
@@ -152,6 +154,18 @@ export async function getEarnings(talentId: string): Promise<EarningsSummary> {
     ORDER BY b.starts_at DESC
   `;
   const bookings = rows.map(mapTalentBooking);
+  // Creative day pay (migration 067): left out rather than failing before it runs
+  const now = new Date();
+  const creative_days: EarningsCreativeDay[] = (await listTalentCreativePay(talentId).catch(() => [])).map((c): EarningsCreativeDay => ({
+    id: c.rosterId,
+    title: `VersaTalent Creative: ${c.dayTitle}`,
+    starts_at: c.startsAt,
+    payout: c.paidAt ? 'paid' : new Date(c.endsAt) <= now ? 'owed' : 'upcoming',
+    net_cents: c.netPence,
+    paid_at: c.paidAt,
+    paid_cents: c.paidPence,
+    currency: 'GBP',
+  }));
   const thisYear = new Date().getFullYear();
   const totals = new Map<string, { paid_this_year: number; owed: number; upcoming: number }>();
 
@@ -166,10 +180,20 @@ export async function getEarnings(talentId: string): Promise<EarningsSummary> {
     }
     totals.set(booking.currency, entry);
   }
+  for (const day of creative_days) {
+    const entry = totals.get(day.currency) ?? { paid_this_year: 0, owed: 0, upcoming: 0 };
+    if (day.payout === 'paid') {
+      if (new Date(day.paid_at!).getFullYear() === thisYear) entry.paid_this_year += day.paid_cents ?? 0;
+    } else {
+      entry[day.payout] += day.net_cents;
+    }
+    totals.set(day.currency, entry);
+  }
 
   return {
     currency_totals: [...totals.entries()].map(([currency, t]) => ({ currency, ...t })),
     bookings,
+    creative_days,
   };
 }
 

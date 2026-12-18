@@ -153,7 +153,13 @@ function RevenueLines({ current, previous }: { current: CurrencyTotal[]; previou
 
 type Viewer = { name: string | null; role: string; canUseCrm: boolean };
 type DashboardResponse =
-  | ({ view: "full"; viewer: Viewer; upcoming_bookings: Booking[] } & DashboardSummary)
+  | ({
+      view: "full";
+      viewer: Viewer;
+      upcoming_bookings: Booking[];
+      /** VersaTalent Creative's last 30 days, after refunds (admins, while Creative is on) */
+      creative_takings: { current: number; previous: number; payments: number } | null;
+    } & DashboardSummary)
   | ({ view: "scoped"; viewer: Viewer; upcoming_bookings: Booking[] } & ScopedDashboardSummary);
 
 function NextBookingsCard({ bookings }: { bookings: Booking[] }) {
@@ -506,6 +512,18 @@ export default function AdminPage() {
                     >
                       <RevenueLines current={summary.sales.revenue_30d} previous={summary.sales.revenue_prev_30d} />
                     </StatCard>
+                    {summary.creative_takings && (
+                      <StatCard
+                        label="Creative takings (after refunds)"
+                        href="/admin/creative/reports"
+                        footnote={`${summary.creative_takings.payments} payment${summary.creative_takings.payments === 1 ? "" : "s"} received`}
+                      >
+                        <RevenueLines
+                          current={[{ currency: "GBP", cents: summary.creative_takings.current, orders: 0 }]}
+                          previous={[{ currency: "GBP", cents: summary.creative_takings.previous, orders: 0 }]}
+                        />
+                      </StatCard>
+                    )}
                     <StatCard
                       label="Active talents"
                       href="/admin/talents"
