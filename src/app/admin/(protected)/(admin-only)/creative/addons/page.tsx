@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageUpload } from "@/components/admin/ImageUpload";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -131,7 +132,7 @@ function AddonDialog({ addon, open, data, onOpenChange, onSaved }: { addon: Addo
                 <option value="archived">Archived</option>
               </select>
             </Field>
-            <Field label="Image"><Input value={f.image} onChange={(e) => set("image", e.target.value)} /></Field>
+            <Field label="Image"><ImageUpload type="portfolio" value={f.image} onChange={(url) => set("image", url)} /></Field>
           </div>
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <DialogFooter>

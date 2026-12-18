@@ -283,7 +283,7 @@ export async function saveQuoteVersion(id: string, v: QuoteVersionInput, actor: 
   if (v.model_talent_ids.length) {
     const ok = await sql`
       SELECT t.id FROM talents t JOIN talent_creative_profiles cp ON cp.talent_id = t.id
-      WHERE t.id = ANY(${v.model_talent_ids}) AND cp.eligible AND t.is_active IS NOT FALSE
+      WHERE t.id = ANY(${v.model_talent_ids}) AND cp.eligible AND t.industry = 'modeling' AND t.is_active IS NOT FALSE
     `;
     if (ok.length !== v.model_talent_ids.length) throw new CreativeError('NOT_FOUND', 'A model isn’t available for Creative');
   }

@@ -10,6 +10,8 @@ import { documentFileKeys, getPublicPressKit } from '@/lib/db/repositories/docum
 import { deleteDocumentFiles } from '@/lib/services/document-storage';
 import { getTalentProfileStats } from '@/lib/db/repositories/talent-stats';
 import { publicStats } from '@/lib/talents/profile-stats';
+import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
+import { isPublicCreativeModel } from '@/lib/db/repositories/creative-public';
 
 // GET single talent by ID
 export async function GET(
@@ -28,8 +30,19 @@ export async function GET(
       );
     }
 
-    const [pressKit, stats] = await Promise.all([getPublicPressKit(id), getTalentProfileStats(id)]);
-    return NextResponse.json({ ...talent, has_press_kit: Boolean(pressKit), stats: stats ? publicStats(stats) : [] });
+    const [pressKit, stats, creativeOn] = await Promise.all([
+      getPublicPressKit(id),
+      getTalentProfileStats(id),
+      isFeatureEnabled('creative_public'),
+    ]);
+    // Models listed on VersaTalent Creative get a link to book them for a shoot
+    const inCreative = creativeOn && (await isPublicCreativeModel(id).catch(() => false));
+    return NextResponse.json({
+      ...talent,
+      has_press_kit: Boolean(pressKit),
+      stats: stats ? publicStats(stats) : [],
+      in_creative: inCreative,
+    });
   } catch (error) {
     console.error('Error fetching talent:', error);
     return NextResponse.json(

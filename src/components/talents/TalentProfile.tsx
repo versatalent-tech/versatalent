@@ -10,7 +10,7 @@ import { InstagramSection } from "@/components/instagram/InstagramSection";
 import type { Industry, IndustryDetails } from "@/lib/db/types";
 
 interface TalentProfileProps {
-  talent: Talent & { has_press_kit?: boolean };
+  talent: Talent & { has_press_kit?: boolean; in_creative?: boolean };
   /** How the visitor got here: card_tap when a talent tapped their card on the visitor's phone */
   source?: EnquirySource;
 }
@@ -193,6 +193,24 @@ export function TalentProfile({ talent, source = "website" }: TalentProfileProps
             <div data-reveal>
               <BookTalent talent={talent} source={source} />
             </div>
+
+            {/* Same model, bookable for a brand shoot on VersaTalent Creative */}
+            {talent.in_creative && (
+              <div data-reveal className="border border-gold/30 p-5">
+                <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">VersaTalent Creative</p>
+                <p className="mt-2 text-sm text-white/70">
+                  Need content for your brand? Book {talent.name.split(" ")[0]} for a production day, with photography, video and studio included.
+                </p>
+                {/* A full page load, so the browser jumps to the model's card */}
+                <a
+                  href={`/creative/models#creative-model-${talent.id}`}
+                  className="mt-3 inline-block text-sm font-semibold uppercase tracking-widest text-white underline decoration-gold underline-offset-4 hover:text-gold"
+                  data-testid="talent-creative-link"
+                >
+                  Book through Creative
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </section>

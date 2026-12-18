@@ -542,7 +542,7 @@ export async function replacementOptions(substitutionId: string): Promise<Replac
             SELECT r.schedule_entry_id FROM creative_production_roster r WHERE r.day_id = ${s.day_id} AND r.talent_id = t.id AND r.status = 'active'))
       ) AS free
     FROM talents t JOIN talent_creative_profiles cp ON cp.talent_id = t.id
-    WHERE cp.eligible AND t.is_active IS NOT FALSE AND t.id <> ${s.talent_id}
+    WHERE cp.eligible AND t.industry = 'modeling' AND t.is_active IS NOT FALSE AND t.id <> ${s.talent_id}
     ORDER BY 4 DESC, 3 DESC, t.name
   `;
   return rows.map((r: any) => ({ talentId: r.id, name: r.name, free: r.free, onDay: r.on_day }));
@@ -559,6 +559,8 @@ export async function chooseReplacement(substitutionId: string, replacementTalen
   if (!s) throw new CreativeError('NOT_FOUND');
   if (s.status !== 'open' || s.replacement_talent_id) throw new CreativeError('SUBSTITUTION_CLOSED');
   if (replacementTalentId === s.talent_id) throw new CreativeError('ALREADY_ON_DAY', 'Choose a different model');
+  const replacement = await sql`SELECT industry FROM talents WHERE id = ${replacementTalentId}`;
+  if (replacement.length > 0 && replacement[0].industry !== 'modeling') throw new CreativeError('NOT_A_MODEL');
   const subBookings = await sql`SELECT * FROM creative_substitution_bookings WHERE substitution_id = ${substitutionId} AND status = 'pending'`;
   const asks = subBookings.filter((b: any) => b.needs_consent);
   if (asks.length && (!replyBy || replyBy <= new Date())) throw new CreativeError('TIMES_INVALID', 'Choose a reply-by time in the future for the customers who chose this model');

@@ -56,7 +56,7 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 | Pages | **119** (about 45 public) |
 | Database tables | **131** (from **64** migration files) |
 | Server functions | **8** on Netlify, **5** of them scheduled |
-| Automated tests | **30** unit test files, **32** end-to-end test files |
+| Automated tests | **31** unit test files, **32** end-to-end test files |
 | Framework | Next.js 15 (App Router), React 18, TypeScript |
 | Database | Neon serverless PostgreSQL |
 | Hosting | Netlify (`@netlify/plugin-nextjs`), built with Bun |

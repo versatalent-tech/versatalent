@@ -155,6 +155,8 @@ async function createDay(admin: APIRequestContext, date: string, over: Record<st
 
 async function creativeModel(admin: APIRequestContext, over: Record<string, unknown> = {}) {
   const talent = await createTalent();
+  // Creative is for models only
+  await sql`UPDATE talents SET industry = 'modeling', profession = 'Model' WHERE id = ${talent.id}`;
   const res = await admin.put(`/api/admin/creative/models/${talent.id}`, { data: profile(over) });
   expect(res.ok(), await res.text()).toBeTruthy();
   // No travel or preparation buffers, so the tests are about the days themselves
@@ -290,6 +292,7 @@ test.describe('Creative admin', () => {
     const date = testDate();
     const model = await creativeModel(admin);
     const notSetUp = await createTalent();
+    await sql`UPDATE talents SET industry = 'modeling' WHERE id = ${notSetUp.id}`;
 
     const morning = await createDay(admin, date);
     const overlapping = await createDay(admin, date, { when: { date, start: '12:00', end: '16:00' } });
@@ -612,6 +615,82 @@ test.describe('Creative public pages', () => {
     expect(page).not.toContain('33.33');
     // Featured models are on the landing page
     expect(await html(anon, '/creative')).toContain(model.name);
+  });
+
+  test('list active models only: other talents can’t be set up, and old profiles stay hidden', async () => {
+    const admin = await adminApi();
+    const anon = await anonymousApi();
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    // A DJ can't be switched on for Creative
+    const dj = await createTalent();
+    const refused = await admin.put(`/api/admin/creative/models/${dj.id}`, { data: profile() });
+    expect(refused.status()).toBe(400);
+    expect((await refused.json()).code).toBe('NOT_A_MODEL');
+    // Switching them off is always allowed
+    expect((await admin.put(`/api/admin/creative/models/${dj.id}`, { data: profile({ eligible: false }) })).ok()).toBeTruthy();
+
+    // A profile left over from before (or a model whose industry changed) is hidden everywhere customers look
+    const model = await creativeModel(admin, { featured: true });
+    expect(await html(anon, '/creative/models')).toContain(model.name);
+    await sql`UPDATE talents SET industry = 'music' WHERE id = ${model.id}`;
+    expect(await html(anon, '/creative/models')).not.toContain(model.name);
+    expect(await html(anon, '/creative')).not.toContain(model.name);
+    expect((await (await anon.get(`/api/talents/${model.id}`)).json()).in_creative).toBe(false);
+    const { day } = await bookableDay(admin);
+    const add = await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } });
+    expect((await add.json()).code).toBe('NOT_A_MODEL');
+    // The admin still lists them, marked, so the profile can be switched off; other non-models aren't listed
+    const models = (await (await admin.get('/api/admin/creative/catalogue')).json()).data.models as any[];
+    expect(models.find((m) => m.talentId === model.id)).toMatchObject({ isModel: false });
+    expect(models.some((m) => m.talentId === dj.id)).toBe(false);
+
+    // Inactive models are hidden too
+    await sql`UPDATE talents SET industry = 'modeling', is_active = false WHERE id = ${model.id}`;
+    expect(await html(anon, '/creative/models')).not.toContain(model.name);
+  });
+
+  test('take blank model details from the talent profile, and the talent page links to Creative', async () => {
+    const admin = await adminApi();
+    const anon = await anonymousApi();
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    const bio = uniq('E2E profile bio');
+    const model = await creativeModel(admin, { measurements: {}, public_bio: null, portfolio_urls: [] });
+    await sql`UPDATE talents SET bio = ${bio}, industry = 'modeling',
+                industry_details = ${JSON.stringify({ height: '177cm', waist: '71cm', eye_colour: 'Hazel' })}::jsonb,
+                portfolio = ${JSON.stringify([{ id: 'p1', title: 'Shoot', description: '', type: 'image', url: '/images/e2e-profile-shot.jpg' }])}::jsonb
+              WHERE id = ${model.id}`;
+
+    // Blank in Creative: the profile's bio, measurements and photos show
+    let page = await html(anon, '/creative/models');
+    expect(page).toContain(bio);
+    expect(page).toContain('177cm');
+    expect(page).toContain('Hazel');
+    expect(page).toContain('/images/e2e-profile-shot.jpg');
+
+    // The admin form gets the profile's values to show greyed
+    const catalogue = await (await admin.get('/api/admin/creative/catalogue')).json();
+    const row = catalogue.data.models.find((m: { talentId: string }) => m.talentId === model.id);
+    expect(row.fromTalent).toMatchObject({ bio, measurements: { Height: '177cm', Waist: '71cm', Eyes: 'Hazel' }, location: 'Leeds, UK' });
+
+    // A Creative value overrides that field only
+    const res = await admin.put(`/api/admin/creative/models/${model.id}`, { data: profile({ measurements: { Height: '178cm' }, public_bio: 'Brand bio' }) });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    page = await html(anon, '/creative/models');
+    expect(page).toContain('178cm');
+    expect(page).not.toContain('177cm');
+    expect(page).toContain('71cm');
+    expect(page).toContain('Brand bio');
+    expect(page).not.toContain(bio);
+
+    // The talent page links to Creative while the model is listed there
+    expect((await (await anon.get(`/api/talents/${model.id}`)).json()).in_creative).toBe(true);
+    await setFlag(false, 'creative_public');
+    expect((await (await anon.get(`/api/talents/${model.id}`)).json()).in_creative).toBe(false);
+    await setFlag(true, 'creative_public');
+    expect((await admin.put(`/api/admin/creative/models/${model.id}`, { data: profile({ eligible: false }) })).ok()).toBeTruthy();
+    expect((await (await anon.get(`/api/talents/${model.id}`)).json()).in_creative).toBe(false);
   });
 
   test('a private production enquiry is saved for admins, who are told', async () => {

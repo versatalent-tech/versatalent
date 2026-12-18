@@ -163,8 +163,11 @@ export function ImageUpload({ value, onChange, type = 'event' }: ImageUploadProp
             Option 1: Paste Image URL (Fastest!)
           </label>
         </div>
+        {/* Text, not type="url": uploads come back as site paths (/images/...), which
+            the browser's URL check would refuse when the uploader sits inside a form */}
         <Input
-          type="url"
+          type="text"
+          inputMode="url"
           value={value || ''}
           onChange={(e) => {
             const processedUrl = processImageUrl(e.target.value);

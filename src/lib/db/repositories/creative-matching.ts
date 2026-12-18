@@ -81,7 +81,7 @@ export async function freeModels(windows: { key: string; start: Date; end: Date 
     )
     SELECT w.key, t.id, t.name
     FROM w CROSS JOIN talents t
-    JOIN talent_creative_profiles p ON p.talent_id = t.id AND p.eligible
+    JOIN talent_creative_profiles p ON p.talent_id = t.id AND p.eligible AND t.industry = 'modeling'
     WHERE t.is_active IS NOT FALSE
       AND NOT COALESCE((SELECT st.suspended FROM talent_schedule_settings st WHERE st.talent_id = t.id), false)
       AND NOT EXISTS (

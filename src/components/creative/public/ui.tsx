@@ -97,6 +97,12 @@ export function packageFacts(p: PublicPackage): string[] {
 export function PackageCard({ pkg, detailed = false, action }: { pkg: PublicPackage; detailed?: boolean; action?: ReactNode }) {
   return (
     <article className="flex h-full flex-col border border-white/15 border-t-gold p-6" aria-labelledby={`pkg-${pkg.slug}`} data-testid={`public-package-${pkg.slug}`}>
+      {pkg.imageUrl && (
+        <div className="-mx-6 -mt-6 mb-6 aspect-[3/2] overflow-hidden bg-charcoal">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={pkg.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+        </div>
+      )}
       <h3 id={`pkg-${pkg.slug}`} className="font-creative-display text-3xl tracking-wide text-white">
         {pkg.name}
       </h3>
@@ -208,7 +214,7 @@ export function DayCard({ day, action }: { day: PublicDay; action?: ReactNode })
 export function ModelCard({ model, detailed = false }: { model: PublicModel; detailed?: boolean }) {
   const measurements = Object.entries(model.measurements);
   return (
-    <article className="flex h-full flex-col" aria-labelledby={`model-${model.id}`} data-testid={`public-model-${model.id}`}>
+    <article id={`creative-model-${model.id}`} className="flex h-full scroll-mt-28 flex-col" aria-labelledby={`model-${model.id}`} data-testid={`public-model-${model.id}`}>
       <div className="aspect-[3/4] overflow-hidden bg-charcoal">
         {model.imageSrc ? (
           // eslint-disable-next-line @next/next/no-img-element

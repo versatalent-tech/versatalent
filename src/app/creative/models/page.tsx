@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { EmptyNote, ModelCard, PageIntro, Section } from "@/components/creative/public/ui";
 import { listPublicModels } from "@/lib/db/repositories/creative-public";
+import { ScrollToHash } from "@/components/creative/public/ScrollToHash";
 
 export const metadata: Metadata = { title: "Models" };
 
@@ -8,6 +9,8 @@ export default async function CreativeModelsPage() {
   const models = await listPublicModels();
   return (
     <>
+      {/* Talent pages link straight to a model's card */}
+      <ScrollToHash />
       <PageIntro title="Our models">
         <p>Professional VersaTalent models available for Creative productions. Each production date lists the models taking part.</p>
       </PageIntro>

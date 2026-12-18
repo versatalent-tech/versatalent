@@ -22,13 +22,14 @@ import {
   toPence,
   useCatalogue,
 } from "@/components/creative/admin/shared";
+import { CREATIVE_MEASUREMENTS } from "@/lib/creative/talent-profile";
 
 type Model = CatalogueData["models"][number];
 
-const MEASUREMENTS = ["Height", "Chest/Bust", "Waist", "Hips", "Dress size", "Suit size", "Shoe size", "Hair", "Eyes"];
-
 function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null; data: CatalogueData; onClose: () => void; onSaved: () => void }) {
   const p = model?.profile;
+  // The talent profile's values, shown greyed in blank fields and used when they stay blank
+  const inherit = model?.fromTalent;
   const [eligible, setEligible] = useState(false);
   const [featured, setFeatured] = useState(false);
   const [categories, setCategories] = useState("");
@@ -125,10 +126,15 @@ function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null;
           <DialogTitle>{model?.name}: Creative profile</DialogTitle>
           <DialogDescription>
             Customers see the name, photo, categories, measurements and public bio. Rates, commission, notes and contact details are never shown to them.
-            Rate changes apply to days they’re added to from now on.
+            Rate changes apply to days they’re added to from now on. Greyed values come from the talent profile and stay in step with it; type over one to use a different value in Creative only.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-4">
+          {model && !model.isModel && (
+            <p role="note" className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              {model.name} isn’t a model, so customers don’t see them in Creative. Switch this off and save; to use them as a model, change their industry to Modelling first.
+            </p>
+          )}
           <CheckboxRow checked={eligible} onChange={setEligible} label="Available for Creative productions" />
           {eligible && <CheckboxRow checked={featured} onChange={setFeatured} label="Feature on the Creative landing page" />}
           <Field label="Modelling categories" hint="Comma separated, e.g. Womenswear, Streetwear, Beauty">
@@ -136,16 +142,25 @@ function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null;
           </Field>
           <fieldset className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
             <legend className="px-1 text-sm font-semibold">Measurements</legend>
-            {MEASUREMENTS.map((m) => (
+            {CREATIVE_MEASUREMENTS.map((m) => (
               <Field key={m} label={m}>
-                <Input value={measure[m] ?? ""} onChange={(e) => setMeasure((prev) => ({ ...prev, [m]: e.target.value }))} />
+                <Input
+                  value={measure[m] ?? ""}
+                  placeholder={inherit?.measurements[m] ?? ""}
+                  onChange={(e) => setMeasure((prev) => ({ ...prev, [m]: e.target.value }))}
+                />
               </Field>
             ))}
           </fieldset>
-          <Field label="Public bio"><Textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} /></Field>
+          <Field label="Public bio" hint={inherit?.bio ? "Empty: the talent profile’s bio (shown greyed)." : undefined}>
+            <Textarea rows={3} value={bio} placeholder={inherit?.bio ?? ""} onChange={(e) => setBio(e.target.value)} />
+          </Field>
           <Field label="Relevant experience"><Textarea rows={2} value={experience} onChange={(e) => setExperience(e.target.value)} /></Field>
-          <Field label="Portfolio images" hint="One https:// link or site path per line. Empty: the talent profile’s images.">
-            <Textarea rows={3} value={portfolio} onChange={(e) => setPortfolio(e.target.value)} />
+          <Field
+            label="Portfolio images"
+            hint={`One https:// link or site path per line. Empty: the talent profile’s photos (${inherit?.portfolio.length ?? 0}).`}
+          >
+            <Textarea rows={3} value={portfolio} placeholder={inherit?.portfolio.join("\n") ?? ""} onChange={(e) => setPortfolio(e.target.value)} />
           </Field>
           <fieldset className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
             <legend className="px-1 text-sm font-semibold">Pay (internal)</legend>
@@ -165,7 +180,7 @@ function ProfileDialog({ model, data, onClose, onSaved }: { model: Model | null;
             <div className="sm:col-span-2 flex items-end pb-2"><CheckboxRow checked={direct} onChange={setDirect} label="Direct engagement (no agency commission)" /></div>
           </fieldset>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Based in"><Input value={location} onChange={(e) => setLocation(e.target.value)} /></Field>
+            <Field label="Based in"><Input value={location} placeholder={inherit?.location ?? ""} onChange={(e) => setLocation(e.target.value)} /></Field>
             <Field label="Travel"><Input value={travel} onChange={(e) => setTravel(e.target.value)} /></Field>
           </div>
           <div>
@@ -195,7 +210,7 @@ export default function CreativeModelsPage() {
   );
 
   return (
-    <CreativeShell title="Models" subtitle="Creative details for existing VersaTalent talents. Availability comes from the central schedule.">
+    <CreativeShell title="Models" subtitle="Creative details for VersaTalent's models (talents whose industry is Modelling). Only active models show to customers. Availability comes from the central schedule.">
       {off && <FeatureOff />}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!data && !off && !error && <Loader2 className="h-6 w-6 animate-spin text-gray-400" />}
@@ -210,7 +225,14 @@ export default function CreativeModelsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-medium">{m.name}</div>
                   <div className="text-xs text-gray-500">
-                    {m.profile?.eligible ? <Pill className="bg-green-100 text-green-800">Creative</Pill> : "Not set up"}
+                    {!m.isModel ? (
+                      // Left over from before Creative was models-only: hidden from customers, switch it off
+                      <Pill className="bg-amber-100 text-amber-900">Not a model · hidden</Pill>
+                    ) : m.profile?.eligible ? (
+                      <Pill className="bg-green-100 text-green-800">Creative</Pill>
+                    ) : (
+                      "Not set up"
+                    )}
                     {m.profile?.eligible && m.profile.featured && <Pill className="ml-1 bg-amber-100 text-amber-900">Featured</Pill>}
                     {m.profile?.eligible && ` · ${gbp(m.profile.hourly_pence ?? data.defaults.hourlyPence)}/h`}
                     {!m.isActive && " · inactive"}

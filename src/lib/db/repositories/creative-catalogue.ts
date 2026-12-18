@@ -10,6 +10,7 @@
 import type { z } from 'zod';
 import { sql } from '../client';
 import { logAudit, type AuditActor } from './audit-log';
+import { detailsFromTalent, type InheritedDetails } from '@/lib/creative/talent-profile';
 import type {
   addonSchema,
   locationSchema,
@@ -44,6 +45,7 @@ export type CreativeErrorCode =
   | 'QUOTE_HOLD_CONFLICT'
   | 'TOTAL_BELOW_PAID'
   | 'REQUEST_CLOSED'
+  | 'NOT_A_MODEL'
   | 'NOT_INVITABLE';
 
 const MESSAGES: Record<CreativeErrorCode, string> = {
@@ -71,6 +73,7 @@ const MESSAGES: Record<CreativeErrorCode, string> = {
   QUOTE_HOLD_CONFLICT: 'A model isn’t free at those times',
   TOTAL_BELOW_PAID: 'The new total is less than the customer has already paid. Record a refund first.',
   REQUEST_CLOSED: 'This payment request has already been paid or cancelled',
+  NOT_A_MODEL: 'Only models can be set up for Creative: this talent’s industry isn’t Modelling.',
   NOT_INVITABLE: 'This customer can’t be invited to this day',
 };
 
@@ -580,20 +583,39 @@ export interface CreativeModel {
   name: string;
   imageSrc: string | null;
   isActive: boolean;
+  /** Creative is for models only: anyone else is listed only to switch an old profile off */
+  isModel: boolean;
   profile: (ModelProfileInput & { updated_at: string }) | null;
+  /** What the talent profile supplies where the Creative profile is blank */
+  fromTalent: InheritedDetails;
 }
 
 export async function listCreativeModels(): Promise<CreativeModel[]> {
   const rows = await sql`
-    SELECT t.id, t.name, t.image_src, t.is_active, row_to_json(p) AS profile
+    SELECT t.id, t.name, t.image_src, t.is_active, t.industry, t.bio, t.location, t.industry_details, t.portfolio, row_to_json(p) AS profile
     FROM talents t
     LEFT JOIN talent_creative_profiles p ON p.talent_id = t.id
+    WHERE t.industry = 'modeling' OR p.eligible
     ORDER BY (p.eligible IS TRUE) DESC, t.name
   `;
-  return rows.map((r: any) => ({ talentId: r.id, name: r.name, imageSrc: r.image_src, isActive: r.is_active !== false, profile: r.profile }));
+  return rows.map((r: any) => ({
+    talentId: r.id,
+    name: r.name,
+    imageSrc: r.image_src,
+    isActive: r.is_active !== false,
+    isModel: r.industry === 'modeling',
+    profile: r.profile,
+    fromTalent: detailsFromTalent(r),
+  }));
 }
 
 export async function saveModelProfile(talentId: string, p: ModelProfileInput, actor: AuditActor): Promise<void> {
+  // Creative is for models: anyone else can only be switched off
+  if (p.eligible) {
+    const talent = await sql`SELECT industry FROM talents WHERE id = ${talentId}`;
+    if (talent.length === 0) throw new CreativeError('NOT_FOUND');
+    if (talent[0].industry !== 'modeling') throw new CreativeError('NOT_A_MODEL');
+  }
   const before = await sql`SELECT row_to_json(p) AS profile FROM talent_creative_profiles p WHERE talent_id = ${talentId}`;
   const rows = await sql`
     INSERT INTO talent_creative_profiles (

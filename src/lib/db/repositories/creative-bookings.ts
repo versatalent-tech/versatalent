@@ -23,6 +23,7 @@ import { notifyCreativeAdmins, notifyCreativeBookingPaid } from '../../notificat
 import { creativeExtraPaid } from '../../notifications/team-messages';
 import { checkDayMinimumForBooking } from './creative-production';
 import { partnerTerms, type PartnerTerms } from './creative-partnerships';
+import { resolveModelDetails } from '@/lib/creative/talent-profile';
 import { bookingOpens, partnerPrice } from '../../creative/partnerships';
 
 export type BookingErrorCode =
@@ -298,12 +299,13 @@ export async function getBookingOptions(now: Date = new Date(), customerId: stri
       ORDER BY s.starts_at
     `,
     sql`
-      SELECT r.day_id, t.id, t.name, t.image_src, cp.categories, cp.measurements, cp.experience, cp.portfolio_urls
+      SELECT r.day_id, t.id, t.name, t.image_src, t.bio, t.location, t.industry_details, t.portfolio,
+             cp.categories, cp.measurements, cp.experience, cp.portfolio_urls
       FROM creative_production_roster r
       JOIN creative_production_days d ON d.id = r.day_id
       JOIN talents t ON t.id = r.talent_id
       JOIN talent_creative_profiles cp ON cp.talent_id = t.id
-      WHERE r.status = 'active' AND cp.eligible AND t.is_active IS NOT FALSE
+      WHERE r.status = 'active' AND cp.eligible AND t.industry = 'modeling' AND t.is_active IS NOT FALSE
         AND d.published AND d.status IN ('open', 'confirmed') AND d.starts_at > ${now.toISOString()}
       ORDER BY t.name
     `,
@@ -369,15 +371,18 @@ export async function getBookingOptions(now: Date = new Date(), customerId: stri
       sessions,
       models: modelRows
         .filter((m: any) => m.day_id === d.id)
-        .map((m: any) => ({
-          id: m.id,
-          name: m.name,
-          imageSrc: m.image_src,
-          categories: m.categories ?? [],
-          measurements: m.measurements ?? {},
-          experience: m.experience,
-          portfolio: m.portfolio_urls ?? [],
-        })),
+        .map((m: any) => {
+          const details = resolveModelDetails(m, m);
+          return {
+            id: m.id,
+            name: m.name,
+            imageSrc: m.image_src,
+            categories: m.categories ?? [],
+            measurements: details.measurements,
+            experience: m.experience,
+            portfolio: details.portfolio,
+          };
+        }),
     };
   });
 
@@ -480,7 +485,7 @@ export async function createBooking(customerId: string, req: BookingRequest): Pr
   const roster = await sql`
     SELECT t.id, t.name FROM creative_production_roster r
     JOIN talents t ON t.id = r.talent_id JOIN talent_creative_profiles cp ON cp.talent_id = t.id
-    WHERE r.day_id = ${slot.day_id} AND r.status = 'active' AND cp.eligible AND t.is_active IS NOT FALSE
+    WHERE r.day_id = ${slot.day_id} AND r.status = 'active' AND cp.eligible AND t.industry = 'modeling' AND t.is_active IS NOT FALSE
   `;
   const rosterIds = new Set<string>(roster.map((r: any) => r.id as string));
   let casting: 'chosen' | 'fixed' | 'preferences';
