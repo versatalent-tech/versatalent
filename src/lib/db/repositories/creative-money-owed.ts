@@ -66,3 +66,25 @@ export async function getMoneyOwed(withRefunds: boolean, now: Date = new Date())
   for (const l of lines) totals[l.kind] += l.amountPence;
   return { lines, totals };
 }
+
+/**
+ * Money Creative took in the last 30 days and the 30 before (dashboard):
+ * customer and brand-partner payments received, less refunds made, in pence
+ */
+export async function getCreativeTakings(): Promise<{ current: number; previous: number; payments: number }> {
+  const rows = await sql`
+    WITH moves AS (
+      SELECT paid_at AS at, amount_pence AS pence, 1 AS payment FROM creative_payments WHERE outcome = 'paid' AND counted
+      UNION ALL
+      SELECT paid_at, amount_pence, 1 FROM creative_partnership_payments WHERE outcome = 'paid' AND counted
+      UNION ALL
+      SELECT created_at, -amount_pence, 0 FROM creative_refunds
+    )
+    SELECT
+      COALESCE(SUM(pence) FILTER (WHERE at > NOW() - INTERVAL '30 days'), 0)::int AS current,
+      COALESCE(SUM(pence) FILTER (WHERE at <= NOW() - INTERVAL '30 days' AND at > NOW() - INTERVAL '60 days'), 0)::int AS previous,
+      COALESCE(SUM(payment) FILTER (WHERE at > NOW() - INTERVAL '30 days'), 0)::int AS payments
+    FROM moves
+  `;
+  return { current: rows[0].current, previous: rows[0].previous, payments: rows[0].payments };
+}

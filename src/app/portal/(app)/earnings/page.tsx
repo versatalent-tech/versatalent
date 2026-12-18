@@ -52,7 +52,11 @@ export default function PortalEarningsPage() {
       </div>
 
       {SECTIONS.map((section) => {
-        const items = data.bookings.filter((b) => b.payout === section.key);
+        // Bookings and Creative production days, newest first (soonest first for what's to come)
+        const items = [
+          ...data.bookings.filter((b) => b.payout === section.key).map((b) => ({ ...b, amount: b.payout === "paid" ? b.paid_cents : b.net_cents })),
+          ...(data.creative_days ?? []).filter((d) => d.payout === section.key).map((d) => ({ ...d, amount: d.payout === "paid" ? d.paid_cents : d.net_cents })),
+        ].sort((a, b) => (section.key === "upcoming" ? 1 : -1) * a.starts_at.localeCompare(b.starts_at));
         return (
           <section key={section.key} className="space-y-2">
             <h2 className="text-lg font-semibold">{section.title}</h2>
@@ -70,7 +74,7 @@ export default function PortalEarningsPage() {
                       </p>
                     </div>
                     <p className="flex-shrink-0 font-semibold">
-                      {formatMoney(b.payout === "paid" ? b.paid_cents : b.net_cents, b.currency)}
+                      {formatMoney(b.amount, b.currency)}
                     </p>
                   </li>
                 ))}

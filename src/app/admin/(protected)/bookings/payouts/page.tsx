@@ -9,11 +9,66 @@ import { Input } from "@/components/ui/input";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Booking } from "@/lib/bookings/types";
+import type { CreativePayLine } from "@/lib/db/repositories/creative-payouts";
 import { Field, api, errorMessage, formatMoney } from "@/components/crm/shared";
 import { TeamPayouts } from "@/components/bookings/TeamPayouts";
 
 type View = "owed" | "paid";
 type Tab = "talents" | "team";
+
+/** One line to pay: a booking's fee, or a Creative production day's model pay */
+interface PayRow {
+  key: string;
+  kind: "booking" | "creative";
+  id: string;
+  talent: { id: string; name: string };
+  title: string;
+  startsAt: string;
+  detail: string;
+  cents: number;
+  currency: string;
+  paidAt: string | null;
+  reference: string | null;
+}
+
+function bookingRow(b: Booking, view: View): PayRow {
+  const m = b.money;
+  return {
+    key: `b:${b.id}`,
+    kind: "booking",
+    id: b.id,
+    talent: b.talent,
+    title: b.title,
+    startsAt: b.starts_at,
+    detail: [
+      b.client?.name,
+      view === "owed" && m?.fee_cents != null ? `fee ${formatMoney(m.fee_cents, m.currency)} − ${m.commission_percent ?? 0}%` : null,
+    ].filter(Boolean).join(" · "),
+    cents: (view === "paid" ? m?.paid_cents : m?.net_cents) ?? 0,
+    currency: m?.currency ?? "GBP",
+    paidAt: m?.paid_at ?? null,
+    reference: m?.paid_reference ?? null,
+  };
+}
+
+function creativeRow(c: CreativePayLine, view: View): PayRow {
+  return {
+    key: `c:${c.rosterId}`,
+    kind: "creative",
+    id: c.rosterId,
+    talent: c.talent,
+    title: c.dayTitle,
+    startsAt: c.startsAt,
+    detail: [
+      "VersaTalent Creative",
+      view === "owed" && c.grossPence != null ? `${formatMoney(c.grossPence)} − ${formatMoney((c.commissionPence ?? 0))} commission${c.usagePence ? ` + ${formatMoney(c.usagePence)} usage` : ""}` : null,
+    ].filter(Boolean).join(" · "),
+    cents: (view === "paid" ? c.paidPence : c.netPence) ?? 0,
+    currency: "GBP",
+    paidAt: c.paidAt,
+    reference: c.paidReference,
+  };
+}
 
 /** "£1,200 + €300" */
 function totalLabel(items: { cents: number; currency: string }[]): string {
@@ -25,8 +80,11 @@ function totalLabel(items: { cents: number; currency: string }[]): string {
 export default function PayoutsPage() {
   const [tab, setTab] = useState<Tab>("talents");
   const [canTeam, setCanTeam] = useState(false);
+  // null until the options say whether Creative model pay is shown here (admins)
+  const [canCreative, setCanCreative] = useState<boolean | null>(null);
   const [view, setView] = useState<View>("owed");
-  const [bookings, setBookings] = useState<Booking[] | null>(null);
+  const [rows, setRows] = useState<PayRow[] | null>(null);
+  const [creativeError, setCreativeError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -36,14 +94,25 @@ export default function PayoutsPage() {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    setBookings(null);
+    if (canCreative === null) return;
+    setRows(null);
     try {
-      setBookings(await api<Booking[]>(`/api/payouts?view=${view}`));
+      const [bookings, creative] = await Promise.all([
+        api<Booking[]>(`/api/payouts?view=${view}`),
+        // Creative pay can't hide the bookings: a problem there shows as its own note
+        canCreative
+          ? api<CreativePayLine[]>(`/api/payouts/creative?view=${view}`).then(
+              (c) => (setCreativeError(null), c),
+              (err) => (setCreativeError(errorMessage(err)), [] as CreativePayLine[])
+            )
+          : Promise.resolve([] as CreativePayLine[]),
+      ]);
+      setRows([...bookings.map((b) => bookingRow(b, view)), ...creative.map((c) => creativeRow(c, view))]);
       setError(null);
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [view]);
+  }, [view, canCreative]);
 
   useEffect(() => {
     setSelected(new Set());
@@ -52,26 +121,29 @@ export default function PayoutsPage() {
 
   // The Team tab is for admins only; ?tab=team opens it (e.g. from the dashboard)
   useEffect(() => {
-    api<{ can: { teamPayouts: boolean } }>("/api/bookings/options")
+    api<{ can: { teamPayouts: boolean; creativePayouts?: boolean } }>("/api/bookings/options")
       .then((options) => {
         setCanTeam(options.can.teamPayouts);
+        setCanCreative(Boolean(options.can.creativePayouts));
         if (options.can.teamPayouts && new URLSearchParams(window.location.search).get("tab") === "team") setTab("team");
       })
-      .catch(() => undefined);
+      .catch(() => setCanCreative(false));
   }, []);
 
   const byTalent = useMemo(() => {
-    const groups = new Map<string, { name: string; items: Booking[] }>();
-    for (const b of bookings ?? []) {
-      const g = groups.get(b.talent.id) ?? { name: b.talent.name, items: [] };
-      g.items.push(b);
-      groups.set(b.talent.id, g);
+    const groups = new Map<string, { name: string; items: PayRow[] }>();
+    const sorted = [...(rows ?? [])].sort((a, b) =>
+      view === "paid" ? (b.paidAt ?? "").localeCompare(a.paidAt ?? "") : a.startsAt.localeCompare(b.startsAt)
+    );
+    for (const r of sorted) {
+      const g = groups.get(r.talent.id) ?? { name: r.talent.name, items: [] };
+      g.items.push(r);
+      groups.set(r.talent.id, g);
     }
-    return [...groups.entries()];
-  }, [bookings]);
+    return [...groups.entries()].sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  }, [rows, view]);
 
-  const amount = (b: Booking) => (view === "paid" ? b.money?.paid_cents : b.money?.net_cents) ?? 0;
-  const chosen = (bookings ?? []).filter((b) => selected.has(b.id));
+  const chosen = (rows ?? []).filter((r) => selected.has(r.key));
 
   const toggle = (ids: string[], on: boolean) =>
     setSelected((s) => {
@@ -84,14 +156,18 @@ export default function PayoutsPage() {
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/payouts/paid", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ booking_ids: chosen.map((b) => b.id), paid_on: paidOn, reference }),
-      });
-      const body = await response.json();
-      if (!body.success) throw new Error(body.error);
-      setNotice(body.message);
+      const post = async (url: string, json: Record<string, unknown>) => {
+        const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(json) });
+        const body = await response.json();
+        if (!body.success) throw new Error(body.error);
+        return body.message as string;
+      };
+      const bookingIds = chosen.filter((r) => r.kind === "booking").map((r) => r.id);
+      const rosterIds = chosen.filter((r) => r.kind === "creative").map((r) => r.id);
+      const messages: string[] = [];
+      if (bookingIds.length) messages.push(await post("/api/payouts/paid", { booking_ids: bookingIds, paid_on: paidOn, reference }));
+      if (rosterIds.length) messages.push(`Creative: ${await post("/api/payouts/creative/paid", { roster_ids: rosterIds, paid_on: paidOn, reference })}`);
+      setNotice(messages.join(". "));
       setDialog(false);
       setReference("");
       setSelected(new Set());
@@ -103,10 +179,10 @@ export default function PayoutsPage() {
     }
   };
 
-  const undo = async (b: Booking) => {
-    if (!window.confirm(`Remove the payment recorded for “${b.title}” (${b.talent.name})? It will show as owed again.`)) return;
+  const undo = async (r: PayRow) => {
+    if (!window.confirm(`Remove the payment recorded for “${r.title}” (${r.talent.name})? It will show as owed again.`)) return;
     try {
-      await api(`/api/payouts/${b.id}`, { method: "DELETE" });
+      await api(r.kind === "creative" ? `/api/payouts/creative/${r.id}` : `/api/payouts/${r.id}`, { method: "DELETE" });
       load();
     } catch (err) {
       setError(errorMessage(err));
@@ -127,7 +203,7 @@ export default function PayoutsPage() {
           <p className="max-w-2xl text-gray-300">
             {tab === "team"
               ? "What managers and road managers are owed for finished jobs (their share of the agency's commission), and what's been paid. They see their own on their dashboard."
-              : "What talents are owed for finished jobs (their fee minus commission), and what's been paid. Talents see the same in their portal."}
+              : `What talents are owed for finished jobs (their fee minus commission)${canCreative ? " and confirmed VersaTalent Creative day pay" : ""}, and what's been paid. Talents see the same in their portal.`}
           </p>
         </div>
       </section>
@@ -165,15 +241,18 @@ export default function PayoutsPage() {
                 {view === "owed" && (
                   <Button onClick={() => setDialog(true)} disabled={chosen.length === 0} className="bg-gold text-black hover:bg-gold/90">
                     <CheckCircle2 className="mr-2 h-4 w-4" />
-                    Mark {chosen.length || ""} as paid{chosen.length ? ` · ${totalLabel(chosen.map((b) => ({ cents: amount(b), currency: b.money?.currency ?? "GBP" })))}` : ""}
+                    Mark {chosen.length || ""} as paid{chosen.length ? ` · ${totalLabel(chosen.map((r) => ({ cents: r.cents, currency: r.currency })))}` : ""}
                   </Button>
                 )}
               </div>
 
               {notice && <p className="rounded border border-green-200 bg-green-50 p-3 text-sm text-green-900">{notice}</p>}
               {error && <p className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+              {creativeError && (
+                <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Creative model pay couldn’t be loaded: {creativeError}</p>
+              )}
 
-              {!bookings ? (
+              {!rows ? (
                 <Loader2 className="mx-auto mt-10 h-8 w-8 animate-spin text-gold" />
               ) : byTalent.length === 0 ? (
                 <p className="rounded-lg border bg-white p-10 text-center text-sm text-gray-500">
@@ -181,7 +260,7 @@ export default function PayoutsPage() {
                 </p>
               ) : (
                 byTalent.map(([talentId, group]) => {
-                  const ids = group.items.map((b) => b.id);
+                  const ids = group.items.map((r) => r.key);
                   const allOn = ids.every((id) => selected.has(id));
                   return (
                     <section key={talentId} className="overflow-hidden rounded-lg border bg-white">
@@ -193,38 +272,35 @@ export default function PayoutsPage() {
                           {group.name}
                         </label>
                         <span className="text-sm font-medium">
-                          {totalLabel(group.items.map((b) => ({ cents: amount(b), currency: b.money?.currency ?? "GBP" })))}
+                          {totalLabel(group.items.map((r) => ({ cents: r.cents, currency: r.currency })))}
                         </span>
                       </header>
                       <ul className="divide-y">
-                        {group.items.map((b) => (
-                          <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                        {group.items.map((r) => (
+                          <li key={r.key} className="flex items-center justify-between gap-3 px-4 py-3 text-sm" data-testid={`payout-${r.key}`}>
                             <label className="flex min-w-0 items-center gap-3">
                               {view === "owed" && (
                                 <input
                                   type="checkbox"
-                                  checked={selected.has(b.id)}
-                                  onChange={(e) => toggle([b.id], e.target.checked)}
+                                  checked={selected.has(r.key)}
+                                  onChange={(e) => toggle([r.key], e.target.checked)}
                                   className="h-4 w-4 flex-shrink-0 accent-[#D4AF37]"
                                 />
                               )}
                               <span className="min-w-0">
-                                <span className="block truncate font-medium">{b.title}</span>
+                                <span className="block truncate font-medium">{r.title}</span>
                                 <span className="block text-xs text-gray-500">
-                                  {format(new Date(b.starts_at), "EEE d MMM yyyy")}
-                                  {b.client ? ` · ${b.client.name}` : ""}
-                                  {view === "owed" && b.money?.fee_cents != null
-                                    ? ` · fee ${formatMoney(b.money.fee_cents, b.money.currency)} − ${b.money.commission_percent ?? 0}%`
-                                    : ""}
-                                  {view === "paid" && b.money?.paid_at ? ` · paid ${format(new Date(b.money.paid_at), "d MMM yyyy")}` : ""}
-                                  {view === "paid" && b.money?.paid_reference ? ` · ref ${b.money.paid_reference}` : ""}
+                                  {format(new Date(r.startsAt), "EEE d MMM yyyy")}
+                                  {r.detail ? ` · ${r.detail}` : ""}
+                                  {view === "paid" && r.paidAt ? ` · paid ${format(new Date(r.paidAt), "d MMM yyyy")}` : ""}
+                                  {view === "paid" && r.reference ? ` · ref ${r.reference}` : ""}
                                 </span>
                               </span>
                             </label>
                             <span className="flex flex-shrink-0 items-center gap-2">
-                              <span className="font-semibold">{formatMoney(amount(b), b.money?.currency)}</span>
+                              <span className="font-semibold">{formatMoney(r.cents, r.currency)}</span>
                               {view === "paid" && (
-                                <button onClick={() => undo(b)} aria-label="Undo payment" className="text-gray-400 hover:text-red-600">
+                                <button onClick={() => undo(r)} aria-label="Undo payment" className="text-gray-400 hover:text-red-600">
                                   <Undo2 className="h-4 w-4" />
                                 </button>
                               )}
@@ -246,7 +322,7 @@ export default function PayoutsPage() {
           <DialogHeader>
             <DialogTitle>Record payment</DialogTitle>
             <DialogDescription>
-              {chosen.length} booking{chosen.length === 1 ? "" : "s"}, {totalLabel(chosen.map((b) => ({ cents: amount(b), currency: b.money?.currency ?? "GBP" })))} in total. The talent will see these as paid.
+              {chosen.length} item{chosen.length === 1 ? "" : "s"}, {totalLabel(chosen.map((r) => ({ cents: r.cents, currency: r.currency })))} in total. The talent will see these as paid.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">

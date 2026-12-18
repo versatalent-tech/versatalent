@@ -43,6 +43,18 @@ export interface TalentAvailability {
   note: string | null;
 }
 
+/** A Creative production day's pay, in the talent's earnings */
+export interface EarningsCreativeDay {
+  id: string;
+  title: string;
+  starts_at: string;
+  payout: 'paid' | 'owed' | 'upcoming';
+  net_cents: number;
+  paid_at: string | null;
+  paid_cents: number | null;
+  currency: string;
+}
+
 export interface EarningsSummary {
   currency_totals: {
     currency: string;
@@ -54,6 +66,8 @@ export interface EarningsSummary {
     upcoming: number;
   }[];
   bookings: TalentBooking[];
+  /** Pay for VersaTalent Creative production days, once confirmed (paid, owed or still to come) */
+  creative_days: EarningsCreativeDay[];
 }
 
 export interface ArtistPerk {

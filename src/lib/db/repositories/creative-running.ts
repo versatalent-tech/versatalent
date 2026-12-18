@@ -250,6 +250,8 @@ export interface ModelPayLine {
   confirmed: { customers: number; grossPence: number; commissionPence: number; usagePence: number; netPence: number; at: string } | null;
   /** The terms or bookings changed since it was confirmed */
   changedSinceConfirmed: boolean;
+  /** When the confirmed pay was paid out (Payouts), or null */
+  paidAt: string | null;
 }
 
 export interface RunningFinance {
@@ -309,6 +311,8 @@ export async function listModelPay(dayId: string): Promise<ModelPayLine[]> {
       workedOut: { grossPence: p.grossPence, commissionPence: p.commissionPence + p.usageCommissionPence, usagePence: p.usagePence, netPence: p.netPence },
       confirmed,
       changedSinceConfirmed: !!confirmed && confirmed.netPence !== p.netPence,
+      // Paid out through Payouts (migration 067; absent before it runs)
+      paidAt: iso(r.pay_paid_at),
     };
   });
 }
@@ -317,6 +321,8 @@ export async function listModelPay(dayId: string): Promise<ModelPayLine[]> {
 export async function confirmModelPay(dayId: string, rosterId: string, confirm: boolean, actor: AuditActor): Promise<void> {
   const line = (await listModelPay(dayId)).find((m) => m.rosterId === rosterId);
   if (!line) throw new CreativeError('NOT_FOUND');
+  // Paid-out pay stays as paid: re-confirming or undoing it would change money already sent
+  if (line.paidAt) throw new CreativeError('PAY_ALREADY_PAID');
   if (confirm) {
     const w = line.workedOut;
     await sql`

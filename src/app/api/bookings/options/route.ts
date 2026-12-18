@@ -52,6 +52,8 @@ export async function GET() {
         rates: can(role, 'rates.manage'),
         payouts: can(role, 'payouts.manage'),
         teamPayouts: can(role, 'payouts.team'),
+        // Creative model pay in Payouts (model pay is Creative finance)
+        creativePayouts: can(role, 'payouts.manage') && can(role, 'creative.finance'),
         feeApprovals: can(role, 'fees.approve'),
         delete: can(role, 'crm.delete'),
       },

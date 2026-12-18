@@ -135,6 +135,24 @@ export async function notifyPayouts(
   }
 }
 
+/** Models paid for Creative days (Payouts): each hears about their own */
+export async function notifyCreativePayouts(
+  paid: { rosterId: string; dayTitle: string; talent: { id: string }; paidPence: number | null; paidAt: string | null }[]
+): Promise<void> {
+  try {
+    await Promise.allSettled(
+      paid.map((p) =>
+        notifyTalent(
+          p.talent.id,
+          payoutPaid({ id: p.rosterId, title: `VersaTalent Creative: ${p.dayTitle}`, paid_cents: p.paidPence ?? 0, currency: 'GBP', paid_at: p.paidAt ?? '' })
+        )
+      )
+    );
+  } catch (error) {
+    console.error('Notification failed:', error);
+  }
+}
+
 /** A document became visible to a talent: on their profile, or on a booking shared with them */
 export async function notifyDocumentShared(doc: { booking_id: string | null; talent_id: string | null; filename: string }): Promise<void> {
   try {

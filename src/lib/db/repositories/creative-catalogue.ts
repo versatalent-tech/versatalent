@@ -45,6 +45,7 @@ export type CreativeErrorCode =
   | 'QUOTE_HOLD_CONFLICT'
   | 'TOTAL_BELOW_PAID'
   | 'REQUEST_CLOSED'
+  | 'PAY_ALREADY_PAID'
   | 'NOT_A_MODEL'
   | 'NOT_INVITABLE';
 
@@ -73,6 +74,7 @@ const MESSAGES: Record<CreativeErrorCode, string> = {
   QUOTE_HOLD_CONFLICT: 'A model isn’t free at those times',
   TOTAL_BELOW_PAID: 'The new total is less than the customer has already paid. Record a refund first.',
   REQUEST_CLOSED: 'This payment request has already been paid or cancelled',
+  PAY_ALREADY_PAID: 'This pay has been paid out: undo the payment in Payouts first',
   NOT_A_MODEL: 'Only models can be set up for Creative: this talent’s industry isn’t Modelling.',
   NOT_INVITABLE: 'This customer can’t be invited to this day',
 };

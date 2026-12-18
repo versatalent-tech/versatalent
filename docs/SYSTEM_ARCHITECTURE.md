@@ -52,11 +52,11 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 
 | | |
 |---|---|
-| API routes / handlers | **359** / **471** |
+| API routes / handlers | **362** / **474** |
 | Pages | **119** (about 45 public) |
-| Database tables | **131** (from **64** migration files) |
+| Database tables | **131** (from **65** migration files) |
 | Server functions | **8** on Netlify, **5** of them scheduled |
-| Automated tests | **31** unit test files, **32** end-to-end test files |
+| Automated tests | **32** unit test files, **32** end-to-end test files |
 | Framework | Next.js 15 (App Router), React 18, TypeScript |
 | Database | Neon serverless PostgreSQL |
 | Hosting | Netlify (`@netlify/plugin-nextjs`), built with Bun |
@@ -76,7 +76,7 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 │  │ + customer    │ │              │ │              │ │                │  │
 │  │   accounts    │ │              │ │              │ │                │  │
 │  └───────────────┘ └──────────────┘ └──────────────┘ └────────────────┘  │
-│        │  API route handlers (359), signed-cookie sessions, zod checks   │
+│        │  API route handlers (362), signed-cookie sessions, zod checks   │
 │        ▼                                                                 │
 │  Repositories (src/lib/db/repositories) · pure business rules (src/lib)  │
 │                                                                          │
@@ -184,9 +184,9 @@ with zod; responses use one shape (`src/lib/utils/api-response.ts`).
 | Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability | 31 |
 | Talent portal | 27 |
 | CRM, including website enquiries | 26 |
-| Bookings, payouts, earnings, rates, tasks, documents, calendar, users | 25 |
+| Bookings, payouts (including Creative model pay), earnings, rates, tasks, documents, calendar, users | 28 |
 | Webhooks (SumUp, Sellbird) | 3 |
-| **Total** | **359** |
+| **Total** | **362** |
 
 ## 8. Database
 
