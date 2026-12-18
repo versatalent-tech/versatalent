@@ -17,6 +17,7 @@ import {
   type PrivateProductionInput,
   type SiteContent,
 } from '../../creative/public-schemas';
+import { resolveModelDetails } from '@/lib/creative/talent-profile';
 import { publicDayState, type PublicDayState } from '../../creative/public-status';
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
@@ -241,26 +242,40 @@ export interface PublicModel {
   featured: boolean;
 }
 
+/** Whether this talent appears on the public Creative models page */
+export async function isPublicCreativeModel(talentId: string): Promise<boolean> {
+  const rows = await sql`
+    SELECT 1 FROM talents t JOIN talent_creative_profiles p ON p.talent_id = t.id
+    WHERE t.id = ${talentId} AND p.eligible AND t.industry = 'modeling' AND t.is_active IS NOT FALSE
+  `;
+  return rows.length > 0;
+}
+
 /** Active talents set up for Creative: public profile fields only */
 export async function listPublicModels(opts: { featuredOnly?: boolean } = {}): Promise<PublicModel[]> {
   const rows = await sql`
-    SELECT t.id, t.name, t.image_src, p.categories, p.measurements, p.experience, p.public_bio, p.portfolio_urls, p.featured
+    SELECT t.id, t.name, t.image_src, t.bio, t.location, t.industry_details, t.portfolio,
+           p.categories, p.measurements, p.experience, p.public_bio, p.portfolio_urls, p.base_location, p.featured
     FROM talents t
     JOIN talent_creative_profiles p ON p.talent_id = t.id
-    WHERE p.eligible AND t.is_active IS NOT FALSE AND (p.featured OR NOT ${!!opts.featuredOnly})
+    WHERE p.eligible AND t.industry = 'modeling' AND t.is_active IS NOT FALSE AND (p.featured OR NOT ${!!opts.featuredOnly})
     ORDER BY p.featured DESC, p.display_order, t.name
   `;
-  return rows.map((r: any) => ({
-    id: r.id,
-    name: r.name,
-    imageSrc: r.image_src,
-    categories: r.categories ?? [],
-    measurements: r.measurements ?? {},
-    experience: r.experience,
-    bio: r.public_bio,
-    portfolio: r.portfolio_urls ?? [],
-    featured: r.featured,
-  }));
+  return rows.map((r: any) => {
+    // Blank Creative fields show the talent profile's (one source of truth)
+    const d = resolveModelDetails(r, r);
+    return {
+      id: r.id,
+      name: r.name,
+      imageSrc: r.image_src,
+      categories: r.categories ?? [],
+      measurements: d.measurements,
+      experience: r.experience,
+      bio: d.bio,
+      portfolio: d.portfolio,
+      featured: r.featured,
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -307,7 +322,7 @@ export async function listPublicDays(bookingOn: boolean, now: Date = new Date())
            (SELECT coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'imageSrc', t.image_src) ORDER BY t.name), '[]')
               FROM creative_production_roster r JOIN talents t ON t.id = r.talent_id
               JOIN talent_creative_profiles cp ON cp.talent_id = t.id
-              WHERE r.day_id = d.id AND r.status = 'active' AND cp.eligible AND t.is_active IS NOT FALSE) AS models
+              WHERE r.day_id = d.id AND r.status = 'active' AND cp.eligible AND t.industry = 'modeling' AND t.is_active IS NOT FALSE) AS models
     FROM creative_production_days d
     LEFT JOIN creative_locations l ON l.id = d.location_id
     WHERE d.published AND d.status <> 'draft' AND d.status <> 'completed'

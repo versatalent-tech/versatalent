@@ -318,6 +318,8 @@ export async function setSlotStatus(dayId: string, slotId: string, status: 'open
 }
 
 export async function addToRoster(dayId: string, talentId: string, actor: AuditActor): Promise<string> {
+  const talent = await sql`SELECT industry FROM talents WHERE id = ${talentId}`;
+  if (talent.length > 0 && talent[0].industry !== 'modeling') throw new CreativeError('NOT_A_MODEL');
   try {
     const results = await sql.transaction([
       sql`SELECT set_config('versatalent.actor_id', ${actor.userId ?? ''}, true)`,
@@ -377,7 +379,7 @@ export async function rosterCandidates(dayId: string): Promise<{ talentId: strin
       ) AS busy
     FROM creative_production_days d
     CROSS JOIN talents t
-    JOIN talent_creative_profiles p ON p.talent_id = t.id AND p.eligible
+    JOIN talent_creative_profiles p ON p.talent_id = t.id AND p.eligible AND t.industry = 'modeling'
     WHERE d.id = ${dayId} AND t.is_active IS NOT FALSE
     ORDER BY t.name
   `;

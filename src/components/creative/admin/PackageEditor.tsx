@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageUpload } from "@/components/admin/ImageUpload";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -307,8 +308,8 @@ export function PackageEditor({
                 onChange={(v) => set("addonIds", v)}
               />
             </div>
-            <Field label="Image" hint="https:// link or a site path, e.g. /images/creative/vt-social.jpg">
-              <Input value={f.image} onChange={(e) => set("image", e.target.value)} />
+            <Field label="Image">
+              <ImageUpload type="portfolio" value={f.image} onChange={(url) => set("image", url)} />
             </Field>
           </fieldset>
 

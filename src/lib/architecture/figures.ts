@@ -22,7 +22,7 @@ export const ARCHITECTURE_FIGURES = {
   /** of those, the ones that run on a schedule */
   scheduledJobs: 5,
   /** unit test files (*.test.ts) and end-to-end test files (e2e/tests/*.spec.ts) */
-  unitTestFiles: 30,
+  unitTestFiles: 31,
   e2eTestFiles: 32,
 } as const;
 
