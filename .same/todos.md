@@ -6,7 +6,7 @@ _Last updated 17 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-we
 Everything below is built and live but has nothing on sale, so the site currently earns from talent bookings only.
 - [ ] Creative: publish the packages (all 6 are drafts; the public Packages page says "being finalised") and create the first production days. A full VT Collection day (4 bookings) costs about £1,090 and brings in £2,780; two Collection bookings cover a day. Until then, consider switching off `creative_public` so visitors don't find an empty shop
 - [x] Migration 067 (Creative model pay in Payouts) run on the live database (18 Dec 2026)
-- [ ] Run migration 068 (Creative customers in the CRM) on the live database before the calendar and CRM change is merged; then remove it from `e2e/pending-migrations.txt`
+- [x] Migration 068 (Creative customers in the CRM) run on the live database (20 Dec 2026)
 - [ ] Creative go-live blockers: Cloudflare R2 bucket and access key in Netlify (proofs and final files), and confirm the Creative terms, the £500 garment cover and the business address on quotes and terms
 - [ ] Contingency is set to 13% on the live site (16 Dec): confirm it's intended, as it's added to every Creative day's costs and lowers the margin shown
 - [ ] Publish the 14 Mar 2027 event ("VersaTalent VIP – Beyond the Ordinary" is unpublished) and check its ticket limits: 30 tickets in all (5 + 10 + 15), at most £762.50 of sales
