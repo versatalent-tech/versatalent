@@ -2,8 +2,14 @@ import type { Metadata } from "next";
 import { CtaLink, EmptyNote, PageIntro, Section } from "@/components/creative/public/ui";
 import { PortfolioGrid, TestimonialList } from "@/components/creative/public/sections";
 import { listCollection } from "@/lib/db/repositories/creative-public";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Portfolio" };
+export const metadata: Metadata = pageMetadata({
+  title: "Portfolio | VersaTalent Creative",
+  description:
+    "Photography and video produced by VersaTalent Creative for fashion and lifestyle brands, and what those brands say about working with us.",
+  path: "/creative/portfolio",
+});
 
 export default async function CreativePortfolioPage() {
   const [items, testimonials] = await Promise.all([listCollection("portfolio", true), listCollection("testimonials", true)]);

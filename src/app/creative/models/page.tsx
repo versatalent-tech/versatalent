@@ -2,8 +2,14 @@ import type { Metadata } from "next";
 import { EmptyNote, ModelCard, PageIntro, Section } from "@/components/creative/public/ui";
 import { listPublicModels } from "@/lib/db/repositories/creative-public";
 import { ScrollToHash } from "@/components/creative/public/ScrollToHash";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Models" };
+export const metadata: Metadata = pageMetadata({
+  title: "Our Models | VersaTalent Creative",
+  description:
+    "Meet the VersaTalent models available for brand shoots: measurements, portfolios and the production dates you can book them on.",
+  path: "/creative/models",
+});
 
 export default async function CreativeModelsPage() {
   const models = await listPublicModels();

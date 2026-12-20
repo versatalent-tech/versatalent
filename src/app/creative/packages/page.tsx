@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import { CtaLink, EmptyNote, PackageCard, PageIntro, Section } from "@/components/creative/public/ui";
 import { listPublicPackages } from "@/lib/db/repositories/creative-public";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Packages" };
+export const metadata: Metadata = pageMetadata({
+  title: "Production Packages | VersaTalent Creative",
+  description:
+    "Content packages for fashion and lifestyle brands: shared studio days with a model, photographer and videographer, remote production and private shoots.",
+  path: "/creative/packages",
+});
 
 export default async function CreativePackagesPage() {
   const packages = await listPublicPackages();
