@@ -16,7 +16,7 @@ export const ARCHITECTURE_FIGURES = {
   /** tables created by the migrations and never dropped (the live database matches) */
   databaseTables: 131,
   /** .sql files in src/db/migrations and migrations */
-  migrations: 65,
+  migrations: 66,
   /** files in netlify/functions */
   serverFunctions: 8,
   /** of those, the ones that run on a schedule */

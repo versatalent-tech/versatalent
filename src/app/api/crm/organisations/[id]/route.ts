@@ -11,13 +11,16 @@ import {
   updateOrganisation,
 } from '@/lib/db/repositories/crm';
 import { logAudit } from '@/lib/db/repositories/audit-log';
+import { listCustomersForOrganisation } from '@/lib/db/repositories/creative-customers';
+import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
 import { can } from '@/lib/auth/permissions';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
 import { isValidUUID } from '@/lib/utils/validation';
 
 type Params = { params: Promise<{ id: string }> };
 
-// GET /api/crm/organisations/[id] - client with contacts, deals and timeline
+// GET /api/crm/organisations/[id] - client with contacts, deals, timeline and (for people
+// who can see Creative) the VersaTalent Creative customers among its contacts
 export async function GET(_request: NextRequest, { params }: Params) {
   const ctx = await crmContext('crm.view');
   if ('response' in ctx) return ctx.response;
@@ -27,15 +30,28 @@ export async function GET(_request: NextRequest, { params }: Params) {
   try {
     const organisation = await getOrganisation(ctx.scope, id);
     if (!organisation) return ApiErrors.NotFound('Client');
-    const [contacts, deals, timeline] = await Promise.all([
+    const [contacts, deals, timeline, creative] = await Promise.all([
       listContacts(ctx.scope, { organisationId: id }),
       listDealsForOrganisation(ctx.scope, id),
       listTimeline(ctx.scope, { organisationId: id }),
+      creativeCustomers(ctx.session.role, id),
     ]);
-    return successResponse({ organisation, contacts, deals, timeline });
+    return successResponse({ organisation, contacts, deals, timeline, creative });
   } catch (error) {
     console.error('Error loading organisation:', error);
     return ApiErrors.ServerError('Failed to load client');
+  }
+}
+
+/** The client's Creative customers, or null for people who can't see Creative (or when it's off) */
+async function creativeCustomers(role: Parameters<typeof can>[0], organisationId: string) {
+  if (!can(role, 'creative.view')) return null;
+  try {
+    if (!(await isFeatureEnabled('creative_admin'))) return null;
+    return await listCustomersForOrganisation(organisationId);
+  } catch (error) {
+    console.error('Error loading Creative customers for a client:', error);
+    return null;
   }
 }
 

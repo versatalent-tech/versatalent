@@ -12,12 +12,15 @@ import { ClientDialog, ContactDialog } from "@/components/crm/ClientDialogs";
 import { DealDialog } from "@/components/crm/DealDialog";
 import { MeetingsCard } from "@/components/crm/Meetings";
 import { ActivityComposer, Timeline } from "@/components/crm/Timeline";
+import type { CrmCreativeCustomer } from "@/lib/db/repositories/creative-customers";
 
 interface ClientData {
   organisation: Organisation;
   contacts: Contact[];
   deals: Deal[];
   timeline: Activity[];
+  /** VersaTalent Creative customers among the contacts (null: not shown to this person) */
+  creative: CrmCreativeCustomer[] | null;
 }
 
 export default function ClientPage() {
@@ -66,7 +69,7 @@ export default function ClientPage() {
     );
   }
 
-  const { organisation: org, contacts, deals, timeline } = data;
+  const { organisation: org, contacts, deals, timeline, creative } = data;
 
   return (
     <CrmShell
@@ -199,6 +202,7 @@ export default function ClientPage() {
                         <p className="flex items-center gap-2 text-sm font-medium">
                           {contact.name}
                           {contact.do_not_contact && <Ban className="h-3.5 w-3.5 text-red-600" aria-label="Do not contact" />}
+                          {contact.is_creative_customer && <CreativeBadge />}
                         </p>
                         <p className="truncate text-xs text-gray-500">
                           {[contact.job_title, contact.email, contact.phone].filter(Boolean).join(" · ")}
@@ -210,6 +214,34 @@ export default function ClientPage() {
               )}
             </CardContent>
           </Card>
+
+          {creative && creative.length > 0 && (
+            <Card data-testid="crm-creative-customers">
+              <CardHeader>
+                <CardTitle className="text-base">VersaTalent Creative</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-3">
+                  {creative.map((c) => (
+                    <li key={c.id} className="text-sm">
+                      <Link href={`/admin/creative/customers?q=${encodeURIComponent(c.email)}`} className="font-medium hover:text-gold">
+                        {c.name}
+                      </Link>
+                      <p className="text-xs text-gray-500">
+                        {c.bookings} booking{c.bookings === 1 ? "" : "s"}
+                        {c.paidPence > 0 ? ` · ${formatMoney(c.paidPence, "GBP")} paid` : ""}
+                        {c.lastBookingAt ? ` · last booked ${new Date(c.lastBookingAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}
+                        {" · "}
+                        <Link href={`/admin/creative/bookings?customer=${c.id}`} className="underline">
+                          See bookings
+                        </Link>
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
@@ -231,5 +263,13 @@ export default function ClientPage() {
         onSaved={(deal) => router.push(`/admin/crm/deals/${deal.id}`)}
       />
     </CrmShell>
+  );
+}
+
+function CreativeBadge() {
+  return (
+    <span className="rounded border border-gold bg-black px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gold" title="Also a VersaTalent Creative customer">
+      Creative
+    </span>
   );
 }

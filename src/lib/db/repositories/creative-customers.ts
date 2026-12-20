@@ -6,6 +6,9 @@
  * sends by hand (no automated email): 24 hours, works once, only its hash is
  * stored. Using it raises session_version, which signs out every other
  * session, and is recorded in the audit log.
+ *
+ * Each customer is linked to a CRM contact (migration 068): an existing
+ * contact with the same email, or a new one under their brand.
  */
 import { createHash, randomBytes } from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -118,6 +121,26 @@ export async function changeCustomerPassword(id: string, password: string): Prom
 export interface CustomerListItem extends CreativeCustomer {
   bookings: number;
   liveBookings: number;
+  /** The CRM contact (and their client) this customer is linked to */
+  crm: { contactId: string; organisationId: string | null; organisationName: string | null } | null;
+}
+
+/**
+ * Link a customer to the CRM (migration 068's creative_customer_crm_link):
+ * an existing contact with their email, or a new one under their brand.
+ * Returns the contact's id.
+ */
+export async function linkCustomerToCrm(customerId: string): Promise<string | null> {
+  const rows = await sql`SELECT creative_customer_crm_link(${customerId}) AS contact_id`;
+  return rows[0]?.contact_id ?? null;
+}
+
+export async function linkCustomerToCrmAsAdmin(customerId: string, actor: AuditActor): Promise<string> {
+  const before = await getCustomer(customerId);
+  if (!before) throw new CustomerAccountError('NOT_FOUND', 'Customer not found');
+  const contactId = await linkCustomerToCrm(customerId);
+  await logAudit(actor, 'creative_customer_crm_linked', 'creative_customer', customerId, { after: { crm_contact_id: contactId } });
+  return contactId!;
 }
 
 export async function listCustomers(search?: string): Promise<CustomerListItem[]> {
@@ -125,13 +148,59 @@ export async function listCustomers(search?: string): Promise<CustomerListItem[]
   const rows = await sql`
     SELECT c.*,
       (SELECT count(*) FROM creative_bookings b WHERE b.customer_id = c.id AND b.reservation_status <> 'expired')::int AS bookings,
-      (SELECT count(*) FROM creative_bookings b WHERE b.customer_id = c.id AND b.reservation_status IN ('reserved', 'needs_resolution'))::int AS live_bookings
+      (SELECT count(*) FROM creative_bookings b WHERE b.customer_id = c.id AND b.reservation_status IN ('reserved', 'needs_resolution'))::int AS live_bookings,
+      ct.organisation_id AS crm_organisation_id, o.name AS crm_organisation_name
     FROM creative_customers c
+    LEFT JOIN contacts ct ON ct.id = c.crm_contact_id
+    LEFT JOIN organisations o ON o.id = ct.organisation_id
     WHERE ${q}::text IS NULL OR lower(c.name) LIKE ${q} OR c.email LIKE ${q} OR lower(coalesce(c.brand, '')) LIKE ${q}
     ORDER BY c.created_at DESC
     LIMIT 200
   `;
-  return rows.map((r: any) => ({ ...mapCustomer(r), bookings: r.bookings, liveBookings: r.live_bookings }));
+  return rows.map((r: any) => ({
+    ...mapCustomer(r),
+    bookings: r.bookings,
+    liveBookings: r.live_bookings,
+    crm: r.crm_contact_id ? { contactId: r.crm_contact_id, organisationId: r.crm_organisation_id ?? null, organisationName: r.crm_organisation_name ?? null } : null,
+  }));
+}
+
+/** Creative customers linked to a CRM client's contacts, for the client's page */
+export interface CrmCreativeCustomer {
+  id: string;
+  name: string;
+  email: string;
+  contactId: string;
+  bookings: number;
+  paidPence: number;
+  lastBookingAt: string | null;
+}
+
+export async function listCustomersForOrganisation(organisationId: string): Promise<CrmCreativeCustomer[]> {
+  const rows = await sql`
+    SELECT c.id, c.name, c.email, c.crm_contact_id,
+      (SELECT count(*) FROM creative_bookings b WHERE b.customer_id = c.id AND b.reservation_status <> 'expired')::int AS bookings,
+      COALESCE((
+        SELECT sum(p.amount_pence) FROM creative_payments p JOIN creative_bookings b ON b.id = p.booking_id
+        WHERE b.customer_id = c.id AND p.outcome = 'paid'
+      ), 0)::bigint - COALESCE((
+        SELECT sum(r.amount_pence) FROM creative_refunds r JOIN creative_bookings b ON b.id = r.booking_id WHERE b.customer_id = c.id
+      ), 0)::bigint AS paid_pence,
+      (SELECT max(b.created_at) FROM creative_bookings b WHERE b.customer_id = c.id AND b.reservation_status <> 'expired') AS last_booking_at
+    FROM creative_customers c
+    JOIN contacts ct ON ct.id = c.crm_contact_id
+    WHERE ct.organisation_id = ${organisationId}
+    ORDER BY c.name
+  `;
+  return rows.map((r: any) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    contactId: r.crm_contact_id,
+    bookings: r.bookings,
+    paidPence: Number(r.paid_pence),
+    lastBookingAt: iso(r.last_booking_at),
+  }));
 }
 
 export async function setCustomerStatus(id: string, status: 'active' | 'disabled', actor: AuditActor): Promise<void> {

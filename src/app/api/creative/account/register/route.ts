@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getClientIp, isLoginThrottled, recordLoginAttempt } from '@/lib/auth/login-throttle';
 import { startCustomerSession } from '@/lib/auth/creative-customer-auth';
-import { createCustomer, CustomerAccountError } from '@/lib/db/repositories/creative-customers';
+import { createCustomer, CustomerAccountError, linkCustomerToCrm } from '@/lib/db/repositories/creative-customers';
 import { registerSchema } from '@/lib/creative/booking-schemas';
 import { bookingOffResponse, parseJson } from '@/lib/creative/customer-route-helpers';
 import { ApiErrors, errorResponse, successResponse } from '@/lib/utils/api-response';
@@ -33,6 +33,8 @@ export async function POST(request: NextRequest) {
       name: d.name, email: d.email, password: d.password, phone: d.phone, brand: d.brand, website: d.website, marketingConsent: d.marketing_consent, acquisitionSource: d.acquisition_source,
     });
     await startCustomerSession(customer);
+    // Into the CRM as a contact under their brand; a failure here never stops the sign-up
+    await linkCustomerToCrm(customer.id).catch((error) => console.error('Creative customer CRM link failed:', error));
     return successResponse({ name: customer.name, email: customer.email }, 'Account created', 201);
   } catch (error) {
     if (error instanceof CustomerAccountError) return errorResponse(error.message, 409, { field: 'email' }, error.code);

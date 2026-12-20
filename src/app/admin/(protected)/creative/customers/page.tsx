@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Copy, KeyRound, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,8 @@ function ResetLink({ customer }: { customer: CustomerListItem }) {
 }
 
 export default function CreativeCustomersPage() {
-  const [q, setQ] = useState("");
+  // ?q= opens a search, e.g. from a CRM client's "VersaTalent Creative" card
+  const [q, setQ] = useState(useSearchParams().get("q") ?? "");
   const [list, setList] = useState<CustomerListItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [off, setOff] = useState(false);
@@ -71,6 +73,15 @@ export default function CreativeCustomersPage() {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
   }, [load]);
+
+  const linkCrm = async (c: CustomerListItem) => {
+    try {
+      await api(`/api/admin/creative/customers/${c.id}`, { method: "PATCH", json: { crm: "link" } });
+      load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
 
   const setStatus = async (c: CustomerListItem, status: "active" | "disabled") => {
     if (status === "disabled" && !window.confirm(`Disable ${c.name}'s account? They are signed out and can't sign in until you enable it again. Their bookings are kept.`)) return;
@@ -112,6 +123,23 @@ export default function CreativeCustomersPage() {
                     {c.bookings} booking{c.bookings === 1 ? "" : "s"}{c.liveBookings ? ` (${c.liveBookings} current)` : ""} ·{" "}
                     <Link className="underline" href={`/admin/creative/bookings?customer=${c.id}`}>See bookings</Link>
                     {c.marketingConsent ? " · agreed to news and offers" : ""}
+                  </p>
+                  <p className="text-sm text-gray-600" data-testid={`customer-crm-${c.id}`}>
+                    {c.crm ? (
+                      <>
+                        In the CRM:{" "}
+                        {c.crm.organisationId ? (
+                          <Link className="underline" href={`/admin/crm/clients/${c.crm.organisationId}`}>{c.crm.organisationName}</Link>
+                        ) : (
+                          <Link className="underline" href={`/admin/crm/clients?tab=people&q=${encodeURIComponent(c.email)}`}>{c.name} (private individual)</Link>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        Not in the CRM ·{" "}
+                        <button type="button" className="underline" onClick={() => linkCrm(c)}>Add to the CRM</button>
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

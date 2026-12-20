@@ -457,7 +457,8 @@ export async function deleteOrganisation(id: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 const contactSelect = () => sql`
-  SELECT c.*, o.name AS organisation_name
+  SELECT c.*, o.name AS organisation_name,
+    EXISTS (SELECT 1 FROM creative_customers cc WHERE cc.crm_contact_id = c.id) AS is_creative_customer
   FROM contacts c
   LEFT JOIN organisations o ON o.id = c.organisation_id
 `;
@@ -476,6 +477,7 @@ function mapContact(row: any): Contact {
     instagram: row.instagram ?? null,
     notes: row.notes,
     organisation: ref(row.organisation_id, row.organisation_name),
+    is_creative_customer: Boolean(row.is_creative_customer),
     created_at: iso(row.created_at)!,
   };
 }

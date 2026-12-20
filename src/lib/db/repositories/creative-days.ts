@@ -23,6 +23,7 @@ import {
   type ModelTerms,
 } from '../../creative/finance';
 import type { PlannedSlot } from '../../creative/slots';
+import type { CreativeDayBlock } from '../../bookings/types';
 import type { dayDetailsSchema } from '../../creative/schemas';
 
 export type DayDetailsInput = z.infer<typeof dayDetailsSchema>;
@@ -710,4 +711,51 @@ export async function estimateDay(e: {
   const unknownCosts = [...costing.unknownCosts, ...unconfirmed];
   if (!p) unknownCosts.push('No fixed-price package to estimate revenue');
   return { contributionPence: costing.contributionPence, marginBp: costing.marginBp, status: costing.status, unknownCosts };
+}
+
+
+/**
+ * Creative production days for the bookings calendar: scheduled days only
+ * (not drafts, postponed or cancelled). Team members who see every talent
+ * get every day; scoped ones (talent managers) only days with one of their
+ * talents on the roster, and only those talents' names.
+ */
+export async function listCalendarDays(
+  scope: { all: boolean; talentIds: string[] },
+  range: { from: string; to: string; talentId?: string },
+  canOpen: boolean
+): Promise<CreativeDayBlock[]> {
+  const talentId = range.talentId ?? null;
+  const rows = await sql`
+    SELECT d.id, d.title, d.starts_at, d.ends_at, d.status, l.name AS location,
+      COALESCE((
+        SELECT array_agg(t.name ORDER BY t.name)
+        FROM creative_production_roster r JOIN talents t ON t.id = r.talent_id
+        WHERE r.day_id = d.id AND r.status = 'active'
+          AND (${scope.all} OR r.talent_id = ANY(${scope.talentIds}::uuid[]))
+      ), '{}') AS models
+    FROM creative_production_days d
+    LEFT JOIN creative_locations l ON l.id = d.location_id
+    WHERE d.status IN ('open', 'confirmed', 'closed', 'completed')
+      AND d.starts_at < ${range.to} AND d.ends_at > ${range.from}
+      AND (${scope.all} OR EXISTS (
+        SELECT 1 FROM creative_production_roster r
+        WHERE r.day_id = d.id AND r.status = 'active' AND r.talent_id = ANY(${scope.talentIds}::uuid[])
+      ))
+      AND (${talentId}::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM creative_production_roster r WHERE r.day_id = d.id AND r.status = 'active' AND r.talent_id = ${talentId}::uuid
+      ))
+    ORDER BY d.starts_at
+    LIMIT 500
+  `;
+  return rows.map((r: any) => ({
+    id: r.id,
+    title: r.title,
+    starts_at: iso(r.starts_at)!,
+    ends_at: iso(r.ends_at)!,
+    status: r.status,
+    location: r.location ?? null,
+    models: r.models ?? [],
+    href: canOpen ? `/admin/creative/days/${r.id}` : null,
+  }));
 }

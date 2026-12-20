@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Ban, Loader2, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,10 @@ type Tab = "clients" | "people";
 
 export default function ClientsPage() {
   const options = useCrmOptions();
-  const [tab, setTab] = useState<Tab>("clients");
-  const [query, setQuery] = useState("");
+  const searchParams = useSearchParams();
+  // ?q=&tab=people opens a search, e.g. from a Creative customer's "CRM" link
+  const [tab, setTab] = useState<Tab>(searchParams.get("tab") === "people" ? "people" : "clients");
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [organisations, setOrganisations] = useState<Organisation[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,6 +135,11 @@ export default function ClientsPage() {
                         {contact.do_not_contact && (
                           <span className="flex items-center gap-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">
                             <Ban className="h-3 w-3" /> Do not contact
+                          </span>
+                        )}
+                        {contact.is_creative_customer && (
+                          <span className="rounded border border-gold bg-black px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gold" title="Also a VersaTalent Creative customer">
+                            Creative
                           </span>
                         )}
                       </p>
