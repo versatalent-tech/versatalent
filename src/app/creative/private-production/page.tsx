@@ -2,8 +2,14 @@ import type { Metadata } from "next";
 import { PageIntro } from "@/components/creative/public/ui";
 import { PrivateProductionForm } from "@/components/creative/public/EnquiryForms";
 import { getSiteContent, listPublicModels, listPublicPackages } from "@/lib/db/repositories/creative-public";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Private production" };
+export const metadata: Metadata = pageMetadata({
+  title: "Private Production | VersaTalent Creative",
+  description:
+    "Request a private production: exclusive use of the studio, models and crew on a date that suits your brand, priced by quotation.",
+  path: "/creative/private-production",
+});
 
 export default async function CreativePrivateProductionPage({ searchParams }: { searchParams: Promise<{ package?: string }> }) {
   const { package: pkgSlug } = await searchParams;

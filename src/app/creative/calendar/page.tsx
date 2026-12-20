@@ -2,8 +2,14 @@ import type { Metadata } from "next";
 import { CtaLink, DayCard, EmptyNote, PageIntro, Section, londonDay, longDate, monthLabel, shortTime } from "@/components/creative/public/ui";
 import { isFeatureEnabled } from "@/lib/db/repositories/platform-settings";
 import { listPublicDays, listPublicPackages } from "@/lib/db/repositories/creative-public";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Production dates" };
+export const metadata: Metadata = pageMetadata({
+  title: "Production Dates | VersaTalent Creative",
+  description:
+    "Upcoming VersaTalent Creative production days: book a studio session for your brand and see which models are on each day.",
+  path: "/creative/calendar",
+});
 
 export default async function CreativeCalendarPage({ searchParams }: { searchParams: Promise<{ package?: string }> }) {
   const { package: pkgSlug } = await searchParams;

@@ -1,13 +1,29 @@
+import type { Metadata } from "next";
 import { CtaLink, DayCard, EmptyNote, ModelCard, PackageCard, Section } from "@/components/creative/public/ui";
 import { FaqList, ContactBlock, PortfolioGrid, StepsList, TestimonialList } from "@/components/creative/public/sections";
 import { isFeatureEnabled } from "@/lib/db/repositories/platform-settings";
 import { getSiteContent, listCollection, listPublicDays, listPublicModels, listPublicPackages } from "@/lib/db/repositories/creative-public";
+import { pageMetadata } from "@/lib/seo";
 
 /**
  * The VersaTalent Creative landing page. Every text block is editable in the
  * admin; sections with nothing real to show (no testimonials yet, no
  * portfolio yet) are left out rather than filled with examples.
  */
+export async function generateMetadata(): Promise<Metadata> {
+  // The hero photo chosen in the admin makes the link preview, when there is one
+  const hero = await getSiteContent()
+    .then((c) => c.hero)
+    .catch(() => undefined);
+  return pageMetadata({
+    title: "VersaTalent Creative | Model Photography and Video for Brands",
+    description:
+      "Models, photography, video and studio production for fashion and lifestyle brands in Leeds: shared content days, remote production and private campaigns.",
+    path: "/creative",
+    image: hero?.image_url || null,
+  });
+}
+
 export default async function CreativeLandingPage() {
   const bookingOn = await isFeatureEnabled("creative_booking");
   const [content, packages, days, featured, faqs, testimonials, portfolio] = await Promise.all([

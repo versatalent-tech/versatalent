@@ -2,8 +2,14 @@ import type { Metadata } from "next";
 import { PageIntro } from "@/components/creative/public/ui";
 import { AvailabilityForm } from "@/components/creative/public/EnquiryForms";
 import { listPublicModels, listPublicPackages } from "@/lib/db/repositories/creative-public";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "Register your availability" };
+export const metadata: Metadata = pageMetadata({
+  title: "Register Your Availability | VersaTalent Creative",
+  description:
+    "Tell us when your brand could join a VersaTalent Creative production day, and we'll let you know when a date that suits you opens.",
+  path: "/creative/availability",
+});
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

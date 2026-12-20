@@ -538,6 +538,40 @@ async function publishedDay(admin: APIRequestContext, packageId: string, over: R
 }
 
 test.describe('Creative public pages', () => {
+  test('each public page has its own title, description, canonical address and link preview', async () => {
+    const anon = await anonymousApi();
+    await setFlag(true, 'creative_public');
+    const pages = ['/creative', '/creative/packages', '/creative/models', '/creative/calendar', '/creative/how-it-works', '/creative/portfolio', '/creative/private-production', '/creative/availability'];
+    const meta = (page: string, attr: 'name' | 'property', key: string) =>
+      page.match(new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`))?.[1] ?? null;
+    const seen = { titles: new Set<string>(), descriptions: new Set<string>() };
+    for (const path of pages) {
+      const page = await html(anon, path);
+      const title = page.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+      const description = meta(page, 'name', 'description');
+      // One title each, ending with the brand once (the section's template doesn't add it again)
+      expect(title, path).toMatch(/VersaTalent Creative/);
+      expect(title.match(/VersaTalent Creative/g), path).toHaveLength(1);
+      expect(description, path).toBeTruthy();
+      expect(description!.length, path).toBeLessThanOrEqual(160);
+      seen.titles.add(title);
+      seen.descriptions.add(description!);
+      // Canonical address, and a link preview that matches the page
+      expect(page.match(/<link rel="canonical" href="([^"]*)"/)?.[1], path).toMatch(new RegExp(`${path.replace(/\//g, '\\/')}$`));
+      expect(meta(page, 'property', 'og:title'), path).toBe(title.replace(/&amp;/g, '&'));
+      expect(meta(page, 'property', 'og:url'), path).toMatch(new RegExp(`${path.replace(/\//g, '\\/')}$`));
+      expect(meta(page, 'property', 'og:image'), path).toBeTruthy();
+    }
+    expect(seen.titles.size).toBe(pages.length);
+    expect(seen.descriptions.size).toBe(pages.length);
+
+    // A filtered address points search engines at the page itself
+    const filtered = await html(anon, '/creative/calendar?package=vt-launch');
+    expect(filtered.match(/<link rel="canonical" href="([^"]*)"/)?.[1]).toMatch(/\/creative\/calendar$/);
+    // Account and booking pages stay out of search
+    expect(await html(anon, '/creative/account')).toMatch(/<meta name="robots" content="noindex/);
+  });
+
   test('are hidden until switched on, and the menu follows the switch', async () => {
     const anon = await anonymousApi();
     await setFlag(true);

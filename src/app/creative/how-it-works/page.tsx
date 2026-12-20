@@ -2,8 +2,14 @@ import type { Metadata } from "next";
 import { CtaLink, PageIntro, Section } from "@/components/creative/public/ui";
 import { FaqList, StepsList } from "@/components/creative/public/sections";
 import { getSiteContent, listCollection } from "@/lib/db/repositories/creative-public";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "How it works" };
+export const metadata: Metadata = pageMetadata({
+  title: "How It Works | VersaTalent Creative",
+  description:
+    "How a VersaTalent Creative production works, from choosing a package and booking a session to the brief, the shoot and your edited content.",
+  path: "/creative/how-it-works",
+});
 
 export default async function CreativeHowItWorksPage() {
   const [content, faqs] = await Promise.all([getSiteContent(), listCollection("faqs", true)]);

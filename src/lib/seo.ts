@@ -16,7 +16,8 @@ export const DEFAULT_SHARE_IMAGE = {
 /**
  * Title, description, canonical address and link previews (WhatsApp,
  * iMessage, social) for one public page. Without `image`, the site's branded
- * share card (DEFAULT_SHARE_IMAGE) is used.
+ * share card (DEFAULT_SHARE_IMAGE) is used. The title is used exactly as
+ * given: a section's title template (VersaTalent Creative's) doesn't add to it.
  */
 export function pageMetadata({
   title,
@@ -34,7 +35,7 @@ export function pageMetadata({
   const url = `${SITE_URL}${path}`;
   const images = image ? [{ url: new URL(image, SITE_URL).toString() }] : [{ ...DEFAULT_SHARE_IMAGE, url: `${SITE_URL}${DEFAULT_SHARE_IMAGE.url}` }];
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: url },
     openGraph: { title, description, url, type, siteName: SITE_NAME, locale: 'en_GB', images },
