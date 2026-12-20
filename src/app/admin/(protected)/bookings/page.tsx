@@ -22,7 +22,7 @@ import { BadgeCheck, Banknote, CalendarPlus, ChevronLeft, ChevronRight, FileText
 import { Button } from "@/components/ui/button";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
-import { BOOKING_STATUSES, type Availability, type Booking, type BookingStatus, type CalendarData, type PublicEventBlock } from "@/lib/bookings/types";
+import { BOOKING_STATUSES, type Availability, type Booking, type BookingStatus, type CalendarData, type CreativeDayBlock, type PublicEventBlock } from "@/lib/bookings/types";
 import { api, errorMessage, formatMoney, selectClass } from "@/components/crm/shared";
 import { BookingDialog, type BookingDefaults, type BookingOptions } from "@/components/bookings/BookingDialog";
 import { AvailabilityDialog, CalendarFeedDialog } from "@/components/bookings/CalendarDialogs";
@@ -92,10 +92,11 @@ export default function BookingsCalendarPage() {
   const [view, setView] = useState<View>("month");
   const [cursor, setCursor] = useState(() => new Date());
   const [talentId, setTalentId] = useState("");
-  const [data, setData] = useState<CalendarData>({ bookings: [], availability: [], events: [] });
+  const [data, setData] = useState<CalendarData>({ bookings: [], availability: [], events: [], creative: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showEvents, setShowEvents] = useState(true);
+  const [showCreative, setShowCreative] = useState(true);
 
   const [editing, setEditing] = useState<{ booking: Booking | null; defaults: BookingDefaults } | null>(null);
   const [availabilityDay, setAvailabilityDay] = useState<string | null>(null);
@@ -129,13 +130,18 @@ export default function BookingsCalendarPage() {
     const bookings = new Map<string, Booking[]>();
     const unavailable = new Map<string, Availability[]>();
     const events = new Map<string, PublicEventBlock[]>();
+    const creative = new Map<string, CreativeDayBlock[]>();
     for (const b of data.bookings) for (const d of bookingDays(b)) bookings.set(d, [...(bookings.get(d) ?? []), b]);
     for (const a of data.availability) for (const d of availabilityDays(a)) unavailable.set(d, [...(unavailable.get(d) ?? []), a]);
     for (const e of data.events) {
       const d = dayKey(new Date(e.starts_at));
       events.set(d, [...(events.get(d) ?? []), e]);
     }
-    return { bookings, unavailable, events };
+    for (const c of data.creative ?? []) {
+      const d = dayKey(new Date(c.starts_at));
+      creative.set(d, [...(creative.get(d) ?? []), c]);
+    }
+    return { bookings, unavailable, events, creative };
   }, [data]);
 
   const showTalent = !talentId && (options?.talents.length ?? 0) > 1;
@@ -196,6 +202,7 @@ export default function BookingsCalendarPage() {
     const bookings = byDay.bookings.get(key) ?? [];
     const unavailable = byDay.unavailable.get(key) ?? [];
     const events = showEvents ? byDay.events.get(key) ?? [] : [];
+    const creative = showCreative ? byDay.creative.get(key) ?? [] : [];
     const outside = view === "month" && !isSameMonth(day, cursor);
     return (
       <div
@@ -237,6 +244,9 @@ export default function BookingsCalendarPage() {
         {bookings.map((b) => (
           <BookingChip key={b.id} booking={b} showTalent={showTalent} onOpen={openBooking} draggable={canEdit} />
         ))}
+        {creative.map((c) => (
+          <CreativeChip key={c.id} day={c} />
+        ))}
         {events.map((e) => (
           <div key={e.id} onClick={(ev) => ev.stopPropagation()} className="truncate rounded border border-gray-200 px-1.5 py-0.5 text-xs text-gray-500" title={`Public event: ${e.talent_names.join(", ")}`}>
             ★ {e.title}
@@ -246,7 +256,13 @@ export default function BookingsCalendarPage() {
     );
   };
 
-  const listDays = days.filter((d) => byDay.bookings.has(dayKey(d)) || byDay.unavailable.has(dayKey(d)) || (showEvents && byDay.events.has(dayKey(d))));
+  const listDays = days.filter(
+    (d) =>
+      byDay.bookings.has(dayKey(d)) ||
+      byDay.unavailable.has(dayKey(d)) ||
+      (showEvents && byDay.events.has(dayKey(d))) ||
+      (showCreative && byDay.creative.has(dayKey(d)))
+  );
 
   return (
     <SimpleMainLayout>
@@ -364,6 +380,10 @@ export default function BookingsCalendarPage() {
               <input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} className="accent-[#D4AF37]" />
               ★ Public events
             </label>
+            <label className="flex items-center gap-1.5" data-testid="calendar-show-creative">
+              <input type="checkbox" checked={showCreative} onChange={(e) => setShowCreative(e.target.checked)} className="accent-[#D4AF37]" />
+              <span className="rounded border border-gold bg-black px-2 py-0.5 text-gold">◆ Creative days</span>
+            </label>
           </div>
 
           {view === "list" ? (
@@ -399,6 +419,19 @@ export default function BookingsCalendarPage() {
                           </button>
                         </li>
                       ))}
+                      {showCreative &&
+                        (byDay.creative.get(key) ?? []).map((c) => (
+                          <li key={c.id} className="px-4 py-2 text-sm" data-testid={`calendar-creative-${c.id}`}>
+                            {c.href ? (
+                              <Link href={c.href} className="font-medium hover:underline">
+                                ◆ {creativeLine(c)}
+                              </Link>
+                            ) : (
+                              <span className="font-medium">◆ {creativeLine(c)}</span>
+                            )}
+                            <span className="block text-gray-500">{[c.location, c.models.join(", ")].filter(Boolean).join(" · ")}</span>
+                          </li>
+                        ))}
                       {showEvents &&
                         (byDay.events.get(key) ?? []).map((e) => (
                           <li key={e.id} className="px-4 py-2 text-sm text-gray-500">
@@ -451,5 +484,34 @@ export default function BookingsCalendarPage() {
       )}
       <CalendarFeedDialog open={feedOpen} onOpenChange={setFeedOpen} />
     </SimpleMainLayout>
+  );
+}
+
+const CREATIVE_STATUS: Record<CreativeDayBlock["status"], string> = {
+  open: "taking bookings",
+  confirmed: "confirmed",
+  closed: "bookings closed",
+  completed: "completed",
+};
+
+function creativeLine(c: CreativeDayBlock) {
+  return `${format(new Date(c.starts_at), "HH:mm")}–${format(new Date(c.ends_at), "HH:mm")} ${c.title} (VersaTalent Creative, ${CREATIVE_STATUS[c.status]})`;
+}
+
+/** A Creative production day in a calendar cell: opens the day for people who can */
+function CreativeChip({ day }: { day: CreativeDayBlock }) {
+  const label = `◆ ${format(new Date(day.starts_at), "HH:mm")} ${day.title}`;
+  const title = [`VersaTalent Creative, ${CREATIVE_STATUS[day.status]}`, day.location, day.models.length ? `Models: ${day.models.join(", ")}` : null]
+    .filter(Boolean)
+    .join(" · ");
+  const className = "block truncate rounded border border-gold bg-black px-1.5 py-0.5 text-xs text-gold";
+  return day.href ? (
+    <Link href={day.href} onClick={(e) => e.stopPropagation()} className={`${className} hover:bg-gray-900`} title={title} data-testid={`calendar-creative-${day.id}`}>
+      {label}
+    </Link>
+  ) : (
+    <div onClick={(e) => e.stopPropagation()} className={className} title={title} data-testid={`calendar-creative-${day.id}`}>
+      {label}
+    </div>
   );
 }

@@ -18,12 +18,14 @@ import { requestFeeChange } from '@/lib/db/repositories/fee-requests';
 import { notifyBookingChanges, notifyFeeRequestWaiting } from '@/lib/notifications/notify';
 import { announceNewConflicts } from '@/lib/notifications/schedule-notify';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
+import { isFeatureEnabled } from '@/lib/db/repositories/platform-settings';
+import { listCalendarDays } from '@/lib/db/repositories/creative-days';
 import { isValidUUID } from '@/lib/utils/validation';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * GET /api/bookings?from=&to=&talentId=  - calendar data (bookings, availability, public events)
+ * GET /api/bookings?from=&to=&talentId=  - calendar data (bookings, availability, public events, Creative days)
  * GET /api/bookings?dealId=               - bookings made from one deal
  */
 export async function GET(request: NextRequest) {
@@ -43,15 +45,30 @@ export async function GET(request: NextRequest) {
     const talentParam = params.get('talentId');
     const talentId = talentParam && isValidUUID(talentParam) ? talentParam : undefined;
 
-    const [bookings, availability, events] = await Promise.all([
+    const [bookings, availability, events, creative] = await Promise.all([
       listBookings(ctx.scope, ctx.withMoney, { ...range, talentId }),
       listAvailability(ctx.scope, { ...range, talentId }),
       listPublicEvents(ctx.scope, range.from, range.to, { talentId }),
+      creativeDays(ctx, { ...range, talentId }),
     ]);
-    return successResponse({ bookings, availability, events });
+    return successResponse({ bookings, availability, events, creative });
   } catch (error) {
     console.error('Error loading calendar:', error);
     return ApiErrors.ServerError('Failed to load the calendar');
+  }
+}
+
+/** Creative days for the calendar; never stops the calendar loading */
+async function creativeDays(
+  ctx: { session: { role: Parameters<typeof can>[0] }; scope: { all: boolean; talentIds: string[] } },
+  range: { from: string; to: string; talentId?: string }
+) {
+  try {
+    if (!(await isFeatureEnabled('creative_admin'))) return [];
+    return await listCalendarDays(ctx.scope, range, can(ctx.session.role, 'creative.view'));
+  } catch (error) {
+    console.error('Error loading Creative days for the calendar:', error);
+    return [];
   }
 }
 

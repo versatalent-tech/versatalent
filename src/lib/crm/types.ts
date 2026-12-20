@@ -107,6 +107,8 @@ export interface Contact {
   instagram: string | null;
   notes: string | null;
   organisation: PersonRef | null;
+  /** Also a VersaTalent Creative customer (migration 068) */
+  is_creative_customer: boolean;
   created_at: string;
 }
 

@@ -3770,3 +3770,109 @@ test.describe('Creative brand partnerships', () => {
     expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['creative_partnership_created', 'creative_partnership_offered', 'creative_partnership_accepted', 'creative_partnership_payment_requested', 'creative_partnership_credits_adjusted', 'creative_partnership_ended']));
   });
 });
+
+test.describe('Creative joined up with the bookings calendar and the CRM', () => {
+  test('Creative days show on the bookings calendar, for the people who should see them', async () => {
+    const admin = await adminApi();
+    await setFlag(true);
+    const model = await creativeModel(admin);
+    const other = await creativeModel(admin);
+    const { day } = await bookableDay(admin);
+    expect((await admin.post(`/api/admin/creative/days/${day.id}/roster`, { data: { talent_id: model.id } })).status()).toBe(201);
+    const draftDate = testDate();
+    const draft = await createDay(admin, draftDate);
+
+    const [{ starts_at }] = await sql`SELECT starts_at FROM creative_production_days WHERE id = ${day.id}`;
+    const around = (at: Date | string) => {
+      const t = new Date(at).getTime();
+      return `from=${new Date(t - 86_400_000).toISOString()}&to=${new Date(t + 2 * 86_400_000).toISOString()}`;
+    };
+    const calendar = async (api: APIRequestContext, query: string) => {
+      const res = await api.get(`/api/bookings?${query}`);
+      expect(res.status(), await res.text()).toBe(200);
+      return (await res.json()).data.creative as any[];
+    };
+
+    // Admins see the day, its models and a link to it
+    expect((await calendar(admin, around(starts_at))).find((d) => d.id === day.id)).toMatchObject({
+      title: day.title,
+      status: 'open',
+      models: [model.name],
+      href: `/admin/creative/days/${day.id}`,
+    });
+    // Drafts aren't shown
+    expect((await calendar(admin, around(`${draftDate}T12:00:00Z`))).some((d) => d.id === draft)).toBe(false);
+    // Filtering by a talent shows only their days
+    expect((await calendar(admin, `${around(starts_at)}&talentId=${model.id}`)).some((d) => d.id === day.id)).toBe(true);
+    expect((await calendar(admin, `${around(starts_at)}&talentId=${other.id}`)).some((d) => d.id === day.id)).toBe(false);
+
+    // A manager sees days with their own talents only
+    const mine = await createTeamUser('manager', [model.id]);
+    const notMine = await createTeamUser('manager', [other.id]);
+    expect((await calendar(await teamApi(mine.email, mine.password), around(starts_at))).find((d) => d.id === day.id)).toMatchObject({ models: [model.name] });
+    expect((await calendar(await teamApi(notMine.email, notMine.password), around(starts_at))).some((d) => d.id === day.id)).toBe(false);
+
+    // With Creative off, the calendar still loads, without Creative days
+    await setFlag(false);
+    try {
+      expect(await calendar(admin, around(starts_at))).toEqual([]);
+    } finally {
+      await setFlag(true);
+    }
+  });
+
+  test('Creative customers are CRM contacts: matched by email, or added under their brand', async () => {
+    const admin = await adminApi();
+    await setFlag(true);
+    await setFlag(true, 'creative_booking');
+    const register = async (data: Record<string, unknown>) => {
+      await sql`DELETE FROM login_attempts WHERE email LIKE 'creative-register:%'`;
+      const res = await (await anonymousApi()).post('/api/creative/account/register', { data: { password: CUSTOMER_PASSWORD, ...data } });
+      expect(res.status(), await res.text()).toBe(201);
+      const [row] = await sql`SELECT id, crm_contact_id FROM creative_customers WHERE email = ${String(data.email).toLowerCase()}`;
+      return row as { id: string; crm_contact_id: string | null };
+    };
+
+    // Someone already in the CRM keeps their contact, untouched
+    const knownEmail = `${uniq('known')}@example.com`;
+    const [known] = await sql`INSERT INTO contacts (name, email, notes) VALUES ('Known Person', ${knownEmail.toUpperCase()}, 'From prospecting') RETURNING id`;
+    const knownCustomer = await register({ name: 'Known Person', email: knownEmail, brand: uniq('Another Brand') });
+    expect(knownCustomer.crm_contact_id).toBe(known.id);
+    const [knownAfter] = await sql`SELECT organisation_id, notes FROM contacts WHERE id = ${known.id}`;
+    expect(knownAfter).toEqual({ organisation_id: null, notes: 'From prospecting' });
+
+    // A new brand becomes a client, with the customer as its contact
+    const brand = uniq('E2E Creative Brand');
+    const email = `${uniq('brand-customer')}@example.com`;
+    const customer = await register({ name: 'Brand Person', email, brand, website: 'https://example.com' });
+    const [contact] = await sql`
+      SELECT c.name, c.email, c.lawful_basis, c.do_not_contact, o.id AS org_id, o.name AS org_name, o.type, o.website, o.tags
+      FROM contacts c JOIN organisations o ON o.id = c.organisation_id WHERE c.id = ${customer.crm_contact_id}
+    `;
+    expect(contact).toMatchObject({ name: 'Brand Person', email, lawful_basis: 'legitimate_interest', do_not_contact: false, org_name: brand, type: 'brand', website: 'https://example.com', tags: ['VersaTalent Creative'] });
+    // A second customer from the same brand joins the same client; marketing consent is recorded as the basis
+    const colleague = await register({ name: 'Colleague', email: `${uniq('colleague')}@example.com`, brand: brand.toUpperCase(), marketing_consent: true });
+    const [colleagueContact] = await sql`SELECT organisation_id, lawful_basis FROM contacts WHERE id = ${colleague.crm_contact_id}`;
+    expect(colleagueContact).toEqual({ organisation_id: contact.org_id, lawful_basis: 'consent' });
+
+    // The CRM client shows them as Creative customers
+    const client = (await (await admin.get(`/api/crm/organisations/${contact.org_id}`)).json()).data;
+    expect(client.contacts.every((c: any) => c.is_creative_customer)).toBe(true);
+    expect(client.creative).toHaveLength(2);
+    expect(client.creative.find((c: any) => c.email === email)).toMatchObject({ id: customer.id, bookings: 0, paidPence: 0 });
+
+    // And Creative's customer list links back to the client
+    const listed = (await (await admin.get(`/api/admin/creative/customers?q=${encodeURIComponent(email)}`)).json()).data[0];
+    expect(listed.crm).toEqual({ contactId: customer.crm_contact_id, organisationId: contact.org_id, organisationName: brand });
+
+    // Deleting the contact in the CRM unlinks them; an admin can add them again
+    await sql`DELETE FROM contacts WHERE id = ${customer.crm_contact_id}`;
+    expect((await (await admin.get(`/api/admin/creative/customers?q=${encodeURIComponent(email)}`)).json()).data[0].crm).toBeNull();
+    const relinked = await admin.patch(`/api/admin/creative/customers/${customer.id}`, { data: { crm: 'link' } });
+    expect(relinked.status(), await relinked.text()).toBe(200);
+    const [again] = await sql`SELECT c.organisation_id FROM creative_customers cc JOIN contacts c ON c.id = cc.crm_contact_id WHERE cc.id = ${customer.id}`;
+    expect(again.organisation_id).toBe(contact.org_id);
+    const audit = await sql`SELECT action FROM audit_log WHERE entity_id = ${customer.id} AND action = 'creative_customer_crm_linked'`;
+    expect(audit).toHaveLength(1);
+  });
+});

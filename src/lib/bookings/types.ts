@@ -87,10 +87,26 @@ export interface Clash {
   talent_name: string;
 }
 
+/** A VersaTalent Creative production day, shown on the bookings calendar */
+export interface CreativeDayBlock {
+  id: string;
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  status: 'open' | 'confirmed' | 'closed' | 'completed';
+  location: string | null;
+  /** Models on the day (only the viewer's own talents for scoped team members) */
+  models: string[];
+  /** The day's Creative page, for people who can open it */
+  href: string | null;
+}
+
 export interface CalendarData {
   bookings: Booking[];
   availability: Availability[];
   events: PublicEventBlock[];
+  /** Creative production days; empty when Creative is off */
+  creative: CreativeDayBlock[];
 }
 
 export interface TalentRate {
