@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, Loader2, MapPin, Nfc, Users } from "lucide-react";
+import { CalendarDays, ChevronRight, Loader2, MapPin, Users } from "lucide-react";
+import { StaffHeader } from "@/components/staff/StaffHeader";
 import type { EventDayEvent } from "@/lib/db/repositories/event-day";
 
 function formatEventDate(event: EventDayEvent) {
@@ -43,17 +44,13 @@ export default function EventDayPickerPage() {
   const later = events.filter((e) => !e.is_today);
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-black text-white">
-      <div className="mx-auto max-w-3xl px-4 py-10">
-        <div className="mb-8 flex items-center gap-3">
-          <Nfc className="h-8 w-8 text-gold" />
-          <div>
-            <h1 className="text-3xl font-bold">Event Day Check-in</h1>
-            <p className="text-gray-400">Choose the event you&apos;re running the door for</p>
-          </div>
-          <Link href="/staff/rewards" className="ml-auto rounded-md border border-gold/60 px-3 py-2 text-sm text-gold hover:bg-gold/10">
-            Rewards
-          </Link>
+    <>
+    <StaffHeader />
+    <main className="min-h-screen bg-black text-white">
+      <div className="mx-auto max-w-3xl px-4 py-8 md:py-10">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold">Event Day Check-in</h1>
+          <p className="text-gray-400">Choose the event you&apos;re running the door for</p>
         </div>
 
         {loading && (
@@ -116,5 +113,6 @@ export default function EventDayPickerPage() {
         )}
       </div>
     </main>
+    </>
   );
 }

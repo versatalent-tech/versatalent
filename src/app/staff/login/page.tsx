@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MainLayout } from "@/components/layout/MainLayout";
+import Image from "next/image";
+import { FrameCorners } from "@/components/layout/FrameCorners";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { LogIn, Loader2, AlertCircle } from "lucide-react";
 
 export default function StaffLoginPage() {
@@ -45,87 +45,83 @@ export default function StaffLoginPage() {
   };
 
   return (
-    <MainLayout>
-      <div className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-black flex items-center justify-center px-4 py-12">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gold/10">
-              <LogIn className="h-8 w-8 text-gold" />
-            </div>
-            <CardTitle className="text-2xl">Staff Login</CardTitle>
-            <CardDescription>
-              Sign in with your staff credentials to access the POS system
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleLogin} className="space-y-4">
-              {error && (
-                <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
-                  <AlertCircle className="h-5 w-5 text-red-600 mt-0.5 shrink-0" />
-                  <p className="text-sm text-red-700">{error}</p>
-                </div>
-              )}
+    <main className="flex min-h-screen items-center justify-center bg-black bg-[radial-gradient(55%_60%_at_80%_0%,rgba(212,175,55,0.16),transparent_70%)] px-4 py-12">
+      <form onSubmit={handleLogin} className="w-full max-w-sm space-y-5 rounded-xl border border-white/10 bg-[#141414] p-6 text-white shadow-2xl sm:p-8">
+        <div className="text-center">
+          <span className="relative mx-auto mb-6 block h-14 w-14 p-2">
+            <FrameCorners className="border-gold/70" size="h-2 w-2" />
+            <span className="relative block h-10 w-10">
+              <Image src="/images/versatalent-new-logo.png" alt="VersaTalent" fill sizes="40px" quality={90} className="object-contain invert" priority />
+            </span>
+          </span>
+          <p className="mb-3 flex items-center justify-center gap-3 text-[11px] font-semibold uppercase tracking-[0.3em] text-gold">
+            <span className="h-px w-6 bg-gold" aria-hidden="true" />
+            Staff
+            <span className="h-px w-6 bg-gold" aria-hidden="true" />
+          </p>
+          <h1 className="font-display text-5xl font-normal leading-none tracking-wide">
+            Staff <span className="text-gold">Login</span>
+          </h1>
+          <p className="mt-3 text-sm text-white/60">The till, the door and rewards</p>
+        </div>
 
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium">
-                  Email Address
-                </label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="staff@versatalent.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  disabled={loading}
-                  autoComplete="email"
-                />
-              </div>
+        {error && (
+          <div role="alert" className="flex items-start gap-2 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
 
-              <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium">
-                  Password
-                </label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  disabled={loading}
-                  autoComplete="current-password"
-                />
-              </div>
+        <div className="space-y-1.5">
+          <label htmlFor="email" className="text-sm font-medium text-white/80">
+            Email Address
+          </label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="staff@versatalent.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            disabled={loading}
+            autoComplete="email"
+          />
+        </div>
 
-              <Button
-                type="submit"
-                className="w-full bg-gold hover:bg-gold/90 text-white"
-                disabled={loading}
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Signing in...
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="h-4 w-4 mr-2" />
-                    Sign In
-                  </>
-                )}
-              </Button>
+        <div className="space-y-1.5">
+          <label htmlFor="password" className="text-sm font-medium text-white/80">
+            Password
+          </label>
+          <Input
+            id="password"
+            type="password"
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            disabled={loading}
+            autoComplete="current-password"
+          />
+        </div>
 
-              <div className="text-center text-sm text-gray-600 mt-4">
-                <p>Staff and admin access only</p>
-                <p className="mt-1">
-                  Contact your manager if you need assistance
-                </p>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-    </MainLayout>
+        <Button type="submit" className="w-full rounded-full bg-gold font-semibold uppercase tracking-wider text-black hover:bg-gold/90" disabled={loading}>
+          {loading ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Signing in...
+            </>
+          ) : (
+            <>
+              <LogIn className="mr-2 h-4 w-4" />
+              Sign In
+            </>
+          )}
+        </Button>
+
+        <p className="text-center text-xs text-white/50">
+          Staff and admin access only. Contact your manager if you need help.
+        </p>
+      </form>
+    </main>
   );
 }

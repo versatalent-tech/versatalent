@@ -44,7 +44,7 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
   // The team area and the talent portal are working tools: plain, immediate scrolling there
   const path = usePathname() ?? "";
-  const isAdmin = path.startsWith("/admin") || path.startsWith("/portal");
+  const isAdmin = path.startsWith("/admin") || path.startsWith("/portal") || path.startsWith("/staff");
   return (
     <>
       {!reduced && !isAdmin && <LenisRoot />}

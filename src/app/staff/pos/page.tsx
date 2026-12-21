@@ -1,10 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { StaffAuthGuard } from "@/components/auth/StaffAuthGuard";
-import Link from "next/link";
-import { MainLayout } from "@/components/layout/MainLayout";
+import { StaffHeader } from "@/components/staff/StaffHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -18,8 +16,6 @@ import {
   Minus,
   CreditCard,
   Trash2,
-  Gift,
-  LogOut,
   Package,
   AlertTriangle,
   Crown
@@ -46,7 +42,6 @@ interface Customer {
 }
 
 function StaffPOSContent() {
-  const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -100,18 +95,6 @@ function StaffPOSContent() {
       }
     } catch (err) {
       console.error('Error fetching categories:', err);
-    }
-  };
-
-  const handleLogout = async () => {
-    try {
-      await fetch('/api/staff/logout', {
-        method: 'POST',
-        credentials: 'include'
-      });
-      router.push('/staff/login');
-    } catch (error) {
-      console.error('Logout error:', error);
     }
   };
 
@@ -302,34 +285,15 @@ function StaffPOSContent() {
   });
 
   return (
-    <MainLayout>
-      {/* Header with Logout */}
-      <section className="bg-gradient-to-br from-black via-gray-900 to-black py-8">
+    <div className="min-h-screen bg-black">
+      <StaffHeader />
+      <main>
+      <section className="border-b border-white/10 py-8">
         <div className="container px-4 mx-auto">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-white mb-2">
-                Staff <span className="text-gold">POS</span>
-              </h1>
-              <p className="text-gray-300">Process sales and manage orders</p>
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button asChild variant="outline" className="border-gold/60 bg-transparent text-gold hover:bg-gold hover:text-black">
-                <Link href="/staff/rewards">
-                  <Gift className="h-4 w-4 mr-2" />
-                  Rewards
-                </Link>
-              </Button>
-              <Button
-                onClick={handleLogout}
-                variant="outline"
-                className="border-white bg-transparent text-white hover:bg-white hover:text-black"
-              >
-                <LogOut className="h-4 w-4 mr-2" />
-                Logout
-              </Button>
-            </div>
-          </div>
+          <h1 className="text-3xl font-bold text-white mb-2">
+            Staff <span className="text-gold">Till</span>
+          </h1>
+          <p className="text-gray-300">Process sales and manage orders</p>
         </div>
       </section>
 
@@ -613,7 +577,8 @@ function StaffPOSContent() {
           onCancel={handlePaymentCancel}
         />
       )}
-    </MainLayout>
+      </main>
+    </div>
   );
 }
 
