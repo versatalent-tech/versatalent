@@ -1,6 +1,6 @@
 # VersaTalent Todos
 
-_Last updated 17 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 066 are on production. Tests: `npm run test:e2e` (348 tests) and `npm run test:unit` (207), both run on GitHub for every PR._
+_Last updated 21 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 069 are on production. Tests: `npm run test:e2e` (358 tests) and `npm run test:unit` (214), both run on GitHub for every PR._
 
 ## 0. Start earning (top priorities from the 17 Dec review)
 Everything below is built and live but has nothing on sale, so the site currently earns from talent bookings only.
@@ -30,7 +30,8 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Email provider and owned domain: unlocks automatic member emails, ticket confirmation emails and prospecting v2
 - [ ] Pausing team earnings: clearing a manager's or road manager's rate and setting it again counts as a first rate, so they get a share on every booking not yet paid to the talent, including ones made while the rate was cleared. Keep that, or make clearing a pause
 - [ ] GitGuardian incident #38257341: check it's marked as a false positive on the GitGuardian dashboard (a random test password in the test helpers). The two December findings (42964710, 42964711) were marked on 15 Dec
-- [ ] Whether Creative enquiries and customers should join the CRM (Clients and Pipeline)
+- [x] Creative customers join the CRM: each links to a CRM client (migration 068, 20 Dec)
+- [ ] Brand enquiries arrive in two inboxes (CRM → Enquiries and Creative enquiries): decide whether they should be one
 - [ ] Email: still no provider (decided 9 Dec). It's the one decision that unlocks the most: ticket and booking confirmations, member accounts, renewal reminders, Creative customer emails and prospecting v2
 
 ## 2. Check after the latest deploys
@@ -62,7 +63,7 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Set this month's KPI targets (CRM → KPIs, target icon); the nightly snapshots are already running
 
 ## 3. To build
-- [ ] Staff and talent portal screens (`/staff`, `/portal`) in the same dark look as the team area
+- [ ] Staff screens (`/staff`: event day, sign-in, till) in the same dark look as the team area (the talent portal was done on 21 Dec)
 - [ ] Share images with the name and date drawn on (talents, events); structured data for talents and blog posts
 - [ ] Dependency updates: `npm audit` reports DOMPurify (high; it cleans blog HTML), PostCSS (high, build-time) and Next.js (moderate). Run `npm audit fix`, then the tests
 - [ ] Images: the Talents page downloads about 2.7 MB on a phone (serve smaller portfolio images)
@@ -96,10 +97,17 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Backups: a longer Neon restore window needs a paid Neon plan (the free plan's 6 hours is already set); staying on free for now
 
 ## 5. Housekeeping
+- [ ] Fonts load twice (the root layout and the Creative layout); remove the stale "Inter" comment in `src/app/creative/layout.tsx`
+- [ ] The team header (SimpleHeader) has no link to VersaTalent Creative
 - [ ] Smoke test: `/membership/terms` once logged a React hydration error (#418) around midnight on 11 Nov; it passed on re-run. Find what renders differently on the server and in the browser
 
 ## Completed
 ### December 2026
+- [x] Talent portal in the website's look, sharing the team area's theme; matching sign-in page; the notifications panel fits a phone screen (21 Dec, PR #96)
+- [x] One shared portfolio: talents' photos and Creative brand productions in one list; a production names its models and shows on their pages once published with consent (migration 069, 21 Dec, PR #95)
+- [x] Creative pages found and shared properly: each public Creative page has its own title, description, canonical address and link preview (20 Dec, PR #94)
+- [x] Creative joined up with the bookings calendar and the CRM: production days on the bookings calendar, Creative customers linked to CRM clients (migration 068, PR #93)
+- [x] Creative money joined up: Creative model pay in Talent Payouts and the model's portal earnings; only active models listed; package images use the website's uploader (migration 067, 18 Dec, PRs #91 and #92)
 - [x] Team area restyled in the website's look; search and sharing basics: page titles and descriptions, canonical addresses, a branded default share image, agency and event details for Google, team area hidden from search (17 Dec)
 - [x] Review of the whole website with ratings, ideas and earning capacity (17 Dec, `docs/reviews/2026-12-17-website-review.html`)
 - [x] Cinematic style on every public page: talents, events, About, Contact, Join, For Brands, Blog and Membership; Creative e2e tests no longer depend on the live switches and contingency (PR #87)
