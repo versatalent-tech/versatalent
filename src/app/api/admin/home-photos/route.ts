@@ -37,6 +37,7 @@ export async function PUT(request: NextRequest) {
     const chosen = await saveHomePhotoPicks(body.data.picks, { userId: auth.session.userId, name: auth.session.name });
     // Show the change on the home page now rather than within the hour
     revalidatePath('/');
+    revalidatePath('/for-brands');
     return successResponse({ chosen }, chosen.length ? 'Saved' : 'Saved: the site will choose the photos');
   } catch (error) {
     console.error('Error saving home photos:', error);

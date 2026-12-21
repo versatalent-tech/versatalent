@@ -286,7 +286,7 @@ export default function ArchitecturePage() {
               ["Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos, VIP letters…)", 69],
               ["Staff, POS, NFC, VIP, membership, rewards, referrals, member account", 52],
               ["Creative customers: booking, paying, briefs, garments, account", 39],
-              ["Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability", 31],
+              ["Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability, keep-warm", 32],
               ["Talent portal", 27],
               ["CRM, including website enquiries", 26],
               ["Bookings, payouts, earnings, rates, tasks, documents, calendar, users", 25],
@@ -328,6 +328,7 @@ export default function ArchitecturePage() {
               ["points-expiry", "Daily", "Expires unused reward points and closes stale claims"],
               ["kpi-snapshots", "Daily", "Saves each month's agency KPIs"],
               ["meeting-notes-background", "On request", "Drafts meeting notes with Claude"],
+              ["keep-warm", "Every 5 minutes", "Calls /api/warm so the site's server function stays ready after quiet spells; touches no database"],
             ]}
           />
         </Section>
@@ -409,9 +410,7 @@ export default function ArchitecturePage() {
 
         <Section icon={AlertTriangle} title="Known gaps before go-live">
           <ul className="space-y-2 text-gray-600">
-            <li>• Cloudflare R2 bucket and access key for Creative media.</li>
-            <li>• VersaTalent to confirm the Creative terms, the £500 cover and the business address.</li>
-            <li>• Whether Creative enquiries and customers should join the CRM.</li>
+            <li>• VersaTalent to confirm the Creative terms and the business address. (The R2 bucket and key were added and the £350 garment cover confirmed on 21 Dec 2026; Creative customers joined the CRM with migration 068.)</li>
             <li>• No automated email (a deliberate choice for now).</li>
           </ul>
         </Section>

@@ -11,7 +11,8 @@ import type { BlogPost } from "@/lib/db/types";
 import { pageMetadata } from "@/lib/seo";
 
 // Newly published posts show up within a minute
-export const revalidate = 60;
+// Kept for an hour; saving a post refreshes it at once (api/blogs)
+export const revalidate = 3600;
 
 export const metadata: Metadata = pageMetadata({
   title: "Blog | VersaTalent",
