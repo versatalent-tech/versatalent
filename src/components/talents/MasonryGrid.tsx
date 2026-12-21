@@ -74,7 +74,7 @@ function GridItem({ item, index, onClick, viewMode }: GridItemProps) {
         {inView && !imageError && (
           <Image
             src={item.thumbnailUrl || item.url}
-            alt={item.title}
+            alt={item.alt || item.title}
             fill
             sizes={viewMode === 'grid'
               ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -112,6 +112,13 @@ function GridItem({ item, index, onClick, viewMode }: GridItemProps) {
               <Badge className="bg-blue-500 text-white text-xs px-2 py-0.5">
                 <Award className="w-3 h-3 mr-1" />
                 Pro
+              </Badge>
+            </div>
+          )}
+          {item.creative && (
+            <div className="animate-in zoom-in duration-300" style={{ animationDelay: '400ms' }}>
+              <Badge className="border border-gold bg-black text-gold text-xs px-2 py-0.5" data-testid="portfolio-creative-badge">
+                VersaTalent Creative
               </Badge>
             </div>
           )}

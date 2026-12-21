@@ -380,6 +380,10 @@ export interface PortfolioItem {
   year?: number;
   featured?: boolean;
   professional?: boolean;
+  /** A VersaTalent Creative production this talent appeared in (shared portfolio) */
+  creative?: boolean;
+  /** Describes the photo for screen readers */
+  alt?: string;
   tags?: string[];
   downloadUrl?: string;
   downloadable?: boolean;

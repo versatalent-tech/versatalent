@@ -1,7 +1,7 @@
 # VersaTalent Platform: System Architecture
 
 **Version:** 3.0
-**Updated:** 15 December 2026
+**Updated:** 21 December 2026
 **For:** shareholders, investors and technical partners. Confidential.
 
 The figures in this document are checked against the code on every unit test
@@ -52,9 +52,9 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 
 | | |
 |---|---|
-| API routes / handlers | **362** / **474** |
+| API routes / handlers | **363** / **475** |
 | Pages | **119** (about 45 public) |
-| Database tables | **131** (from **66** migration files) |
+| Database tables | **132** (from **67** migration files) |
 | Server functions | **8** on Netlify, **5** of them scheduled |
 | Automated tests | **32** unit test files, **32** end-to-end test files |
 | Framework | Next.js 15 (App Router), React 18, TypeScript |
@@ -76,7 +76,7 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 │  │ + customer    │ │              │ │              │ │                │  │
 │  │   accounts    │ │              │ │              │ │                │  │
 │  └───────────────┘ └──────────────┘ └──────────────┘ └────────────────┘  │
-│        │  API route handlers (362), signed-cookie sessions, zod checks   │
+│        │  API route handlers (475), signed-cookie sessions, zod checks   │
 │        ▼                                                                 │
 │  Repositories (src/lib/db/repositories) · pure business rules (src/lib)  │
 │                                                                          │
@@ -131,6 +131,15 @@ profile changes made in the portal, bookings with fees, commission and staff
 shares, fee approval for managers' changes, payouts and earnings, documents,
 tasks and reminders.
 
+**One shared portfolio.** Every photo and video, from a talent's own work to a
+VersaTalent Creative brand production, lives once in `portfolio_items` and can
+be linked to several talents (`portfolio_item_talents`). A Creative production
+appears on the page of every model in it once it is published with the brand's
+consent, and links back to them; admins can put a talent's photo on the Creative
+portfolio without uploading it again. `talents.portfolio` is a read-only copy
+kept by the database (`refresh_talent_portfolio`); the talent editor saves
+through `save_talent_portfolio` (migration 069).
+
 **Events and tickets.** Events, ticket types, online orders through SumUp,
 early access for members, downloadable tickets, cancellations, door sales.
 
@@ -177,7 +186,7 @@ with zod; responses use one shape (`src/lib/utils/api-response.ts`).
 
 | Area | Routes |
 |---|---|
-| Admin: VersaTalent Creative | 87 |
+| Admin: VersaTalent Creative | 88 |
 | Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos, VIP letters…) | 69 |
 | Staff, POS, NFC, VIP, membership, rewards, referrals, member account | 52 |
 | Creative customers: booking, paying, briefs, garments, account | 39 |
@@ -186,24 +195,24 @@ with zod; responses use one shape (`src/lib/utils/api-response.ts`).
 | CRM, including website enquiries | 26 |
 | Bookings, payouts (including Creative model pay), earnings, rates, tasks, documents, calendar, users | 28 |
 | Webhooks (SumUp, Sellbird) | 3 |
-| **Total** | **362** |
+| **Total** | **363** |
 
 ## 8. Database
 
 Neon serverless PostgreSQL, reached over HTTP with `@neondatabase/serverless`.
 The schema is built by numbered SQL files in `src/db/migrations` (001–009) and
-`migrations` (010 onwards); **131** tables. Main groups:
+`migrations` (010 onwards); **132** tables. Main groups:
 
 | Group | Examples |
 |---|---|
 | People and access | `users`, `auth_tokens`, `login_attempts`, `audit_log` |
-| Talents | `talents`, `talent_assignments`, `talent_profile_changes`, `artist_perks` |
+| Talents | `talents`, `talent_assignments`, `talent_profile_changes`, `artist_perks`, `portfolio_items`, `portfolio_item_talents` |
 | Bookings and money | `bookings`, `booking_fee_requests`, `booking_staff_shares` |
 | Availability | `talent_schedule_entries`, `_rules`, `_settings`, `_conflicts`, `_history`, `talent_external_calendars` |
 | Events and tickets | `events`, `ticket_types`, `ticket_orders`, `tickets`, `checkins` |
 | Membership and loyalty | `nfc_cards`, `vip_profiles`, `vip_points_log`, `rewards`, `referrals`, `paid_memberships` |
 | Point of sale | `products`, `pos_orders`, `inventory_movements` |
-| VersaTalent Creative | 50 `creative_*` tables |
+| VersaTalent Creative | 49 `creative_*` tables |
 | CRM | `organisations`, `contacts`, `deals`, `activities`, `meetings`, `prospect_*`, `kpi_*` |
 | Content | `blog_posts`, `newsletter_subscribers`, `instagram_*` |
 | Platform | `platform_settings`, `feature_flags`, `notifications`, `push_subscriptions` |

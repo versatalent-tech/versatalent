@@ -10,6 +10,7 @@ import { BookingError } from '@/lib/db/repositories/creative-bookings';
 import { LondonTimeError, londonLocalToInstant } from '@/lib/time/london';
 import { errorResponse } from '@/lib/utils/api-response';
 import { SlotPlanError } from './slots';
+import { PortfolioError } from '@/lib/db/repositories/portfolio';
 
 export interface CreativeContext {
   session: TeamSession;
@@ -61,6 +62,7 @@ export function creativeErrorResponse(error: unknown): Response {
     return errorResponse(error.message, status, undefined, error.code);
   }
   if (error instanceof BookingError) return errorResponse(error.message, error.status, undefined, error.code);
+  if (error instanceof PortfolioError) return errorResponse(error.message, error.code === 'NOT_FOUND' ? 404 : 400, undefined, error.code);
   if (error instanceof SlotPlanError) return errorResponse(error.message, 400, undefined, 'BAD_PLAN');
   if (error instanceof LondonTimeError) {
     return errorResponse(

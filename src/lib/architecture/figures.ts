@@ -8,15 +8,15 @@
  */
 export const ARCHITECTURE_FIGURES = {
   /** route.ts files under src/app/api */
-  apiRoutes: 362,
+  apiRoutes: 363,
   /** exported GET/POST/PUT/PATCH/DELETE handlers in those files */
-  apiHandlers: 474,
+  apiHandlers: 475,
   /** page.tsx files under src/app */
   pages: 119,
   /** tables created by the migrations and never dropped (the live database matches) */
-  databaseTables: 131,
+  databaseTables: 132,
   /** .sql files in src/db/migrations and migrations */
-  migrations: 66,
+  migrations: 67,
   /** files in netlify/functions */
   serverFunctions: 8,
   /** of those, the ones that run on a schedule */
@@ -27,4 +27,4 @@ export const ARCHITECTURE_FIGURES = {
 } as const;
 
 /** When the documents were last brought up to date */
-export const ARCHITECTURE_UPDATED = "15 December 2026";
+export const ARCHITECTURE_UPDATED = "21 December 2026";
