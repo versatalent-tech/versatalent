@@ -69,7 +69,6 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 
 ## 3. To build
 - [ ] Share images with the name and date drawn on (talents, events); structured data for talents and blog posts
-- [ ] Dependency updates: `npm audit` reports DOMPurify (high; it cleans blog HTML), PostCSS (high, build-time) and Next.js (moderate). Run `npm audit fix`, then the tests
 - [ ] Images: the Talents page downloads about 2.7 MB on a phone (serve smaller portfolio images)
 - [ ] Instagram phase 2: migration 040 is on production (29 Oct 2026). Set up the Meta app and Netlify variables (`docs/INSTAGRAM_SETUP.md`), connect @versatalent in Admin → Instagram, and ask each talent to connect from their portal
 - [ ] Instagram phase 3: insights page (engagement by talent, format, content tags, posting time)
@@ -100,12 +99,14 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Backups: a longer Neon restore window needs a paid Neon plan (the free plan's 6 hours is already set); staying on free for now
 
 ## 5. Housekeeping
+- [ ] Next.js 16: a major upgrade, worth planning on its own branch. Next 15 still gets security fixes; recheck `npx bun@1.3.14 audit` monthly
 - [ ] Fonts load twice (the root layout and the Creative layout); remove the stale "Inter" comment in `src/app/creative/layout.tsx`
 - [ ] The team header (SimpleHeader) has no link to VersaTalent Creative
 - [ ] Smoke test: `/membership/terms` once logged a React hydration error (#418) around midnight on 11 Nov; it passed on re-run. Find what renders differently on the server and in the browser
 
 ## Completed
 ### December 2026
+- [x] Security updates: DOMPurify 3.5.2, Next.js 15.5.31, PostCSS 8.5.35 (overriding the copy inside Next.js) and newer build tools; `bun.lock` refreshed; npm and Bun audits clean (21 Dec)
 - [x] Staff screens in the website's look: a staff header with tabs for Event day, Rewards and the Till, the till without the public header and footer, a matching sign-in page (21 Dec)
 - [x] Faster first visits: `keep-warm` calls `/api/warm` every 5 minutes so the server stays ready (no database use); Blog cached for an hour and refreshed on save; For Brands refreshed with the home photos (21 Dec)
 - [x] Talent portal in the website's look, sharing the team area's theme; matching sign-in page; the notifications panel fits a phone screen (21 Dec, PR #96)
