@@ -124,7 +124,7 @@ const DEFAULT_SETTINGS: GarmentSettings = {
   instructions: '',
   deadlineDays: 5,
   returnChargePence: 0,
-  liabilityCapPence: 50_000,
+  liabilityCapPence: 35_000,
   terms: '',
 };
 
@@ -138,7 +138,7 @@ export async function getGarmentSettings(): Promise<GarmentSettings> {
     instructions: str(v.instructions, ''),
     deadlineDays: num(v.deadline_days, 5),
     returnChargePence: num(v.return_charge_pence, 0),
-    liabilityCapPence: num(v.liability_cap_pence, 50_000),
+    liabilityCapPence: num(v.liability_cap_pence, DEFAULT_SETTINGS.liabilityCapPence),
     terms: str(v.terms, ''),
   };
 }

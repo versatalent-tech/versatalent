@@ -42,8 +42,9 @@ function LenisRoot() {
  * ------------------------------------------------------------------------- */
 export function SmoothScroll({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
-  // The team area is a working tool used all day: plain, immediate scrolling there
-  const isAdmin = usePathname()?.startsWith("/admin") ?? false;
+  // The team area and the talent portal are working tools: plain, immediate scrolling there
+  const path = usePathname() ?? "";
+  const isAdmin = path.startsWith("/admin") || path.startsWith("/portal") || path.startsWith("/staff");
   return (
     <>
       {!reduced && !isAdmin && <LenisRoot />}

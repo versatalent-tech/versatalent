@@ -52,10 +52,10 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 
 | | |
 |---|---|
-| API routes / handlers | **363** / **475** |
+| API routes / handlers | **364** / **476** |
 | Pages | **119** (about 45 public) |
 | Database tables | **132** (from **67** migration files) |
-| Server functions | **8** on Netlify, **5** of them scheduled |
+| Server functions | **9** on Netlify, **6** of them scheduled |
 | Automated tests | **32** unit test files, **32** end-to-end test files |
 | Framework | Next.js 15 (App Router), React 18, TypeScript |
 | Database | Neon serverless PostgreSQL |
@@ -76,11 +76,11 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 │  │ + customer    │ │              │ │              │ │                │  │
 │  │   accounts    │ │              │ │              │ │                │  │
 │  └───────────────┘ └──────────────┘ └──────────────┘ └────────────────┘  │
-│        │  API route handlers (475), signed-cookie sessions, zod checks   │
+│        │  API route handlers (476), signed-cookie sessions, zod checks   │
 │        ▼                                                                 │
 │  Repositories (src/lib/db/repositories) · pure business rules (src/lib)  │
 │                                                                          │
-│  Netlify Functions: 5 scheduled jobs + 3 background workers              │
+│  Netlify Functions: 6 scheduled jobs + 3 background workers              │
 │  Netlify Blobs: admin-uploaded images and documents                      │
 └──────────────────────────────────────────────────────────────────────────┘
         │              │              │             │             │
@@ -190,12 +190,12 @@ with zod; responses use one shape (`src/lib/utils/api-response.ts`).
 | Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos, VIP letters…) | 69 |
 | Staff, POS, NFC, VIP, membership, rewards, referrals, member account | 52 |
 | Creative customers: booking, paying, briefs, garments, account | 39 |
-| Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability | 31 |
+| Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability, keep-warm | 32 |
 | Talent portal | 27 |
 | CRM, including website enquiries | 26 |
 | Bookings, payouts (including Creative model pay), earnings, rates, tasks, documents, calendar, users | 28 |
 | Webhooks (SumUp, Sellbird) | 3 |
-| **Total** | **363** |
+| **Total** | **364** |
 
 ## 8. Database
 
@@ -233,6 +233,7 @@ Netlify Functions in `netlify/functions`:
 | `points-expiry` | daily | Expires unused reward points and closes stale claims |
 | `kpi-snapshots` | daily | Saves each month's agency KPIs |
 | `meeting-notes-background` | on request | Drafts meeting notes with Claude |
+| `keep-warm` | every 5 minutes | Calls `/api/warm` so the site's server function stays ready after quiet spells; touches no database |
 
 Scheduled functions only get 30 seconds, so long work runs in background
 functions (up to 15 minutes).
@@ -317,8 +318,7 @@ The home page photo choice is also stored in `platform_settings`
 
 ## 14. Known gaps before go-live
 
-- Cloudflare R2 bucket and access key for Creative media.
-- VersaTalent to confirm the Creative terms, the £500 cover and the business
-  address.
-- Whether Creative enquiries and customers should join the CRM.
+- VersaTalent to confirm the Creative terms and the business address. (The
+  R2 bucket and key were added and the £350 garment cover confirmed on
+  21 Dec 2026; Creative customers joined the CRM with migration 068.)
 - No automated email (a deliberate choice for now).

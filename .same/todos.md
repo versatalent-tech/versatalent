@@ -1,19 +1,22 @@
 # VersaTalent Todos
 
-_Last updated 17 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 066 are on production. Tests: `npm run test:e2e` (348 tests) and `npm run test:unit` (207), both run on GitHub for every PR._
+_Last updated 21 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 069 are on production. Tests: `npm run test:e2e` (358 tests) and `npm run test:unit` (214), both run on GitHub for every PR._
 
 ## 0. Start earning (top priorities from the 17 Dec review)
 Everything below is built and live but has nothing on sale, so the site currently earns from talent bookings only.
 - [ ] Creative: publish the packages (all 6 are drafts; the public Packages page says "being finalised") and create the first production days. A full VT Collection day (4 bookings) costs about £1,090 and brings in £2,780; two Collection bookings cover a day. Until then, consider switching off `creative_public` so visitors don't find an empty shop
 - [x] Migration 067 (Creative model pay in Payouts) run on the live database (18 Dec 2026)
 - [x] Migration 068 (Creative customers in the CRM) run on the live database (20 Dec 2026)
-- [ ] Run migration 069 (one shared portfolio) on the live database just before the shared portfolio change is merged, with no talent portfolio edits in between; then remove it from `e2e/pending-migrations.txt`
-- [ ] Creative go-live blockers: Cloudflare R2 bucket and access key in Netlify (proofs and final files), and confirm the Creative terms, the £500 garment cover and the business address on quotes and terms
+- [x] Migration 069 (one shared portfolio) run on the live database (21 Dec 2026)
+- [x] Cloudflare R2 bucket and access key in Netlify for Creative proofs and final files (21 Dec 2026)
+- [x] Garment cover confirmed at £350 per booking and set on the live site (21 Dec 2026)
+- [x] Creative booking and garment terms confirmed (21 Dec 2026)
+- [ ] Creative go-live blocker: the business address customers send garments to (Admin → Creative → Website → Garments, "Send items to"; still "address to be confirmed")
 - [ ] Contingency is set to 13% on the live site (16 Dec): confirm it's intended, as it's added to every Creative day's costs and lowers the margin shown
 - [ ] Publish the 14 Mar 2027 event ("VersaTalent VIP – Beyond the Ordinary" is unpublished) and check its ticket limits: 30 tickets in all (5 + 10 + 15), at most £762.50 of sales
 - [ ] Founding Membership: decide the terms (section 1) and put it on sale (`founding_on_sale` is off; 30 places at £29.99)
 - [ ] Own domain (e.g. versatalent.co.uk) instead of versatalent.netlify.app: needed for trust, search ranking and, later, email. Update `SITE_URL`, the welcome letter template and the membership link in member outreach
-- [ ] Privacy-friendly visitor analytics (e.g. Plausible or Netlify Analytics), so marketing can be measured; there's none today
+- [ ] Privacy-friendly visitor analytics (e.g. Plausible or Netlify Analytics), so marketing can be measured; there's none today (left for now on 21 Dec)
 
 
 ## 1. Decisions waiting (business owner)
@@ -30,10 +33,13 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Email provider and owned domain: unlocks automatic member emails, ticket confirmation emails and prospecting v2
 - [ ] Pausing team earnings: clearing a manager's or road manager's rate and setting it again counts as a first rate, so they get a share on every booking not yet paid to the talent, including ones made while the rate was cleared. Keep that, or make clearing a pause
 - [ ] GitGuardian incident #38257341: check it's marked as a false positive on the GitGuardian dashboard (a random test password in the test helpers). The two December findings (42964710, 42964711) were marked on 15 Dec
-- [ ] Whether Creative enquiries and customers should join the CRM (Clients and Pipeline)
+- [x] Creative customers join the CRM: each links to a CRM client (migration 068, 20 Dec)
+- [ ] Brand enquiries arrive in two inboxes (CRM → Enquiries and Creative enquiries): decide whether they should be one
 - [ ] Email: still no provider (decided 9 Dec). It's the one decision that unlocks the most: ticket and booking confirmations, member accounts, renewal reminders, Creative customer emails and prospecting v2
 
 ## 2. Check after the latest deploys
+- [ ] Faster first visits (21 Dec): in Netlify → Logs → Functions, check `keep-warm` runs every 5 minutes; after a quiet hour, open For Brands and Blog and check they answer in about a second
+- [ ] Staff screens (21 Dec): sign in at `/staff/login` on the till device and check the Event day, Rewards and Till tabs and Sign out
 - [ ] Redesigned public pages (PR #87, 16 Dec): look through them on your own phone, especially Contact, Join and the membership sign-up, and send one test enquiry from each form (contact, join, brand) to check it reaches Netlify Forms and CRM → Enquiries
 - [ ] Creative, once a package and a day are published: make one real low-value booking, pay it, refund it in SumUp, and record the refund
 - [ ] Outside calendars: ask one talent to paste their calendar's private iCal link in the portal and check their busy times appear within the hour
@@ -62,11 +68,9 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Set this month's KPI targets (CRM → KPIs, target icon); the nightly snapshots are already running
 
 ## 3. To build
-- [ ] Staff and talent portal screens (`/staff`, `/portal`) in the same dark look as the team area
 - [ ] Share images with the name and date drawn on (talents, events); structured data for talents and blog posts
 - [ ] Dependency updates: `npm audit` reports DOMPurify (high; it cleans blog HTML), PostCSS (high, build-time) and Next.js (moderate). Run `npm audit fix`, then the tests
 - [ ] Images: the Talents page downloads about 2.7 MB on a phone (serve smaller portfolio images)
-- [ ] Cold starts: the first visit after a quiet spell waited 5 to 10 s for For Brands and Blog (fast afterwards). Cache those pages, or keep them static and refresh them in the background
 - [ ] Instagram phase 2: migration 040 is on production (29 Oct 2026). Set up the Meta app and Netlify variables (`docs/INSTAGRAM_SETUP.md`), connect @versatalent in Admin → Instagram, and ask each talent to connect from their portal
 - [ ] Instagram phase 3: insights page (engagement by talent, format, content tags, posting time)
 - [ ] More tests (Playwright, `e2e/tests`): loyalty at the till (tier boundaries, discounts, till refunds), referrals; CRM (document access rules, prospecting steps and outcomes, KPI figures); bookings and talent calendars; booking documents; staff and guest card taps
@@ -96,10 +100,19 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Backups: a longer Neon restore window needs a paid Neon plan (the free plan's 6 hours is already set); staying on free for now
 
 ## 5. Housekeeping
+- [ ] Fonts load twice (the root layout and the Creative layout); remove the stale "Inter" comment in `src/app/creative/layout.tsx`
+- [ ] The team header (SimpleHeader) has no link to VersaTalent Creative
 - [ ] Smoke test: `/membership/terms` once logged a React hydration error (#418) around midnight on 11 Nov; it passed on re-run. Find what renders differently on the server and in the browser
 
 ## Completed
 ### December 2026
+- [x] Staff screens in the website's look: a staff header with tabs for Event day, Rewards and the Till, the till without the public header and footer, a matching sign-in page (21 Dec)
+- [x] Faster first visits: `keep-warm` calls `/api/warm` every 5 minutes so the server stays ready (no database use); Blog cached for an hour and refreshed on save; For Brands refreshed with the home photos (21 Dec)
+- [x] Talent portal in the website's look, sharing the team area's theme; matching sign-in page; the notifications panel fits a phone screen (21 Dec, PR #96)
+- [x] One shared portfolio: talents' photos and Creative brand productions in one list; a production names its models and shows on their pages once published with consent (migration 069, 21 Dec, PR #95)
+- [x] Creative pages found and shared properly: each public Creative page has its own title, description, canonical address and link preview (20 Dec, PR #94)
+- [x] Creative joined up with the bookings calendar and the CRM: production days on the bookings calendar, Creative customers linked to CRM clients (migration 068, PR #93)
+- [x] Creative money joined up: Creative model pay in Talent Payouts and the model's portal earnings; only active models listed; package images use the website's uploader (migration 067, 18 Dec, PRs #91 and #92)
 - [x] Team area restyled in the website's look; search and sharing basics: page titles and descriptions, canonical addresses, a branded default share image, agency and event details for Google, team area hidden from search (17 Dec)
 - [x] Review of the whole website with ratings, ideas and earning capacity (17 Dec, `docs/reviews/2026-12-17-website-review.html`)
 - [x] Cinematic style on every public page: talents, events, About, Contact, Join, For Brands, Blog and Membership; Creative e2e tests no longer depend on the live switches and contingency (PR #87)

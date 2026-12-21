@@ -62,13 +62,15 @@ test.describe('Tapping cards on an Android phone or tablet', () => {
     await expect(page.getByText('E2E Member', { exact: true })).toBeVisible();
   });
 
-  test('till: the header links to Rewards and Logout is readable', async ({ page }) => {
+  test('till: the staff header links to Rewards and signs out', async ({ page }) => {
     await signInToTill(page);
     await page.goto('/staff/pos');
-    // The outline button used to fill white behind its white text
-    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await page.getByRole('link', { name: 'Rewards' }).click();
+    const staffNav = page.getByRole('navigation', { name: 'Staff' });
+    await expect(staffNav.getByRole('link', { name: 'Till' })).toHaveAttribute('aria-current', 'page');
+    await staffNav.getByRole('link', { name: 'Rewards' }).click();
     await expect(page).toHaveURL(/\/staff\/rewards$/);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/staff\/login$/);
   });
 
   test('on an iPhone, iPad or computer there is no phone tap button', async ({ page }) => {

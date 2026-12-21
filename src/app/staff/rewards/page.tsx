@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Crown, Gift, Loader2, Nfc, Search, XCircle } from "lucide-react";
+import { CheckCircle2, Crown, Gift, Loader2, Nfc, Search, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useBridgeCardTaps } from "@/lib/hooks/useBridgeCardTaps";
 import { usePhoneCardTaps } from "@/lib/hooks/usePhoneCardTaps";
 import { PhoneTapControl } from "@/components/staff/PhoneTapControl";
+import { StaffHeader } from "@/components/staff/StaffHeader";
 import { formatClaimCode, type MemberReward, type StaffRewardLookup } from "@/lib/loyalty/types";
 
 type Lookup = StaffRewardLookup & { note?: string | null };
@@ -118,12 +118,11 @@ export default function StaffRewardsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-black via-gray-900 to-black text-white">
+    <>
+    <StaffHeader />
+    <main className="min-h-screen bg-black text-white">
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-        <div className="flex items-center justify-between gap-3">
-          <Link href="/staff/event-day" className="flex items-center gap-1 text-sm text-gray-400 hover:text-gold">
-            <ArrowLeft className="h-4 w-4" /> Event day
-          </Link>
+        <div className="flex items-center justify-end gap-3">
           <span className="flex items-center gap-1 text-xs text-gray-400">
             <Nfc className="h-4 w-4" />{" "}
             {state === "ready"
@@ -248,5 +247,6 @@ export default function StaffRewardsPage() {
         )}
       </div>
     </main>
+    </>
   );
 }

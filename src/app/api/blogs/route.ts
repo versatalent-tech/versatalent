@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAllBlogPosts, createBlogPost, getBlogCategories } from '@/lib/db/repositories/blogs';
 import type { CreateBlogPostRequest } from '@/lib/db/types';
 import { requireAdmin, verifyAdminAuth } from '@/lib/middleware/auth';
+import { revalidatePath } from 'next/cache';
+
+/** Show blog changes on the public pages now, rather than when their hourly cache runs out */
+function refreshBlogPages() {
+  revalidatePath('/blog');
+  revalidatePath('/blog/[id]', 'page');
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -51,6 +58,7 @@ export async function POST(request: NextRequest) {
     }
 
     const post = await createBlogPost(data);
+    refreshBlogPages();
 
     return NextResponse.json(post, { status: 201 });
   } catch (error: any) {

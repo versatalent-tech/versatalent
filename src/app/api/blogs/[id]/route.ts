@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getBlogPost, updateBlogPost, deleteBlogPost } from '@/lib/db/repositories/blogs';
 import type { UpdateBlogPostRequest } from '@/lib/db/types';
 import { requireAdmin, verifyAdminAuth } from '@/lib/middleware/auth';
+import { revalidatePath } from 'next/cache';
+
+/** Show blog changes on the public pages now, rather than when their hourly cache runs out */
+function refreshBlogPages() {
+  revalidatePath('/blog');
+  revalidatePath('/blog/[id]', 'page');
+}
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -47,6 +54,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    refreshBlogPages();
     return NextResponse.json(post);
   } catch (error: any) {
     console.error('Error updating blog post:', error);
@@ -81,6 +89,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    refreshBlogPages();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error deleting blog post:', error);

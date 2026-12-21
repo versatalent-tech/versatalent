@@ -98,7 +98,8 @@ export function NotificationBell({
         )}
       </button>
       {open && (
-        <div className={`absolute right-0 z-50 ${openUp ? "bottom-full mb-2" : "mt-2"} w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-gray-200 bg-white text-black shadow-lg`}>
+        // Opening down (the portal header) it spans a phone screen, as the bell sits mid-header
+        <div className={`z-50 ${openUp ? "absolute bottom-full right-0 mb-2 w-80" : "fixed inset-x-4 top-[4.5rem] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80"} max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-gray-200 bg-white text-black shadow-lg`}>
           <p className="border-b border-gray-100 px-4 py-2 text-sm font-semibold">Notifications</p>
           {items.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-gray-500">Nothing yet. We’ll let you know when something changes.</p>
