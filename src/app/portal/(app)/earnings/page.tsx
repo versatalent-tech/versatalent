@@ -35,7 +35,7 @@ export default function PortalEarningsPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl bg-black p-5 text-white">
+        <div className="rounded-xl border border-white/15 bg-black p-5 text-white">
           <p className="text-sm text-gray-400">Paid to you in {year}</p>
           <p className="text-3xl font-bold">{sum((t) => t.paid_this_year)}</p>
         </div>
