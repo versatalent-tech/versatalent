@@ -203,7 +203,7 @@ export default function ArchitecturePage() {
             head={["", ""]}
             rows={[
               ["API routes / handlers", `${F.apiRoutes} / ${F.apiHandlers}`],
-              ["Pages", `${F.pages} (about 45 public)`],
+              ["Pages", `${F.pages} (about 46 public)`],
               ["Database tables", `${F.databaseTables} (from ${F.migrations} migration files)`],
               ["Server functions", `${F.serverFunctions} on Netlify, ${F.scheduledJobs} of them scheduled`],
               ["Automated tests", `${F.unitTestFiles} unit test files, ${F.e2eTestFiles} end-to-end test files`],
@@ -282,14 +282,14 @@ export default function ArchitecturePage() {
           <Table
             head={["Area", "Routes"]}
             rows={[
-              ["Admin: VersaTalent Creative", 87],
+              ["Admin: VersaTalent Creative", 89],
               ["Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos, VIP letters…)", 69],
               ["Staff, POS, NFC, VIP, membership, rewards, referrals, member account", 52],
-              ["Creative customers: booking, paying, briefs, garments, account", 39],
+              ["Creative customers: booking, paying, briefs, garments, account, waiting list", 40],
               ["Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability, keep-warm", 32],
               ["Talent portal", 27],
               ["CRM, including website enquiries", 26],
-              ["Bookings, payouts, earnings, rates, tasks, documents, calendar, users", 25],
+              ["Bookings, payouts (including Creative model pay), earnings, rates, tasks, documents and comp cards, calendar, users", 29],
               ["Webhooks (SumUp, Sellbird)", 3],
             ]}
           />
@@ -306,7 +306,7 @@ export default function ArchitecturePage() {
               ["Events and tickets", "events, ticket_types, ticket_orders, tickets, checkins"],
               ["Membership and loyalty", "nfc_cards, vip_profiles, vip_points_log, rewards, referrals, paid_memberships"],
               ["Point of sale", "products, pos_orders, inventory_movements"],
-              ["VersaTalent Creative", "50 creative_* tables"],
+              ["VersaTalent Creative", "51 creative_* tables"],
               ["CRM", "organisations, contacts, deals, activities, meetings, prospect_*, kpi_*"],
               ["Content", "blog_posts, newsletter_subscribers, instagram_*"],
               ["Platform", "platform_settings, feature_flags, notifications, push_subscriptions"],
@@ -322,7 +322,7 @@ export default function ArchitecturePage() {
           <Table
             head={["Function", "When", "What"]}
             rows={[
-              ["talent-reminders", "Hourly", "Day-before reminders, releases expired holds, announces new schedule conflicts, deletes old notifications"],
+              ["talent-reminders", "Hourly", "Day-before reminders, releases expired holds, announces new schedule conflicts, deletes old notifications; Creative checks, including telling the team when a session frees up on a day with a waiting list"],
               ["external-calendars (+ background)", "Hourly", "Reads talents' own calendars; off while its switch is off"],
               ["instagram-sync (+ background)", "Daily", "Collects connected Instagram accounts' figures"],
               ["points-expiry", "Daily", "Expires unused reward points and closes stale claims"],

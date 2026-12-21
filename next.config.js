@@ -12,6 +12,7 @@ const nextConfig = {
         // The VIP welcome letter reads its artwork and fonts from disk at run time
         outputFileTracingIncludes: {
           '/api/admin/card-requests/letters': ['./src/assets/vip-letter/**/*'],
+          '/api/talents/[id]/comp-card': ['./src/assets/comp-card/**/*'],
         },
         // The old till page was removed; send bookmarks to the staff till
         async redirects() {

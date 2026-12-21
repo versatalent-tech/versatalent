@@ -1,6 +1,6 @@
 # VersaTalent Todos
 
-_Last updated 21 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 069 are on production. Tests: `npm run test:e2e` (358 tests) and `npm run test:unit` (214), both run on GitHub for every PR._
+_Last updated 21 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 069 are on production; 070 (Creative waiting list) is waiting to be run. Tests: `npm run test:e2e` (361 tests) and `npm run test:unit` (223), both run on GitHub for every PR._
 
 ## 0. Start earning (top priorities from the 17 Dec review)
 Everything below is built and live but has nothing on sale, so the site currently earns from talent bookings only.
@@ -8,6 +8,7 @@ Everything below is built and live but has nothing on sale, so the site currentl
 - [x] Migration 067 (Creative model pay in Payouts) run on the live database (18 Dec 2026)
 - [x] Migration 068 (Creative customers in the CRM) run on the live database (20 Dec 2026)
 - [x] Migration 069 (one shared portfolio) run on the live database (21 Dec 2026)
+- [ ] Migration 070 (Creative waiting list) on the live database, before the waiting list goes live
 - [x] Cloudflare R2 bucket and access key in Netlify for Creative proofs and final files (21 Dec 2026)
 - [x] Garment cover confirmed at £350 per booking and set on the live site (21 Dec 2026)
 - [x] Creative booking and garment terms confirmed (21 Dec 2026)
@@ -62,12 +63,15 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Ticket points: buy a £3+ test ticket with a membership email and check the points arrive, then refund it (the £1 test on 15 Oct paid through SumUp and refunded correctly, but wasn't a member purchase)
 - [ ] Event page shows "Buy tickets" for events with ticket types; the external tickets link still shows for events without them
 - [ ] Tap an artist card on a phone: talent page with the Book / Save contact (/ Press kit) bar; send a test enquiry and find it in CRM → Enquiries marked "Card tap"
-- [ ] Upload a comp card in Bookings → Talent documents and switch on "Public press kit"
+- [ ] Comp cards: Bookings → Talent documents → pick a model → Make a comp card → Choose photos; download it to check, then Save to documents and switch on "Public press kit"
+- [ ] Creative waiting list (after migration 070): on a fully booked day the calendar shows "Join the waiting list"; the day's admin page lists the people waiting, and the team is told when a session frees up
+- [ ] Creative crew: only the team (admins, managers, road managers, staff) can be picked as crew; VIP members no longer appear
 - [ ] Talent calendars: team calendar filtered by a talent shows their events; portal Bookings page shows "Events you're in"
 - [ ] Create the first prospecting campaign, add contacts, start it, work "Due today"
 - [ ] Set this month's KPI targets (CRM → KPIs, target icon); the nightly snapshots are already running
 
 ## 3. To build
+- [ ] Waiting lists for sold-out events (Creative production days have one since 21 Dec)
 - [ ] Share images with the name and date drawn on (talents, events); structured data for talents and blog posts
 - [ ] Images: the Talents page downloads about 2.7 MB on a phone (serve smaller portfolio images)
 - [ ] Instagram phase 2: migration 040 is on production (29 Oct 2026). Set up the Meta app and Netlify variables (`docs/INSTAGRAM_SETUP.md`), connect @versatalent in Admin → Instagram, and ask each talent to connect from their portal
@@ -106,6 +110,9 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 
 ## Completed
 ### December 2026
+- [x] Comp card generator: the team picks a model's cover and up to four photos, and gets an A5 two-sided card in the brand's fonts with their measurements; download it or save it to their documents, where it can be shared to the portal or made the public press kit (21 Dec)
+- [x] Creative waiting list for fully booked production days: customers join from the calendar or booking page; the team sees the queue on the day's page, gets told when a session frees up, emails the next person from their own email app and records offers (migration 070, 21 Dec)
+- [x] Creative crew list shows only the team: VIP members, talents and customers can no longer be picked as crew (21 Dec)
 - [x] Security updates: DOMPurify 3.5.2, Next.js 15.5.31, PostCSS 8.5.35 (overriding the copy inside Next.js) and newer build tools; `bun.lock` refreshed; npm and Bun audits clean (21 Dec)
 - [x] Staff screens in the website's look: a staff header with tabs for Event day, Rewards and the Till, the till without the public header and footer, a matching sign-in page (21 Dec)
 - [x] Faster first visits: `keep-warm` calls `/api/warm` every 5 minutes so the server stays ready (no database use); Blog cached for an hour and refreshed on save; For Brands refreshed with the home photos (21 Dec)

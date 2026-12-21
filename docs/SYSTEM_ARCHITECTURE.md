@@ -52,11 +52,11 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 
 | | |
 |---|---|
-| API routes / handlers | **364** / **476** |
-| Pages | **119** (about 45 public) |
-| Database tables | **132** (from **67** migration files) |
+| API routes / handlers | **367** / **481** |
+| Pages | **120** (about 46 public) |
+| Database tables | **133** (from **68** migration files) |
 | Server functions | **9** on Netlify, **6** of them scheduled |
-| Automated tests | **32** unit test files, **32** end-to-end test files |
+| Automated tests | **34** unit test files, **33** end-to-end test files |
 | Framework | Next.js 15 (App Router), React 18, TypeScript |
 | Database | Neon serverless PostgreSQL |
 | Hosting | Netlify (`@netlify/plugin-nextjs`), built with Bun |
@@ -76,7 +76,7 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 │  │ + customer    │ │              │ │              │ │                │  │
 │  │   accounts    │ │              │ │              │ │                │  │
 │  └───────────────┘ └──────────────┘ └──────────────┘ └────────────────┘  │
-│        │  API route handlers (476), signed-cookie sessions, zod checks   │
+│        │  API route handlers (481), signed-cookie sessions, zod checks   │
 │        ▼                                                                 │
 │  Repositories (src/lib/db/repositories) · pure business rules (src/lib)  │
 │                                                                          │
@@ -86,7 +86,7 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
         │              │              │             │             │
         ▼              ▼              ▼             ▼             ▼
    Neon Postgres     SumUp      Cloudflare R2   Instagram    Talents' own
-   (131 tables)    (payments)  (Creative media) Graph API    calendars (iCal)
+   (133 tables)    (payments)  (Creative media) Graph API    calendars (iCal)
                                                  + embeds     · Web Push
                                                               · Claude (notes)
 ```
@@ -151,9 +151,9 @@ letters printed to post with membership cards.
 **Point of sale.** Products, orders and stock; card payments through a SumUp
 card reader (Cloud API) or the SumUp app.
 
-**VersaTalent Creative** (`src/lib/creative/`, 50 `creative_*` tables).
+**VersaTalent Creative** (`src/lib/creative/`, 51 `creative_*` tables).
 Packages and add-ons, production days with time slots, online booking and
-payment, enquiries and quotations, briefs and files, garments (shipping,
+payment, a waiting list for fully booked days, enquiries and quotations, briefs and files, garments (shipping,
 photos, issues), model selection and matching suggestions, substitutions,
 crew and suppliers, proof galleries, revisions and final delivery, usage
 licences, refunds and costs, brand partnerships with prepaid credits, and the
@@ -186,22 +186,22 @@ with zod; responses use one shape (`src/lib/utils/api-response.ts`).
 
 | Area | Routes |
 |---|---|
-| Admin: VersaTalent Creative | 88 |
+| Admin: VersaTalent Creative | 89 |
 | Admin: everything else (availability, tickets, talent portal, team, messages, Instagram, settings, home page photos, VIP letters…) | 69 |
 | Staff, POS, NFC, VIP, membership, rewards, referrals, member account | 52 |
-| Creative customers: booking, paying, briefs, garments, account | 39 |
+| Creative customers: booking, paying, briefs, garments, account, waiting list | 40 |
 | Public: talents, events, tickets, blog, Instagram, newsletter, uploads, availability, keep-warm | 32 |
 | Talent portal | 27 |
 | CRM, including website enquiries | 26 |
-| Bookings, payouts (including Creative model pay), earnings, rates, tasks, documents, calendar, users | 28 |
+| Bookings, payouts (including Creative model pay), earnings, rates, tasks, documents and comp cards, calendar, users | 29 |
 | Webhooks (SumUp, Sellbird) | 3 |
-| **Total** | **364** |
+| **Total** | **367** |
 
 ## 8. Database
 
 Neon serverless PostgreSQL, reached over HTTP with `@neondatabase/serverless`.
 The schema is built by numbered SQL files in `src/db/migrations` (001–009) and
-`migrations` (010 onwards); **132** tables. Main groups:
+`migrations` (010 onwards); **133** tables. Main groups:
 
 | Group | Examples |
 |---|---|
@@ -212,7 +212,7 @@ The schema is built by numbered SQL files in `src/db/migrations` (001–009) and
 | Events and tickets | `events`, `ticket_types`, `ticket_orders`, `tickets`, `checkins` |
 | Membership and loyalty | `nfc_cards`, `vip_profiles`, `vip_points_log`, `rewards`, `referrals`, `paid_memberships` |
 | Point of sale | `products`, `pos_orders`, `inventory_movements` |
-| VersaTalent Creative | 49 `creative_*` tables |
+| VersaTalent Creative | 51 `creative_*` tables |
 | CRM | `organisations`, `contacts`, `deals`, `activities`, `meetings`, `prospect_*`, `kpi_*` |
 | Content | `blog_posts`, `newsletter_subscribers`, `instagram_*` |
 | Platform | `platform_settings`, `feature_flags`, `notifications`, `push_subscriptions` |
@@ -227,7 +227,7 @@ Netlify Functions in `netlify/functions`:
 
 | Function | When | What |
 |---|---|---|
-| `talent-reminders` | hourly | Day-before reminders, releases expired holds, announces new schedule conflicts, deletes old notifications |
+| `talent-reminders` | hourly | Day-before reminders, releases expired holds, announces new schedule conflicts, deletes old notifications; Creative checks, including telling the team when a session frees up on a day with a waiting list |
 | `external-calendars` (+ background) | hourly | Reads talents' own calendars; off while its switch is off |
 | `instagram-sync` (+ background) | daily | Collects connected Instagram accounts' figures |
 | `points-expiry` | daily | Expires unused reward points and closes stale claims |

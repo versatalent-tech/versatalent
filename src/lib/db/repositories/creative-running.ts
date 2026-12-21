@@ -21,6 +21,7 @@ import { londonLocalToInstant } from '../../time/london';
 import { sniffBriefFile, MAX_BRIEF_FILE_BYTES, briefContent } from '../../creative/brief';
 import {
   CREW_ROLES,
+  CREW_ACCOUNT_ROLES,
   EXPENSE_CATEGORIES,
   ROLE_CATEGORY,
   dayModelPay,
@@ -104,10 +105,14 @@ export async function saveAssignment(dayId: string, id: string | null, a: Assign
   const ends = londonLocalToInstant(a.end_date, a.end_time, { gap: 'forward' });
   if (ends <= starts) throw new CreativeError('TIMES_INVALID');
   if (a.supplier_id && !(await sql`SELECT 1 FROM creative_suppliers WHERE id = ${a.supplier_id}`)[0]) throw new CreativeError('NOT_FOUND', 'Supplier not found');
-  if (a.user_id && !(await sql`SELECT 1 FROM users WHERE id = ${a.user_id}`)[0]) throw new CreativeError('NOT_FOUND', 'Team member not found');
   const assignmentId = id ?? randomUUID();
   const before = id ? (await sql`SELECT * FROM creative_assignments WHERE id = ${id} AND day_id = ${dayId}`)[0] : null;
   if (id && !before) throw new CreativeError('NOT_FOUND');
+  // Crew comes from the team; someone already on this assignment may stay
+  if (a.user_id && a.user_id !== before?.user_id
+    && !(await sql`SELECT 1 FROM users WHERE id = ${a.user_id} AND is_active IS NOT FALSE AND role = ANY(${[...CREW_ACCOUNT_ROLES]}::text[])`)[0]) {
+    throw new CreativeError('NOT_FOUND', 'Team member not found');
+  }
   const description = `${CREW_ROLES[a.role]}: ${a.name}`;
   await sql.transaction([
     sql`

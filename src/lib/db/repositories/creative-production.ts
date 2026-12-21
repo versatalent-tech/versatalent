@@ -19,6 +19,7 @@ import { expireQuotes } from './creative-quotes';
 import { checkSelectionDeadlines, cleanupStaleProofUploads } from './creative-galleries';
 import { cleanupStaleFinalUploads } from './creative-finals';
 import { runRetentionAndCompletion } from './creative-licences';
+import { runWaitlistChecks } from './creative-waitlist';
 import { notifyCreativeAdmins } from '../../notifications/notify';
 import { creativeDayMinimumReached, creativeDayShort, creativeOfferEnded } from '../../notifications/team-messages';
 
@@ -68,7 +69,7 @@ export async function checkDayMinimumForBooking(bookingId: string): Promise<void
  * about offers that ended without an answer, and about open days whose
  * booking deadline passed short of their minimum. Quiet before migration 054.
  */
-export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnounced: number; daysShort: number; briefsMissing: number; garmentsLate: number; substitutions: number; quotesExpired: number; proofUploadsRemoved: number; selectionsDue: number; finalUploadsRemoved: number; completed: number; proofsRemoved: number; finalsRemoved: number; creditsExpired?: number; paymentsDue?: number; paymentsOverdue?: number }> {
+export async function runCreativeChecks(): Promise<{ waitlistAnnounced?: number; waitlistDeleted?: number; lapsed: number; offersAnnounced: number; daysShort: number; briefsMissing: number; garmentsLate: number; substitutions: number; quotesExpired: number; proofUploadsRemoved: number; selectionsDue: number; finalUploadsRemoved: number; completed: number; proofsRemoved: number; finalsRemoved: number; creditsExpired?: number; paymentsDue?: number; paymentsOverdue?: number }> {
   let lapsed = 0;
   try {
     lapsed = Number((await sql`SELECT creative_offers_lapse() AS n`)[0].n);
@@ -176,7 +177,14 @@ export async function runCreativeChecks(): Promise<{ lapsed: number; offersAnnou
   } catch (error: any) {
     if (!/does not exist/.test(String(error?.message))) throw error;
   }
-  return { lapsed, offersAnnounced: ended.length, daysShort, briefsMissing, garmentsLate, substitutions, quotesExpired, proofUploadsRemoved, selectionsDue, finalUploadsRemoved, ...retention, ...partnerships };
+  // Waiting lists (migration 070): a session freed up, and old entries deleted
+  let waitlist = { announced: 0, deleted: 0 };
+  try {
+    waitlist = await runWaitlistChecks();
+  } catch (error: any) {
+    if (!/does not exist/.test(String(error?.message))) throw error;
+  }
+  return { waitlistAnnounced: waitlist.announced, waitlistDeleted: waitlist.deleted, lapsed, offersAnnounced: ended.length, daysShort, briefsMissing, garmentsLate, substitutions, quotesExpired, proofUploadsRemoved, selectionsDue, finalUploadsRemoved, ...retention, ...partnerships };
 }
 
 // ---------------------------------------------------------------------------

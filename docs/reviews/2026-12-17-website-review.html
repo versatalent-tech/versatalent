@@ -104,7 +104,7 @@
     <h2>A flagship platform<br>with an empty <span class="gold">shop window</span></h2>
     <div class="grid2">
       <div>
-        <p><strong>As software, this is far beyond what an agency of this size usually has.</strong> One custom platform runs the public site, talent management, bookings and payouts, events and tickets, NFC membership cards and loyalty, a till, a CRM with prospecting, Creative productions from enquiry to final delivery, and a central availability system that stops double booking. It's tested (214 unit and 358 end-to-end tests on every change) and, since this week, it looks premium on every public page.</p>
+        <p><strong>As software, this is far beyond what an agency of this size usually has.</strong> One custom platform runs the public site, talent management, bookings and payouts, events and tickets, NFC membership cards and loyalty, a till, a CRM with prospecting, Creative productions from enquiry to final delivery, and a central availability system that stops double booking. It's tested (223 unit and 361 end-to-end tests on every change) and, since this week, it looks premium on every public page.</p>
       </div>
       <div>
         <p><strong>Commercially, almost none of it is switched on yet.</strong> All six Creative packages are drafts, and the public Packages page says they're "being finalised". The only upcoming event is unpublished, and Founding Membership is off sale. The site runs on a netlify.app address, with no analytics and no email. To date the platform has recorded about <strong>£640 of commission</strong> and <strong>£152.50 of till sales</strong>. The next gains come from switching things on, not from building more.</p>
@@ -118,7 +118,7 @@
     <div class="label">The rating</div>
     <h2>Nine areas,<br>scored</h2>
     <div class="bars">
-      <div class="bar"><div class="name">Breadth of systems</div><div class="track"><div class="fill" style="width:95%"></div></div><div class="val">9.5</div><div class="why">Bookings, payouts, events, tickets, loyalty, POS, CRM, Creative and availability in one place, with 119 pages, 359 API routes and 134 tables.</div></div>
+      <div class="bar"><div class="name">Breadth of systems</div><div class="track"><div class="fill" style="width:95%"></div></div><div class="val">9.5</div><div class="why">Bookings, payouts, events, tickets, loyalty, POS, CRM, Creative and availability in one place, with 120 pages, 367 API routes and 133 tables.</div></div>
       <div class="bar"><div class="name">Design and brand</div><div class="track"><div class="fill" style="width:90%"></div></div><div class="val">9.0</div><div class="why">Consistent cinematic style on every public page and, since 17 Dec, in the team area too (the talent portal since 21 Dec), true to the brand kit (Bebas Neue, Montserrat, black, charcoal, gold), with real talent photography.</div></div>
       <div class="bar"><div class="name">Engineering and testing</div><div class="track"><div class="fill" style="width:85%"></div></div><div class="val">8.5</div><div class="why">TypeScript throughout, clean lint, tests on a throwaway database copy for every pull request, careful payment checks. Held back by three outdated dependencies with advisories.</div></div>
       <div class="bar"><div class="name">Security and privacy</div><div class="track"><div class="fill" style="width:80%"></div></div><div class="val">8.0</div><div class="why">Role-based access, rate-limited forms, payments verified with SumUp, encrypted Instagram tokens, no message access, minimal public member data. DOMPurify (cleans blog HTML) and the other flagged packages were updated on 21 Dec; npm and Bun now report no known vulnerabilities.</div></div>
@@ -252,7 +252,7 @@
           <li><strong>Invoices</strong>Numbered invoices and receipts from bookings and Creative (the KPIs already expect them).</li>
           <li><strong>Creative gift vouchers</strong>Prepaid credit already exists for partnerships, so vouchers reuse it.</li>
           <li><strong>Ticket discount codes and member-only tickets</strong>Already on the list, and they turn membership into ticket sales.</li>
-          <li><strong>Waitlists</strong>For sold-out events and full production days.</li>
+          <li><strong>Waitlists</strong>Built 21 Dec for full Creative production days; sold-out events next.</li>
         </ul>
       </div>
       <div>
@@ -268,7 +268,7 @@
       <div>
         <h3 class="gold">Run smoother</h3>
         <ul class="list">
-          <li><strong>Comp card generator</strong>A printable PDF from each talent's profile and measurements.</li>
+          <li><strong>Comp card generator</strong>Built 21 Dec: an A5 card from each model's photos and measurements, saved to their documents or used as the press kit.</li>
           <li><strong>Visitor analytics in the admin</strong>Enquiries by source next to the KPIs.</li>
           <li><strong>One-page launch checklist</strong>An admin page that shows what's switched on, published and on sale, so empty shop windows can't happen.</li>
           <li><strong>Simplify before adding</strong>Retire features that never get used, to keep upkeep manageable.</li>
@@ -305,6 +305,9 @@
     <div class="scroll"><table>
       <thead><tr><th>Date</th><th>Change</th><th>Effect on the review</th></tr></thead>
       <tbody>
+        <tr><td>21 Dec 2026</td><td>Comp card generator: in Bookings &rarr; Talent documents the team picks a model&rsquo;s cover photo and up to four more, and gets an A5 two-sided card in Bebas Neue and Montserrat with the model&rsquo;s measurements and the agency&rsquo;s contact details; download it, or save it to the model&rsquo;s documents, where it can be shared to their portal or made the public press kit. Only the model&rsquo;s own photos can be used</td><td>No score change</td></tr>
+        <tr><td>21 Dec 2026</td><td>Creative waiting list: a fully booked production day now offers &ldquo;Join the waiting list&rdquo; on the calendar and booking page instead of a dead end. The day&rsquo;s admin page lists people in the order they joined; the team is told when a session frees up and emails the next person from their own email app (nothing is sent automatically or reserved). Entries are deleted 90 days after the day (migration 070, not yet run on the live site)</td><td>No score change</td></tr>
+        <tr><td>21 Dec 2026</td><td>Creative crew fix: VIP members showed in a production day&rsquo;s crew list as if they were staff; only admins, managers, road managers and staff can now be picked, and the server refuses anyone else</td><td>No score change</td></tr>
         <tr><td>21 Dec 2026</td><td>Security updates: DOMPurify 3.5.2 (it cleans blog HTML), Next.js 15.5.31, PostCSS 8.5.35 (also replacing the older copy inside Next.js), and newer build tools (cross-spawn, semver, minimatch, the TypeScript lint plugins). <code>bun.lock</code>, which GitHub and Netlify install from, was refreshed within the existing version ranges; npm and Bun audits both report no known vulnerabilities</td><td>No score change</td></tr>
         <tr><td>21 Dec 2026</td><td>Faster first visits: a scheduled function calls a lightweight endpoint every 5 minutes so the site&rsquo;s server stays ready after quiet spells (without waking the database); Blog pages are now kept for an hour and refreshed as soon as a post is saved; For Brands refreshes when the home photos change</td><td>No score change until measured live</td></tr>
         <tr><td>21 Dec 2026</td><td>Staff screens restyled in the website&rsquo;s look, sharing the team area&rsquo;s theme: a staff header with the framed logo, a gold &ldquo;Staff&rdquo; label and tabs for Event day, Rewards and the Till; the till no longer shows the public site&rsquo;s header and footer; matching sign-in page; the door scanner stays full screen</td><td>No score change</td></tr>

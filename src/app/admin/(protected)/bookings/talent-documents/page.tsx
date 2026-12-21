@@ -4,12 +4,13 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { format, isBefore, parseISO } from "date-fns";
-import { AlertTriangle, CalendarDays } from "lucide-react";
+import { AlertTriangle, CalendarDays, FileImage } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SimpleMainLayout } from "@/components/layout/SimpleMainLayout";
 import { AdminBackLink } from "@/components/admin/AdminBackLink";
 import { DocumentsPanel } from "@/components/documents/DocumentsPanel";
+import { CompCardMaker } from "@/components/documents/CompCardMaker";
 import { DOCUMENT_KINDS, type ExpiringDocument } from "@/lib/documents/types";
 import type { BookingOptions } from "@/components/bookings/BookingDialog";
 import { api, selectClass } from "@/components/crm/shared";
@@ -44,6 +45,9 @@ function TalentDocuments() {
   }, [talents, talentId, router]);
 
   const talent = talents.find((t) => t.id === talentId);
+  const [makingCard, setMakingCard] = useState(false);
+  /** Bumped when a comp card is saved, so the documents list reloads */
+  const [saved, setSaved] = useState(0);
 
   return (
     <SimpleMainLayout>
@@ -93,7 +97,26 @@ function TalentDocuments() {
                       <CardTitle className="text-base">{talent.name}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <DocumentsPanel key={talent.id} owner={{ talentId: talent.id }} />
+                      <DocumentsPanel key={`${talent.id}-${saved}`} owner={{ talentId: talent.id }} />
+                    </CardContent>
+                  </Card>
+                )}
+                {talent && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2 text-base">
+                        <FileImage className="h-4 w-4 text-gold" />
+                        Make a comp card
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {makingCard ? (
+                        <CompCardMaker key={talent.id} talentId={talent.id} onSaved={() => setSaved((n) => n + 1)} />
+                      ) : (
+                        <Button type="button" variant="outline" onClick={() => setMakingCard(true)}>
+                          Choose photos
+                        </Button>
+                      )}
                     </CardContent>
                   </Card>
                 )}

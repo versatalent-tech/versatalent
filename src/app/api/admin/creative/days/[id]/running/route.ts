@@ -1,4 +1,5 @@
 import { runningForRole } from '@/lib/creative/access';
+import { CREW_ACCOUNT_ROLES } from '@/lib/creative/running';
 import { NextRequest } from 'next/server';
 import { creativeAdminContext, creativeErrorResponse, isUuid } from '@/lib/creative/route-helpers';
 import { ApiErrors, successResponse } from '@/lib/utils/api-response';
@@ -26,7 +27,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       runningFinance(id),
       listSubstitutions(id),
       sql`SELECT id, name, category FROM creative_suppliers WHERE status = 'active' ORDER BY name`,
-      sql`SELECT id, name, role FROM users WHERE is_active IS NOT FALSE ORDER BY name`,
+      sql`SELECT id, name, role FROM users WHERE is_active IS NOT FALSE AND role = ANY(${[...CREW_ACCOUNT_ROLES]}::text[]) ORDER BY name`,
     ]);
     const options = Object.fromEntries(
       await Promise.all(substitutions.filter((s) => s.status === 'open' && !s.replacement).map(async (s) => [s.id, await replacementOptions(s.id)]))

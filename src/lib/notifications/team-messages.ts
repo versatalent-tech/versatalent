@@ -232,6 +232,28 @@ export function creativeDayShort(d: { id: string; title: string; startsAt: strin
   });
 }
 
+/** Someone joined the waiting list for a fully booked Creative day */
+export function creativeWaitlistJoined(w: { id: string; dayId: string; dayTitle: string; dayStartsAt: string; name: string; brand: string | null; place: number }): NotificationMessage {
+  return message({
+    kind: 'creative_enquiry',
+    title: 'New on a Creative waiting list',
+    body: [[w.name, w.brand].filter(Boolean).join(', '), `${w.dayTitle}, ${when(w.dayStartsAt)}`, `number ${w.place} in the queue`].join(' · '),
+    link: `${TEAM_LINKS.creativeDays}/${w.dayId}#waitlist`,
+    dedupeKey: `creative_waitlist_joined:${w.id}`,
+  });
+}
+
+/** A session freed up on a day with people waiting; `since` makes each free spell its own message */
+export function creativeWaitlistSessionFree(d: { dayId: string; dayTitle: string; dayStartsAt: string; free: number; waiting: number; since: string }): NotificationMessage {
+  return message({
+    kind: 'creative_booking',
+    title: d.free === 1 ? 'A session is free: offer it to the waiting list' : `${d.free} sessions are free: offer them to the waiting list`,
+    body: [`${d.dayTitle}, ${when(d.dayStartsAt)}`, `${d.waiting} ${d.waiting === 1 ? 'person' : 'people'} waiting`].join(' · '),
+    link: `${TEAM_LINKS.creativeDays}/${d.dayId}#waitlist`,
+    dedupeKey: `creative_waitlist_free:${d.dayId}:${d.since}`,
+  });
+}
+
 const OFFER_TITLES = {
   accepted: 'New date accepted',
   declined: 'New date declined: refund due',

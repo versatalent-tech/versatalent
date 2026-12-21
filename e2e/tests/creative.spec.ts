@@ -2175,6 +2175,15 @@ test.describe('Creative running the day', () => {
     const crew = await teamApi(crewUser.email, crewUser.password);
     const sheet = `/admin/call-sheets/${day.id}`;
 
+    // Crew is picked from the team only: a VIP member is neither offered nor accepted
+    const vipId = (await sql`INSERT INTO users (name, email, role, is_active) VALUES ('E2E Crew VIP', ${`crew-vip-${Date.now()}@example.com`}, 'vip', true) RETURNING id`)[0].id as string;
+    const offered = (await running(admin, day.id)).team as { id: string; role: string }[];
+    expect(offered.map((u) => u.id)).toContain(crewUser.id);
+    expect(offered.map((u) => u.id)).not.toContain(vipId);
+    expect(offered.every((u) => ['admin', 'manager', 'road_manager', 'staff'].includes(u.role))).toBe(true);
+    const vipCrew = await admin.post(`/api/admin/creative/days/${day.id}/crew`, { data: crewBody(date, { user_id: vipId, name: 'E2E Crew VIP', role: 'runner' }) });
+    expect(vipCrew.status()).toBe(404);
+
     expect((await crew.get(sheet)).status()).toBe(404);
     const hidden = await admin.post(`/api/admin/creative/days/${day.id}/crew`, { data: crewBody(date, { name: 'Ana Runner', role: 'runner', phone: '07700 900111', share_phone: false }) });
     expect(hidden.status()).toBe(201);
@@ -4003,5 +4012,116 @@ test.describe('Creative joined up with the bookings calendar and the CRM', () =>
     expect(again.organisation_id).toBe(contact.org_id);
     const audit = await sql`SELECT action FROM audit_log WHERE entity_id = ${customer.id} AND action = 'creative_customer_crm_linked'`;
     expect(audit).toHaveLength(1);
+  });
+});
+
+test.describe('Creative waiting list', () => {
+  test.beforeAll(async () => {
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    await setFlag(true, 'creative_booking');
+  });
+
+  test('a full day takes a waiting list; the team is told when a session frees up and records offers', async ({ page }) => {
+    test.slow();
+    const admin = await adminApi();
+    const adminUser = await createTeamUser('admin');
+    const anon = await anonymousApi();
+    const { slug, day } = await bookableDay(admin);
+    const join = (over: Record<string, unknown>) =>
+      anon.post('/api/creative/waitlist', { data: { day_id: day.id, name: 'E2E Waiter', email: `${uniq('wait')}@example.com`, ...over }, headers: fromIp() });
+
+    // A day with free sessions should be booked, not waited for
+    const early = await join({});
+    expect(early.status()).toBe(409);
+    expect((await early.json()).error).toContain('A session is free');
+
+    // Every session taken: the calendar offers the waiting list
+    await sql`UPDATE creative_time_slots SET status = 'closed' WHERE day_id = ${day.id} AND kind = 'session'`;
+    expect(await html(anon, '/creative/calendar')).toContain(`/creative/waitlist?day=${day.id}`);
+    await page.goto(`/creative/waitlist?day=${day.id}`);
+    await expect(page.getByText('is fully booked')).toBeVisible();
+
+    // Joining through the form
+    const firstEmail = `${uniq('wait-a')}@example.com`;
+    const form = page.getByTestId('waitlist-form');
+    await form.getByLabel('Your name').fill('Ana Waiting');
+    await form.getByLabel('Email').fill(firstEmail);
+    await form.getByLabel('Brand name').fill('Ana Brand');
+    await form.getByLabel('Package').selectOption(slug);
+    await form.getByRole('button', { name: 'Join the waiting list' }).click();
+    await expect(page.getByTestId('enquiry-sent')).toContainText('number 1 in the queue');
+
+    const second = await join({ name: 'Ben Waiting' });
+    expect(second.status(), await second.text()).toBe(201);
+    expect((await second.json()).data).toEqual({ place: 2, already: false });
+    // The same email again keeps its place
+    const again = await join({ email: firstEmail.toUpperCase() });
+    expect(again.status()).toBe(200);
+    expect((await again.json()).data).toEqual({ place: 1, already: true });
+    // Bots get a thank-you and nothing is saved
+    expect((await join({ company_url: 'https://spam.example' })).status()).toBe(201);
+    expect((await join({ email: 'not-an-email' })).status()).toBe(400);
+    expect((await sql`SELECT count(*)::int AS n FROM creative_waitlist WHERE day_id = ${day.id}`)[0].n).toBe(2);
+    expect(await notificationsFor(adminUser.id, 'creative_waitlist_joined:')).toBe(2);
+
+    // The team's list, in order; nothing to offer while the day is full
+    const list = async () => (await (await admin.get(`/api/admin/creative/days/${day.id}/waitlist`)).json()).data;
+    let w = await list();
+    expect(w.free).toBe(0);
+    expect(w.entries.map((e: any) => [e.name, e.place, e.status])).toEqual([['Ana Waiting', 1, 'waiting'], ['Ben Waiting', 2, 'waiting']]);
+    expect(w.entries[0].packageName).toBeTruthy();
+    expect(w.entries.every((e: any) => e.mailto === null)).toBe(true);
+
+    // A session frees up: the admins are told once per free spell, and the email is ready
+    const [freed] = await sql`UPDATE creative_time_slots SET status = 'open'
+      WHERE id = (SELECT id FROM creative_time_slots WHERE day_id = ${day.id} AND kind = 'session' ORDER BY starts_at LIMIT 1) RETURNING id`;
+    await runCreativeChecks();
+    await runCreativeChecks();
+    expect(await notificationsFor(adminUser.id, `creative_waitlist_free:${day.id}`)).toBe(1);
+    w = await list();
+    expect(w.free).toBe(1);
+    expect(w.entries[0].mailto).toContain(`mailto:${firstEmail}?subject=`);
+    expect(decodeURIComponent(w.entries[0].mailto)).toContain(`/creative/book?day=${day.id}`);
+
+    // Full again, then free again: announced again
+    await sql`UPDATE creative_time_slots SET status = 'closed' WHERE id = ${freed.id}`;
+    await runCreativeChecks();
+    await sql`UPDATE creative_time_slots SET status = 'open' WHERE id = ${freed.id}`;
+    await runCreativeChecks();
+    expect(await notificationsFor(adminUser.id, `creative_waitlist_free:${day.id}`)).toBe(2);
+
+    // Recording offers: Ana is offered, then books; Ben moves up
+    const [ana, ben] = w.entries;
+    const patch = (data: Record<string, unknown>) => admin.patch(`/api/admin/creative/days/${day.id}/waitlist`, { data });
+    expect((await patch({ entry_id: ana.id, action: 'offer' })).ok()).toBeTruthy();
+    expect((await patch({ entry_id: ana.id, action: 'offer' })).status()).toBe(400);
+    expect((await patch({ entry_id: ana.id, action: 'booked', staff_note: 'Booked the 10:00' })).ok()).toBeTruthy();
+    w = await list();
+    expect(w.entries.map((e: any) => [e.name, e.place, e.status])).toEqual([['Ana Waiting', null, 'booked'], ['Ben Waiting', 1, 'waiting']]);
+    expect(w.entries[0].staffNote).toBe('Booked the 10:00');
+    expect(w.entries[0].offeredAt).toBeTruthy();
+    // Back in the queue keeps the original place
+    expect((await patch({ entry_id: ana.id, action: 'requeue' })).ok()).toBeTruthy();
+    w = await list();
+    expect(w.entries.map((e: any) => e.place)).toEqual([1, 2]);
+    // Another day's entry can't be changed through this day
+    const other = await bookableDay(admin);
+    expect((await admin.patch(`/api/admin/creative/days/${other.day.id}/waitlist`, { data: { entry_id: ben.id, action: 'remove' } })).status()).toBe(404);
+    const audit = await sql`SELECT action FROM audit_log WHERE entity = 'creative_waitlist' AND entity_id = ${ana.id} ORDER BY created_at`;
+    expect(audit.map((a) => a.action)).toEqual(['waitlist_offer', 'waitlist_booked', 'waitlist_requeue']);
+
+    // The admin day page shows the list and the free session
+    await page.context().addCookies((await admin.storageState()).cookies);
+    await page.goto(`/admin/creative/days/${day.id}#waitlist`);
+    await expect(page.getByRole('heading', { name: 'Waiting list (2)' })).toBeVisible();
+    await expect(page.getByTestId('waitlist-free')).toContainText('A session is free');
+    await expect(page.getByTestId(`waitlist-${ben.id}`).getByRole('link', { name: 'Email: a session is free' })).toBeVisible();
+    await page.getByTestId(`waitlist-${ben.id}`).getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByText('Removed from the queue')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Waiting list (1)' })).toBeVisible();
+
+    // Only the team sees it
+    expect((await anon.get(`/api/admin/creative/days/${day.id}/waitlist`)).status()).toBe(401);
   });
 });

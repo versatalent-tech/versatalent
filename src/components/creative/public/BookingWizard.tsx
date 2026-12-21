@@ -429,6 +429,11 @@ export function BookingWizard({
                           );
                         })}
                     </div>
+                    {d.sessions.length > 0 && d.sessions.every((s) => !s.free) && (
+                      <p className="mt-3 text-sm text-gray-400">
+                        Fully booked. <Link href={`/creative/waitlist?day=${d.id}`} className="text-gold underline">Join the waiting list</Link> and we’ll contact you if a session becomes free.
+                      </p>
+                    )}
                   </fieldset>
                 ))
               )}
