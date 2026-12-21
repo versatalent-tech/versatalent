@@ -1,6 +1,6 @@
 # VersaTalent Todos
 
-_Last updated 21 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 069 are on production; 070 (Creative waiting list) is waiting to be run. Tests: `npm run test:e2e` (361 tests) and `npm run test:unit` (223), both run on GitHub for every PR._
+_Last updated 21 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 070 are on production. Tests: `npm run test:e2e` (361 tests) and `npm run test:unit` (223), both run on GitHub for every PR._
 
 ## 0. Start earning (top priorities from the 17 Dec review)
 Everything below is built and live but has nothing on sale, so the site currently earns from talent bookings only.
@@ -8,7 +8,7 @@ Everything below is built and live but has nothing on sale, so the site currentl
 - [x] Migration 067 (Creative model pay in Payouts) run on the live database (18 Dec 2026)
 - [x] Migration 068 (Creative customers in the CRM) run on the live database (20 Dec 2026)
 - [x] Migration 069 (one shared portfolio) run on the live database (21 Dec 2026)
-- [ ] Migration 070 (Creative waiting list) on the live database, before the waiting list goes live
+- [x] Migration 070 (Creative waiting list) run on the live database (21 Dec 2026)
 - [x] Cloudflare R2 bucket and access key in Netlify for Creative proofs and final files (21 Dec 2026)
 - [x] Garment cover confirmed at £350 per booking and set on the live site (21 Dec 2026)
 - [x] Creative booking and garment terms confirmed (21 Dec 2026)
@@ -64,7 +64,7 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Event page shows "Buy tickets" for events with ticket types; the external tickets link still shows for events without them
 - [ ] Tap an artist card on a phone: talent page with the Book / Save contact (/ Press kit) bar; send a test enquiry and find it in CRM → Enquiries marked "Card tap"
 - [ ] Comp cards: Bookings → Talent documents → pick a model → Make a comp card → Choose photos; download it to check, then Save to documents and switch on "Public press kit"
-- [ ] Creative waiting list (after migration 070): on a fully booked day the calendar shows "Join the waiting list"; the day's admin page lists the people waiting, and the team is told when a session frees up
+- [ ] Creative waiting list: on a fully booked day the calendar shows "Join the waiting list"; the day's admin page lists the people waiting, and the team is told when a session frees up
 - [ ] Creative crew: only the team (admins, managers, road managers, staff) can be picked as crew; VIP members no longer appear
 - [ ] Talent calendars: team calendar filtered by a talent shows their events; portal Bookings page shows "Events you're in"
 - [ ] Create the first prospecting campaign, add contacts, start it, work "Due today"
