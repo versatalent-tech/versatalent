@@ -1796,7 +1796,9 @@ test.describe('Creative garments', () => {
     let g = await garmentsOf(owner.api, b.reference);
     expect(g.applies).toBe(true);
     expect(g.status).toBe('not_registered');
-    expect(g.settings.liabilityCapPence).toBe(50_000);
+    // The cover comes from the saved setting (£350 on live since 21 Dec)
+    const cap = (await sql`SELECT (value->>'liability_cap_pence')::int AS c FROM creative_site_content WHERE key = 'garment_terms'`)[0]?.c ?? 35_000;
+    expect(g.settings.liabilityCapPence).toBe(cap);
     // Due the configured 5 days before the day, same UK time
     const start = (await sql`SELECT starts_at FROM creative_production_days WHERE id = ${day.id}`)[0].starts_at;
     expect(londonClock(g.dueAt)).toBe(ukDaysBefore(start, 5));
@@ -1818,7 +1820,7 @@ test.describe('Creative garments', () => {
     expect(g.status).toBe('awaiting_shipment');
     expect(g.items.map((i: any) => i.name)).toEqual(['Linen jacket', 'Silk dress']);
     expect(g.declaredTotalPence).toBe(60_000);
-    expect(g.uncoveredPence).toBe(10_000);
+    expect(g.uncoveredPence).toBe(Math.max(0, 60_000 - cap));
 
     // Product photos: images only
     expect((await upload(owner.api, `${url}/items/${jacket.id}/photos`, 'jacket.png', PNG)).status()).toBe(201);
@@ -1835,7 +1837,7 @@ test.describe('Creative garments', () => {
     expect(g.status).toBe('in_transit');
     expect(g.shipment.inboundTracking).toBe('TRK124');
     const terms = (await sql`SELECT terms_text FROM creative_garment_shipments WHERE booking_id = ${b.id}`)[0].terms_text as string;
-    expect(terms).toContain('Cover limit for this booking: £500.00');
+    expect(terms).toContain(`Cover limit for this booking: £${(cap / 100).toFixed(2)}.`);
     expect(await html(owner.api, `/creative/bookings/${b.reference}`)).toContain('On the way to us');
     const due = (await (await admin.get('/api/admin/creative/bookings?status=garments_due')).json()).data;
     expect(due.map((x: any) => x.reference)).toContain(b.reference);
