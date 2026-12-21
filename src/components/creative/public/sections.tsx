@@ -82,6 +82,19 @@ export function PortfolioGrid({ items }: { items: PortfolioItem[] }) {
               <span className="font-creative-display text-xl tracking-wide text-white">{p.title}</span>
               {p.brand && <span className="block text-xs uppercase tracking-wider text-gold">{p.brand}</span>}
               {p.description && <span className="mt-1 block text-sm text-gray-400">{p.description}</span>}
+              {p.talents.length > 0 && (
+                <span className="mt-1 block text-sm text-gray-300">
+                  With{" "}
+                  {p.talents.map((t, i) => (
+                    <span key={t.id}>
+                      {i > 0 && (i === p.talents.length - 1 ? " and " : ", ")}
+                      <a href={`/talents/${t.id}`} className="text-white underline decoration-gold underline-offset-4 hover:text-gold">
+                        {t.name}
+                      </a>
+                    </span>
+                  ))}
+                </span>
+              )}
             </figcaption>
           </figure>
         </li>

@@ -1,6 +1,7 @@
 import { sql, query } from '@/lib/db/client';
 import { cache, CACHE_TTL } from '@/lib/utils/cache';
 import { logAudit, type AuditActor } from './audit-log';
+import { saveTalentPortfolio } from './portfolio';
 import {
   HOME_PHOTO_LIMIT,
   homePhotos,
@@ -221,19 +222,24 @@ export async function createTalent(data: CreateTalentRequest): Promise<Talent> {
     INSERT INTO talents (
       name, industry, gender, age_group, profession, location,
       bio, tagline, skills, image_src, cover_image, featured, is_active,
-      social_links, portfolio, industry_details
+      social_links, industry_details
     ) VALUES (
       ${name}, ${industry}, ${gender}, ${age_group}, ${profession}, ${location},
       ${bio}, ${tagline}, ${skills}, ${image_src}, ${cover_image || null}, ${featured}, ${is_active},
-      ${JSON.stringify(social_links)}, ${JSON.stringify(portfolio)}, ${JSON.stringify(industry_details)}
+      ${JSON.stringify(social_links)}, ${JSON.stringify(industry_details)}
     )
     RETURNING *
   `;
+  let row = rows[0];
+  if (Array.isArray(portfolio) && portfolio.length > 0) {
+    await saveTalentPortfolio(row.id, portfolio);
+    row = (await sql`SELECT * FROM talents WHERE id = ${row.id}`)[0];
+  }
 
   // Invalidate all talent caches after creating a new talent
   invalidateTalentCache();
 
-  return mapRowToTalent(rows[0]);
+  return mapRowToTalent(row);
 }
 
 /**
@@ -243,11 +249,20 @@ export async function updateTalent(
   id: string,
   data: UpdateTalentRequest
 ): Promise<Talent | null> {
-  // Define allowed fields (database columns only)
+  // The portfolio lives in the shared portfolio table: saved first, so the
+  // talent row read back below carries its refreshed copy
+  if (Array.isArray(data.portfolio)) {
+    const exists = await sql`SELECT 1 FROM talents WHERE id = ${id}`;
+    if (exists.length === 0) return null;
+    await saveTalentPortfolio(id, data.portfolio);
+    invalidateTalentCache();
+  }
+
+  // Define allowed fields (database columns only; not the portfolio, above)
   const allowedFields = [
     'name', 'industry', 'gender', 'age_group', 'profession', 'location',
     'bio', 'tagline', 'skills', 'image_src', 'cover_image', 'featured', 'is_active',
-    'social_links', 'portfolio', 'industry_details'
+    'social_links', 'industry_details'
   ];
 
   const updates: string[] = [];
@@ -262,7 +277,7 @@ export async function updateTalent(
     }
 
     if (value !== undefined) {
-      if (key === 'social_links' || key === 'portfolio' || key === 'industry_details') {
+      if (key === 'social_links' || key === 'industry_details') {
         updates.push(`${key} = $${paramIndex}`);
         params.push(JSON.stringify(value));
       } else if (key === 'skills') {

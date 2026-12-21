@@ -19,6 +19,7 @@ import {
 } from '../../creative/public-schemas';
 import { resolveModelDetails } from '@/lib/creative/talent-profile';
 import { publicDayState, type PublicDayState } from '../../creative/public-status';
+import { listCreativePortfolio, removeCreativePortfolioItem, saveCreativePortfolioItem, type CreativePortfolioItem } from './portfolio';
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
 
@@ -69,18 +70,8 @@ export interface Testimonial {
   published: boolean;
   display_order: number;
 }
-export interface PortfolioItem {
-  id: string;
-  title: string;
-  brand: string | null;
-  description: string | null;
-  image_url: string;
-  image_alt: string | null;
-  video_url: string | null;
-  consent_confirmed: boolean;
-  published: boolean;
-  display_order: number;
-}
+/** The Creative portfolio lives in the site's shared portfolio (repositories/portfolio.ts) */
+export type PortfolioItem = CreativePortfolioItem;
 type CollectionRow = { faqs: Faq; testimonials: Testimonial; portfolio: PortfolioItem };
 
 export async function listCollection<C extends Collection>(collection: C, publishedOnly: boolean): Promise<CollectionRow[C][]> {
@@ -91,13 +82,13 @@ export async function listCollection<C extends Collection>(collection: C, publis
       : collection === 'testimonials'
         ? await sql`SELECT id, quote, name, brand, role, image_url, consent_confirmed, published, display_order FROM creative_testimonials
                     WHERE (published AND consent_confirmed) OR NOT ${publishedOnly} ORDER BY display_order, created_at`
-        : await sql`SELECT id, title, brand, description, image_url, image_alt, video_url, consent_confirmed, published, display_order
-                    FROM creative_portfolio_items WHERE (published AND consent_confirmed) OR NOT ${publishedOnly} ORDER BY display_order, created_at DESC`;
+        : await listCreativePortfolio(publishedOnly);
   return rows as CollectionRow[C][];
 }
 
 /** Create (id null) or replace one item; returns its id */
 export async function saveCollectionItem(collection: Collection, id: string | null, v: any, actor: AuditActor): Promise<string> {
+  if (collection === 'portfolio') return saveCreativePortfolioItem(id, v, actor);
   let rows;
   if (collection === 'faqs') {
     rows = id
@@ -111,14 +102,6 @@ export async function saveCollectionItem(collection: Collection, id: string | nu
                   WHERE id = ${id} RETURNING id`
       : await sql`INSERT INTO creative_testimonials (quote, name, brand, role, image_url, consent_confirmed, published, display_order)
                   VALUES (${v.quote}, ${v.name}, ${v.brand}, ${v.role}, ${v.image_url}, ${v.consent_confirmed}, ${v.published}, ${v.display_order}) RETURNING id`;
-  } else {
-    rows = id
-      ? await sql`UPDATE creative_portfolio_items SET title = ${v.title}, brand = ${v.brand}, description = ${v.description}, image_url = ${v.image_url},
-                  image_alt = ${v.image_alt}, video_url = ${v.video_url}, consent_confirmed = ${v.consent_confirmed}, published = ${v.published},
-                  display_order = ${v.display_order}, updated_at = now() WHERE id = ${id} RETURNING id`
-      : await sql`INSERT INTO creative_portfolio_items (title, brand, description, image_url, image_alt, video_url, consent_confirmed, published, display_order)
-                  VALUES (${v.title}, ${v.brand}, ${v.description}, ${v.image_url}, ${v.image_alt}, ${v.video_url}, ${v.consent_confirmed}, ${v.published},
-                          ${v.display_order}) RETURNING id`;
   }
   if (rows.length === 0) throw new CreativeError('NOT_FOUND');
   const savedId = rows[0].id as string;
@@ -127,12 +110,11 @@ export async function saveCollectionItem(collection: Collection, id: string | nu
 }
 
 export async function deleteCollectionItem(collection: Collection, id: string, actor: AuditActor): Promise<void> {
+  if (collection === 'portfolio') return removeCreativePortfolioItem(id, actor);
   const rows =
     collection === 'faqs'
       ? await sql`DELETE FROM creative_faqs WHERE id = ${id} RETURNING row_to_json(creative_faqs) AS item`
-      : collection === 'testimonials'
-        ? await sql`DELETE FROM creative_testimonials WHERE id = ${id} RETURNING row_to_json(creative_testimonials) AS item`
-        : await sql`DELETE FROM creative_portfolio_items WHERE id = ${id} RETURNING row_to_json(creative_portfolio_items) AS item`;
+      : await sql`DELETE FROM creative_testimonials WHERE id = ${id} RETURNING row_to_json(creative_testimonials) AS item`;
   if (rows.length === 0) throw new CreativeError('NOT_FOUND');
   await logAudit(actor, `creative_${collection}_deleted`, `creative_${collection}`, id, { before: rows[0].item });
 }

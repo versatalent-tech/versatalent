@@ -12,7 +12,8 @@ const photo = (title: string) => ({ id: randomUUID(), type: 'image', title, desc
 async function talentWithPhotos(titles: string[]) {
   const talent = await createTalent();
   const photos = titles.map(photo);
-  await sql`UPDATE talents SET portfolio = ${JSON.stringify(photos)}::jsonb WHERE id = ${talent.id}`;
+  // Saved through the shared portfolio, as the talent editor does
+  await sql`SELECT save_talent_portfolio(${talent.id}::uuid, ${JSON.stringify(photos)}::jsonb)`;
   return { ...talent, photos };
 }
 
@@ -60,7 +61,7 @@ test.describe('Home page photos', () => {
     expect((await sneaky.json()).data.chosen.map((p: { src: string }) => p.src)).toEqual(a.photos.map((p) => p.url));
 
     // The talent removes one photo from their portfolio
-    await sql`UPDATE talents SET portfolio = ${JSON.stringify([a.photos[1]])}::jsonb WHERE id = ${a.id}`;
+    await sql`SELECT save_talent_portfolio(${a.id}::uuid, ${JSON.stringify([a.photos[1]])}::jsonb)`;
     const options = (await (await admin.get('/api/admin/home-photos')).json()).data;
     expect(options.chosen.map((p: { src: string }) => p.src)).toEqual([a.photos[1].url]);
     expect(options.missing).toBe(1);

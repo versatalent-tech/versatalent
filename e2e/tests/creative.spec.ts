@@ -692,9 +692,10 @@ test.describe('Creative public pages', () => {
     const bio = uniq('E2E profile bio');
     const model = await creativeModel(admin, { measurements: {}, public_bio: null, portfolio_urls: [] });
     await sql`UPDATE talents SET bio = ${bio}, industry = 'modeling',
-                industry_details = ${JSON.stringify({ height: '177cm', waist: '71cm', eye_colour: 'Hazel' })}::jsonb,
-                portfolio = ${JSON.stringify([{ id: 'p1', title: 'Shoot', description: '', type: 'image', url: '/images/e2e-profile-shot.jpg' }])}::jsonb
+                industry_details = ${JSON.stringify({ height: '177cm', waist: '71cm', eye_colour: 'Hazel' })}::jsonb
               WHERE id = ${model.id}`;
+    await sql`SELECT save_talent_portfolio(${model.id}::uuid,
+                ${JSON.stringify([{ id: 'p1', title: 'Shoot', description: '', type: 'image', url: '/images/e2e-profile-shot.jpg' }])}::jsonb)`;
 
     // Blank in Creative: the profile's bio, measurements and photos show
     let page = await html(anon, '/creative/models');
@@ -852,6 +853,98 @@ test.describe('Creative public pages', () => {
     expect(await html(anon, '/creative/how-it-works')).toContain(question);
     expect((await admin.delete(`/api/admin/creative/content/faqs/${(await faq.json()).data.id}`)).ok()).toBeTruthy();
     expect(await html(anon, '/creative/how-it-works')).not.toContain(question);
+  });
+
+  test('one shared portfolio: Creative productions appear on the models in them, and talent photos go on Creative', async () => {
+    const admin = await adminApi();
+    const anon = await anonymousApi();
+    await setFlag(true);
+    await setFlag(true, 'creative_public');
+    const a = await creativeModel(admin);
+    const b = await creativeModel(admin);
+    const portfolioOf = async (id: string) => (await (await anon.get(`/api/talents/${id}`)).json()).portfolio as Record<string, any>[];
+    const titles = async (id: string) => (await portfolioOf(id)).map((p) => p.title);
+
+    // A's own photos, saved from the talent editor
+    const own = uniq('E2E own photo');
+    const saved = await admin.put(`/api/talents/${a.id}`, {
+      data: { portfolio: [{ id: 'new-1', title: own, description: '', type: 'image', url: '/images/e2e-own.jpg', client: 'E2E Client', tags: ['studio'] }] },
+    });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+    const ownItem = (await portfolioOf(a.id))[0];
+    expect(ownItem).toMatchObject({ title: own, client: 'E2E Client', tags: ['studio'], type: 'image' });
+    expect(ownItem.id).toMatch(/^[0-9a-f-]{36}$/);
+
+    // A Creative production with both models: hidden everywhere until the brand's consent and publishing
+    const title = uniq('E2E production');
+    const created = await admin.post('/api/admin/creative/content/portfolio', {
+      data: { title, brand: 'E2E Brand', image_url: '/images/e2e-production.jpg', consent_confirmed: false, published: false, talent_ids: [a.id, b.id] },
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    const productionId = (await created.json()).data.id;
+    expect(await titles(a.id)).not.toContain(title);
+    expect(await html(anon, '/creative/portfolio')).not.toContain(title);
+    const unknown = await admin.post('/api/admin/creative/content/portfolio', {
+      data: { title, image_url: '/images/x.jpg', consent_confirmed: false, published: false, talent_ids: [randomUUID()] },
+    });
+    expect(unknown.status()).toBe(400);
+    // Creative is for models only
+    const dj = await createTalent();
+    const notModel = await admin.post('/api/admin/creative/content/portfolio', {
+      data: { title, image_url: '/images/x.jpg', consent_confirmed: false, published: false, talent_ids: [dj.id] },
+    });
+    expect(notModel.status()).toBe(400);
+    expect((await notModel.json()).code).toBe('NOT_A_MODEL');
+
+    const publish = await admin.put(`/api/admin/creative/content/portfolio/${productionId}`, {
+      data: { title, brand: 'E2E Brand', image_url: '/images/e2e-production.jpg', consent_confirmed: true, published: true, talent_ids: [a.id, b.id] },
+    });
+    expect(publish.ok(), await publish.text()).toBeTruthy();
+    // On both models' pages, after their own photos, marked as Creative work
+    for (const id of [a.id, b.id]) {
+      const item = (await portfolioOf(id)).find((p) => p.id === productionId);
+      expect(item).toMatchObject({ title, client: 'E2E Brand', creative: true, url: '/images/e2e-production.jpg' });
+    }
+    expect(await titles(a.id)).toEqual([own, title]);
+    // On Creative, linking to the models
+    const creativePage = await html(anon, '/creative/portfolio');
+    expect(creativePage).toContain(title);
+    expect(creativePage).toContain(`href="/talents/${a.id}"`);
+    expect(creativePage).toContain(`href="/talents/${b.id}"`);
+
+    // A's editor renames it: B sees the same item. Leaving it out unlinks A only
+    const editorList = await portfolioOf(a.id);
+    const renamed = `${title} (renamed)`;
+    expect((await admin.put(`/api/talents/${a.id}`, {
+      data: { portfolio: editorList.map((p) => (p.id === productionId ? { ...p, title: renamed } : p)) },
+    })).ok()).toBeTruthy();
+    expect(await titles(b.id)).toContain(renamed);
+    expect((await admin.put(`/api/talents/${a.id}`, { data: { portfolio: editorList.filter((p) => p.id !== productionId) } })).ok()).toBeTruthy();
+    expect(await titles(a.id)).toEqual([own]);
+    expect(await titles(b.id)).toContain(renamed);
+
+    // A talent's own photo goes on Creative without uploading it again: shared, hidden until consent
+    const content = (await (await admin.get('/api/admin/creative/content')).json()).data;
+    expect(content.talentPhotos.some((p: { id: string }) => p.id === ownItem.id)).toBeTruthy();
+    expect((await admin.post('/api/admin/creative/portfolio/from-talent', { data: { item_id: ownItem.id } })).status()).toBe(201);
+    expect((await admin.post('/api/admin/creative/portfolio/from-talent', { data: { item_id: ownItem.id } })).status()).toBe(404);
+    const listed = (await (await admin.get('/api/admin/creative/content')).json()).data.portfolio.find((p: { id: string }) => p.id === ownItem.id);
+    expect(listed).toMatchObject({ source: 'talent', published: false, talents: [{ id: a.id, name: a.name }] });
+    expect(await html(anon, '/creative/portfolio')).not.toContain(own);
+    // Taking it off Creative leaves it in A's portfolio
+    expect((await admin.delete(`/api/admin/creative/content/portfolio/${ownItem.id}`)).ok()).toBeTruthy();
+    expect(await titles(a.id)).toEqual([own]);
+
+    // Deleting the Creative production takes it off B's page too
+    expect((await admin.delete(`/api/admin/creative/content/portfolio/${productionId}`)).ok()).toBeTruthy();
+    expect(await titles(b.id)).not.toContain(renamed);
+    expect((await sql`SELECT 1 FROM portfolio_items WHERE id = ${productionId}`).length).toBe(0);
+    // Removing A's own photo from their editor deletes it (nothing else uses it)
+    expect((await admin.put(`/api/talents/${a.id}`, { data: { portfolio: [] } })).ok()).toBeTruthy();
+    expect((await sql`SELECT 1 FROM portfolio_items WHERE id = ${ownItem.id}`).length).toBe(0);
+    // Publishing without consent is refused by the database too
+    await expect(sql`INSERT INTO portfolio_items (title, url, on_creative, creative_published, consent_confirmed) VALUES ('x', '/x.jpg', true, true, false)`).rejects.toThrow();
+    expect((await sql`SELECT 1 FROM audit_log WHERE entity = 'portfolio_item' AND entity_id = ${productionId} AND action = 'creative_portfolio_deleted'`).length).toBe(1);
   });
 
   test('a visitor registers their availability from a production date', async ({ page }) => {

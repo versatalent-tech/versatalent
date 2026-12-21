@@ -106,6 +106,8 @@ export const portfolioSchema = z
     consent_confirmed: z.boolean(),
     published: z.boolean(),
     display_order: order,
+    // The talents in it (shared portfolio: their pages show it once published)
+    talent_ids: z.array(z.string().uuid()).max(30).default([]),
   })
   .refine((t) => !t.published || t.consent_confirmed, { message: 'Record the brand’s consent before publishing', path: ['published'] });
 
