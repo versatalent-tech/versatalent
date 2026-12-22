@@ -28,14 +28,14 @@ export async function createEvent(opts: { title?: string; startsInDays?: number;
 
 export async function createTicketType(
   eventId: string,
-  opts: { name?: string; priceCents?: number; capacity?: number | null; maxPerOrder?: number; salesStartInDays?: number; presaleCapacity?: number | null } = {}
+  opts: { name?: string; priceCents?: number; capacity?: number | null; maxPerOrder?: number; salesStartInDays?: number; presaleCapacity?: number | null; memberTiers?: string[]; foundingOnly?: boolean } = {}
 ) {
   const id = randomUUID();
   await sql`
-    INSERT INTO ticket_types (id, event_id, name, price_cents, capacity, max_per_order, sales_start, presale_capacity)
+    INSERT INTO ticket_types (id, event_id, name, price_cents, capacity, max_per_order, sales_start, presale_capacity, member_tiers, founding_only)
     VALUES (${id}, ${eventId}, ${opts.name ?? 'General admission'}, ${opts.priceCents ?? 1500},
       ${opts.capacity === undefined ? null : opts.capacity}, ${opts.maxPerOrder ?? 6},
-      ${opts.salesStartInDays === undefined ? null : daysFromNow(opts.salesStartInDays)}, ${opts.presaleCapacity ?? null})
+      ${opts.salesStartInDays === undefined ? null : daysFromNow(opts.salesStartInDays)}, ${opts.presaleCapacity ?? null}, ${opts.memberTiers ?? []}::text[], ${opts.foundingOnly ?? false})
   `;
   return { id };
 }
@@ -53,8 +53,8 @@ export async function createMember(opts: { tier?: 'silver' | 'gold' | 'black' } 
 }
 
 /** A member with an active V•PRIVILEGE Founding Membership (12 months from yesterday) */
-export async function createFoundingMember() {
-  const member = await createMember();
+export async function createFoundingMember(opts: { tier?: 'silver' | 'gold' | 'black' } = {}) {
+  const member = await createMember(opts);
   await sql`
     INSERT INTO paid_memberships (user_id, status, price_cents, starts_at, ends_at, paid_at, source, payment_method)
     VALUES (${member.id}, 'active', 2999, NOW() - interval '1 day', NOW() + interval '364 days', NOW() - interval '1 day', 'in_person', 'cash')

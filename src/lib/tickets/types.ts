@@ -60,6 +60,30 @@ export function formatPrice(cents: number, currency = 'GBP'): string {
   return new Intl.NumberFormat('en-GB', { style: 'currency', currency, minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100);
 }
 
+export const MEMBER_TIERS = ['silver', 'gold', 'black'] as const;
+export type MemberTier = (typeof MEMBER_TIERS)[number];
+
+/** Who a ticket type is for: no tiers and not founding-only means everyone */
+export interface TicketAccess {
+  member_tiers: MemberTier[];
+  /** The buyer must also be an active Founding member */
+  founding_only: boolean;
+}
+
+/** Can this buyer (null = no card or pass) buy the ticket? ticket_order_create() applies the same rule */
+export function canBuyTicket(access: TicketAccess, member: { tier: string | null; founding: boolean } | null): boolean {
+  if (access.member_tiers.length > 0 && !access.member_tiers.some((t) => t === member?.tier)) return false;
+  return !access.founding_only || member?.founding === true;
+}
+
+/** e.g. "Silver and Gold members", "Gold Founding members"; null for everyone */
+export function ticketAccessLabel({ member_tiers, founding_only }: TicketAccess): string | null {
+  if (member_tiers.length === 0 && !founding_only) return null;
+  const tiers = MEMBER_TIERS.filter((t) => member_tiers.includes(t)).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
+  const list = tiers.length > 2 ? `${tiers.slice(0, -1).join(', ')} and ${tiers[tiers.length - 1]}` : tiers.join(' and ');
+  return [list, founding_only ? 'Founding' : '', 'members'].filter(Boolean).join(' ');
+}
+
 /** A ticket type as the buying page sees it */
 export interface PublicTicketType {
   id: string;
@@ -75,6 +99,8 @@ export interface PublicTicketType {
   note: string | null;
   /** On sale now only through Founding early access */
   early: boolean;
+  /** Members this ticket is kept for, e.g. "Gold members"; null = everyone */
+  members: string | null;
 }
 
 /** Founding early access, as the buying page sees it */
@@ -93,7 +119,10 @@ export interface PublicTicketEvent {
   starts_at: string;
   venue: string | null;
   image_url: string | null;
+  /** Only the tickets this buyer can buy; others' members' tickets are left out */
   ticket_types: PublicTicketType[];
+  /** Members' tickets were left out (no names, prices or tiers are given) */
+  hidden_member_tickets: boolean;
   /** Null when early access is off */
   early_access: PublicEarlyAccess | null;
 }

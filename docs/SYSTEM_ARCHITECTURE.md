@@ -1,7 +1,7 @@
 # VersaTalent Platform: System Architecture
 
 **Version:** 3.0
-**Updated:** 21 December 2026
+**Updated:** 22 December 2026
 **For:** shareholders, investors and technical partners. Confidential.
 
 The figures in this document are checked against the code on every unit test
@@ -54,9 +54,9 @@ black, white, charcoal `#1F1F1F` and champagne gold `#D4AF37`.
 |---|---|
 | API routes / handlers | **367** / **481** |
 | Pages | **120** (about 46 public) |
-| Database tables | **133** (from **68** migration files) |
+| Database tables | **133** (from **69** migration files) |
 | Server functions | **9** on Netlify, **6** of them scheduled |
-| Automated tests | **34** unit test files, **33** end-to-end test files |
+| Automated tests | **35** unit test files, **34** end-to-end test files |
 | Framework | Next.js 15 (App Router), React 18, TypeScript |
 | Database | Neon serverless PostgreSQL |
 | Hosting | Netlify (`@netlify/plugin-nextjs`), built with Bun |

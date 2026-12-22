@@ -16,15 +16,15 @@ export const ARCHITECTURE_FIGURES = {
   /** tables created by the migrations and never dropped (the live database matches) */
   databaseTables: 133,
   /** .sql files in src/db/migrations and migrations */
-  migrations: 68,
+  migrations: 69,
   /** files in netlify/functions */
   serverFunctions: 9,
   /** of those, the ones that run on a schedule */
   scheduledJobs: 6,
   /** unit test files (*.test.ts) and end-to-end test files (e2e/tests/*.spec.ts) */
-  unitTestFiles: 34,
-  e2eTestFiles: 33,
+  unitTestFiles: 35,
+  e2eTestFiles: 34,
 } as const;
 
 /** When the documents were last brought up to date */
-export const ARCHITECTURE_UPDATED = "21 December 2026";
+export const ARCHITECTURE_UPDATED = "22 December 2026";
