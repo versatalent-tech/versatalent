@@ -59,7 +59,11 @@ export default async function CreativeCalendarPage({ searchParams }: { searchPar
                       key={d.id}
                       day={d}
                       action={
-                        d.state.status === "cancelled" || d.state.status === "postponed" || d.state.status === "closed" || d.state.status === "fully_booked" ? undefined : d.state.bookable && d.bookingOpensAt ? (
+                        d.state.status === "fully_booked" ? (
+                          <CtaLink href={`/creative/waitlist?day=${d.id}`} variant="outline">
+                            Join the waiting list
+                          </CtaLink>
+                        ) : d.state.status === "cancelled" || d.state.status === "postponed" || d.state.status === "closed" ? undefined : d.state.bookable && d.bookingOpensAt ? (
                           <span className="flex flex-col items-start gap-1 text-sm">
                             <span>Booking opens {longDate(d.bookingOpensAt)}, {shortTime(d.bookingOpensAt)}</span>
                             {partners && <a className="text-gold underline" href={`/creative/book?day=${d.id}${chosen ? `&package=${chosen.slug}` : ""}`}>Brand partners: book now</a>}

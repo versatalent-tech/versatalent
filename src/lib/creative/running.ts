@@ -18,6 +18,9 @@ export const CREW_ROLES = {
 } as const;
 export type CrewRole = keyof typeof CREW_ROLES;
 
+/** Accounts that can be picked as crew: the team, never VIP members, talents or customers */
+export const CREW_ACCOUNT_ROLES = ['admin', 'manager', 'road_manager', 'staff'] as const;
+
 export const EXPENSE_CATEGORIES = {
   studio: 'Studio',
   photography: 'Photography',

@@ -72,6 +72,7 @@ export async function runReminders(
   await runCreativeChecks()
     .then((c) => {
       if (c.lapsed || c.offersAnnounced || c.daysShort) console.log(`[creative] ${c.lapsed} offer(s) lapsed, ${c.offersAnnounced} announced, ${c.daysShort} day(s) short`);
+      if (c.waitlistAnnounced || c.waitlistDeleted) console.log(`[creative] ${c.waitlistAnnounced} waiting list(s) told of a free session, ${c.waitlistDeleted} old entr(ies) deleted`);
     })
     .catch((error) => console.error('Creative checks failed:', error));
 

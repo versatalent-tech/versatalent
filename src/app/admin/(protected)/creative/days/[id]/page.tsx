@@ -10,6 +10,7 @@ import { Field, api, errorMessage, selectClass } from "@/components/crm/shared";
 import { DayForm } from "@/components/creative/admin/DayForm";
 import { DayRunning } from "@/components/creative/admin/DayRunning";
 import { DayMatchesPanel } from "@/components/creative/admin/DayMatchesPanel";
+import { WaitlistPanel } from "@/components/creative/admin/WaitlistPanel";
 import {
   CreativeShell,
   DAY_STATUS_LABELS,
@@ -423,6 +424,8 @@ export default function CreativeDayPage() {
           </div>
         </div>
       </section>}
+
+      <WaitlistPanel dayId={day.id} version={detail} />
 
       <DayMatchesPanel dayId={day.id} version={detail} />
 

@@ -8,22 +8,22 @@
  */
 export const ARCHITECTURE_FIGURES = {
   /** route.ts files under src/app/api */
-  apiRoutes: 364,
+  apiRoutes: 367,
   /** exported GET/POST/PUT/PATCH/DELETE handlers in those files */
-  apiHandlers: 476,
+  apiHandlers: 481,
   /** page.tsx files under src/app */
-  pages: 119,
+  pages: 120,
   /** tables created by the migrations and never dropped (the live database matches) */
-  databaseTables: 132,
+  databaseTables: 133,
   /** .sql files in src/db/migrations and migrations */
-  migrations: 67,
+  migrations: 68,
   /** files in netlify/functions */
   serverFunctions: 9,
   /** of those, the ones that run on a schedule */
   scheduledJobs: 6,
   /** unit test files (*.test.ts) and end-to-end test files (e2e/tests/*.spec.ts) */
-  unitTestFiles: 32,
-  e2eTestFiles: 32,
+  unitTestFiles: 34,
+  e2eTestFiles: 33,
 } as const;
 
 /** When the documents were last brought up to date */

@@ -434,3 +434,104 @@ export function AvailabilityForm({ packages, models, initialDate, initialPackage
     </form>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Waiting list for a fully booked production day
+// ---------------------------------------------------------------------------
+
+export function WaitlistForm({ dayId, dayLabel, packages, methods }: { dayId: string; dayLabel: string; packages: Option[]; methods: string[] }) {
+  const id = useId();
+  const [v, setV] = useState<Record<string, any>>({ package_slug: packages.length === 1 ? packages[0].value : "", method: "", marketing_consent: false });
+  const set = (k: string, val: unknown) => setV((p) => ({ ...p, [k]: val }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message: string; field?: string } | null>(null);
+  const [done, setDone] = useState<{ place: number | null; already: boolean } | null>(null);
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/creative/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...v, day_id: dayId, method: v.method || null, package_slug: v.package_slug || null }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError({ message: json.error ?? "Something went wrong. Please try again.", field: json.details?.field });
+        return;
+      }
+      setDone({ place: json.data?.place ?? null, already: !!json.data?.already });
+    } catch {
+      setError({ message: "We couldn’t send that. Check your connection and try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done)
+    return (
+      <Thanks reference="">
+        <p>
+          {done.already ? "You’re already on the waiting list for " : "You’re on the waiting list for "}
+          <strong className="text-white">{dayLabel}</strong>
+          {done.place ? `, number ${done.place} in the queue.` : "."}
+        </p>
+        <p>This doesn’t reserve a session. If one becomes free, we’ll contact the people waiting in the order they joined, so keep an eye on your email.</p>
+      </Thanks>
+    );
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+      className="relative space-y-10"
+      data-testid="waitlist-form"
+    >
+      <fieldset className="space-y-5">
+        <legend className="mb-2 font-creative-display text-2xl tracking-wide text-gold">About you</legend>
+        <ContactFields v={v} set={set} errorField={error?.field} errorMessage={error?.message} />
+      </fieldset>
+
+      <fieldset className="grid gap-5 sm:grid-cols-2">
+        <legend className="mb-2 font-creative-display text-2xl tracking-wide text-gold sm:col-span-2">What you’d book</legend>
+        {packages.length > 0 && (
+          <Field id={`${id}-package`} label="Package">
+            <select id={`${id}-package`} className={inputClass} value={v.package_slug} onChange={(e) => set("package_slug", e.target.value)}>
+              <option value="">Not sure yet</option>
+              {packages.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {methods.length > 1 && (
+          <Field id={`${id}-method`} label="How you’d take part">
+            <select id={`${id}-method`} className={inputClass} value={v.method} onChange={(e) => set("method", e.target.value)}>
+              <option value="">Either</option>
+              {methods.includes("in_person") && <option value="in_person">Attend in person</option>}
+              {methods.includes("remote") && <option value="remote">Remote production</option>}
+            </select>
+          </Field>
+        )}
+        <div className="sm:col-span-2">
+          <Field id={`${id}-note`} label="Anything we should know? (optional)">
+            <textarea id={`${id}-note`} rows={3} maxLength={1000} className={inputClass} value={v.note ?? ""} onChange={(e) => set("note", e.target.value)} />
+          </Field>
+        </div>
+      </fieldset>
+
+      <Consent checked={v.marketing_consent} onChange={(x) => set("marketing_consent", x)} />
+      {error && (
+        <p role="alert" className="border border-red-400 p-3 text-sm text-red-200">
+          {error.message}
+        </p>
+      )}
+      <Submit busy={busy} label="Join the waiting list" />
+    </form>
+  );
+}
