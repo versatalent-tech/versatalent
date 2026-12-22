@@ -289,7 +289,14 @@ export default function EventDetailPage() {
                         {tickets.ticket_types.find((t) => t.note)?.note ?? "Tickets aren't on sale"}
                       </p>
                     );
-                  })() : event.ticketsUrl && event.status === 'upcoming' && (
+                  })() : tickets?.hidden_member_tickets ? (
+                    <p className="text-center text-sm text-white/55">
+                      Tickets are for certain members only.{" "}
+                      <Link href={`/events/${event.id}/tickets`} className="text-gold underline">
+                        How to buy with your card
+                      </Link>
+                    </p>
+                  ) : event.ticketsUrl && event.status === 'upcoming' && (
                     <a href={event.ticketsUrl} target="_blank" rel="noopener noreferrer" className={`${pillClass("solid")} w-full`}>
                       <Ticket className="h-4 w-4" aria-hidden="true" />
                       Get Tickets

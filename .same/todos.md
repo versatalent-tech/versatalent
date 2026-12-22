@@ -1,6 +1,6 @@
 # VersaTalent Todos
 
-_Last updated 21 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 070 are on production. Tests: `npm run test:e2e` (361 tests) and `npm run test:unit` (223), both run on GitHub for every PR._
+_Last updated 22 Dec 2026. Full review with ratings: `docs/reviews/2026-12-17-website-review.html` (update it in every feature PR: its change log, scores, lists and figures). Loyalty: `docs/LOYALTY_AUDIT_AND_LAUNCH_PLAN.md`. CRM, documents, artist cards, prospecting and KPIs: `docs/CRM_PORTAL_PLAN.md`. Ticket sales: Admin → Tickets. Creative and availability: `docs/superpowers/specs/`, architecture `docs/SYSTEM_ARCHITECTURE.md`. All migrations up to 070 are on production; 071 is not yet. Tests: `npm run test:e2e` (364 tests) and `npm run test:unit` (226), both run on GitHub for every PR._
 
 ## 0. Start earning (top priorities from the 17 Dec review)
 Everything below is built and live but has nothing on sale, so the site currently earns from talent bookings only.
@@ -8,6 +8,7 @@ Everything below is built and live but has nothing on sale, so the site currentl
 - [x] Migration 067 (Creative model pay in Payouts) run on the live database (18 Dec 2026)
 - [x] Migration 068 (Creative customers in the CRM) run on the live database (20 Dec 2026)
 - [x] Migration 069 (one shared portfolio) run on the live database (21 Dec 2026)
+- [ ] Migration 071 (who can buy each ticket): run on the live database BEFORE its PR is merged
 - [x] Migration 070 (Creative waiting list) run on the live database (21 Dec 2026)
 - [x] Cloudflare R2 bucket and access key in Netlify for Creative proofs and final files (21 Dec 2026)
 - [x] Garment cover confirmed at £350 per booking and set on the live site (21 Dec 2026)
@@ -93,7 +94,8 @@ Built but switched off until these are made: Founding Membership sales, rewards,
 - [ ] Tickets: email the confirmation PDF and order link automatically (needs the email provider)
 - [ ] Member accounts (plan in `docs/CRM_PORTAL_PLAN.md` §19): members sign in by email link to see their own points history and check-ins again (needs the email provider)
 - [ ] Tickets: per-event age limit (18+) on the form
-- [ ] Tickets: discount codes, member presale (48-hour early access benefit) and member-only ticket types
+- [ ] Tickets: discount codes
+- [x] Members' tickets: each ticket type has a "Who can buy" choice (Silver, Gold, Black, Founding); others don't see it and can't order it. Tier early access is set by hand with these tickets and their sales start (migration 071, 22 Dec)
 - [ ] Tickets: link ticket buyers to CRM contacts / newsletter when they agree to marketing
 - [ ] Notifications by email, for talents and the team who don't switch on phone notifications (needs the email provider)
 - [ ] Talent portal logins switched off for Claudio Costa and Joao Rodolfo: switch them on if they should get tasks or see bookings

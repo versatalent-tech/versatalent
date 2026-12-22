@@ -2,7 +2,17 @@ import { randomBytes, timingSafeEqual } from 'crypto';
 import { sql } from '../client';
 import { setAllAdmitted } from './door-tickets';
 import { getFoundingSettings } from './founding';
-import { HOLD_MINUTES, type CardMember, type EventOnSale, type PublicOrder, type PublicTicketEvent, type PublicTicketType } from '@/lib/tickets/types';
+import {
+  HOLD_MINUTES,
+  canBuyTicket,
+  ticketAccessLabel,
+  type CardMember,
+  type EventOnSale,
+  type MemberTier,
+  type PublicOrder,
+  type PublicTicketEvent,
+  type PublicTicketType,
+} from '@/lib/tickets/types';
 import type { ticketOrderSchema, ticketTypeSchema } from '@/lib/tickets/schemas';
 import type { z } from 'zod';
 
@@ -16,6 +26,10 @@ import type { z } from 'zod';
  * from founding_presale_hours before its general sale, up to
  * founding_presale_limit early tickets per event, within the type's
  * presale_capacity if it has one.
+ *
+ * Members' tickets (migration 071): a type can be kept for some tiers and/or
+ * Founding members. Others don't see it, and ticket_order_create() refuses
+ * them. As above, only a card or member pass shows who the buyer is.
  */
 
 const iso = (v: unknown): string | null => (v ? new Date(v as string).toISOString() : null);
@@ -74,7 +88,8 @@ export async function getPublicTicketEvent(idOrSlug: string, memberId?: string |
       ? Math.max(0, settings.founding_presale_limit - (await memberEarlyTickets(member.id, ev.id)))
       : null;
 
-  const ticketTypes: PublicTicketType[] = types.map((t: any) => {
+  const visible = types.filter((t: any) => canBuyTicket(t, member));
+  const ticketTypes: PublicTicketType[] = visible.map((t: any) => {
     const remaining = t.capacity === null ? null : Math.max(0, t.capacity - t.taken);
     const earlyRemaining = t.presale_capacity === null ? null : Math.max(0, t.presale_capacity - t.presale_taken);
     const start = t.sales_start ? new Date(t.sales_start).getTime() : null;
@@ -105,6 +120,7 @@ export async function getPublicTicketEvent(idOrSlug: string, memberId?: string |
       on_sale: note === null,
       note,
       early,
+      members: ticketAccessLabel(t),
     };
   });
 
@@ -115,6 +131,7 @@ export async function getPublicTicketEvent(idOrSlug: string, memberId?: string |
     venue: ev.venue ?? null,
     image_url: ev.image_url ?? null,
     ticket_types: ticketTypes,
+    hidden_member_tickets: !eventOver && types.some((t: any) => !visible.includes(t) && salesClose(t) > now),
     early_access: presaleHours > 0 ? { hours: presaleHours, limit: settings.founding_presale_limit, member_left: memberLeft } : null,
   };
 }
@@ -122,21 +139,23 @@ export async function getPublicTicketEvent(idOrSlug: string, memberId?: string |
 /**
  * Upcoming events with tickets on sale now (the member pass page lists them).
  * For an active Founding member, also events in their early-access window.
+ * Members' tickets count only for the members who can buy them.
  */
 export async function listEventsOnSale(limit = 6, memberId?: string | null): Promise<EventOnSale[]> {
   const [settings, member] = await Promise.all([getFoundingSettings(), findCardMember(memberId)]);
   const earlyHours = member?.founding ? settings.founding_presale_hours : 0;
+  const canBuy = sql`((cardinality(t.member_tiers) = 0 OR ${member?.tier ?? null}::text = ANY (t.member_tiers)) AND (NOT t.founding_only OR ${member?.founding ?? false}::boolean))`;
   const rows = await sql`
     SELECT * FROM (
       SELECT e.id, e.title, e.start_time,
         NULLIF(concat_ws(', ', NULLIF(e.venue->>'name', ''), NULLIF(e.venue->>'city', '')), '') AS venue,
         EXISTS (
-          SELECT 1 FROM ticket_types t WHERE t.event_id = e.id AND t.is_active
+          SELECT 1 FROM ticket_types t WHERE t.event_id = e.id AND t.is_active AND ${canBuy}
             AND (t.sales_start IS NULL OR t.sales_start <= NOW())
             AND COALESCE(t.sales_end, e.end_time, e.start_time) > NOW()
         ) AS general,
         ${earlyHours} > 0 AND EXISTS (
-          SELECT 1 FROM ticket_types t WHERE t.event_id = e.id AND t.is_active
+          SELECT 1 FROM ticket_types t WHERE t.event_id = e.id AND t.is_active AND ${canBuy}
             AND t.sales_start > NOW() AND t.sales_start - make_interval(hours => ${earlyHours}::int) <= NOW()
             AND COALESCE(t.sales_end, e.end_time, e.start_time) > NOW()
         ) AS early
@@ -426,6 +445,9 @@ export interface AdminTicketType {
   capacity: number | null;
   /** Founding early-access allocation (null = no separate limit) */
   presale_capacity: number | null;
+  /** Tiers that can buy it (none = everyone), and whether they must also be Founding members */
+  member_tiers: MemberTier[];
+  founding_only: boolean;
   max_per_order: number;
   sales_start: string | null;
   sales_end: string | null;
@@ -457,6 +479,8 @@ export async function listTicketTypes(eventId: string): Promise<AdminTicketType[
     currency: t.currency,
     capacity: t.capacity,
     presale_capacity: t.presale_capacity,
+    member_tiers: t.member_tiers,
+    founding_only: t.founding_only,
     max_per_order: t.max_per_order,
     sales_start: iso(t.sales_start),
     sales_end: iso(t.sales_end),
@@ -472,9 +496,11 @@ export type TicketTypeInput = z.infer<typeof ticketTypeSchema>;
 
 export async function createTicketType(input: TicketTypeInput): Promise<string> {
   const rows = await sql`
-    INSERT INTO ticket_types (event_id, name, description, price_cents, capacity, presale_capacity, max_per_order, sales_start, sales_end, is_active, sort_order)
+    INSERT INTO ticket_types (event_id, name, description, price_cents, capacity, presale_capacity, max_per_order, sales_start, sales_end, is_active, sort_order,
+      member_tiers, founding_only)
     VALUES (${input.event_id}, ${input.name}, ${input.description ?? null}, ${input.price_cents}, ${input.capacity ?? null}, ${input.presale_capacity ?? null},
-      ${input.max_per_order ?? 6}, ${input.sales_start ?? null}, ${input.sales_end ?? null}, ${input.is_active ?? true}, ${input.sort_order ?? 0})
+      ${input.max_per_order ?? 6}, ${input.sales_start ?? null}, ${input.sales_end ?? null}, ${input.is_active ?? true}, ${input.sort_order ?? 0},
+      ${input.member_tiers ?? []}::text[], ${input.founding_only ?? false})
     RETURNING id
   `;
   return rows[0].id;
@@ -485,7 +511,8 @@ export async function updateTicketType(id: string, input: TicketTypeInput): Prom
   const rows = await sql`
     UPDATE ticket_types SET name = ${input.name}, description = ${input.description ?? null}, price_cents = ${input.price_cents},
       capacity = ${input.capacity ?? null}, presale_capacity = ${input.presale_capacity ?? null}, max_per_order = ${input.max_per_order ?? 6}, sales_start = ${input.sales_start ?? null},
-      sales_end = ${input.sales_end ?? null}, is_active = ${input.is_active ?? true}, sort_order = ${input.sort_order ?? 0}, updated_at = NOW()
+      sales_end = ${input.sales_end ?? null}, is_active = ${input.is_active ?? true}, sort_order = ${input.sort_order ?? 0},
+      member_tiers = ${input.member_tiers ?? []}::text[], founding_only = ${input.founding_only ?? false}, updated_at = NOW()
     WHERE id = ${id} AND event_id = ${input.event_id}
     RETURNING id
   `;

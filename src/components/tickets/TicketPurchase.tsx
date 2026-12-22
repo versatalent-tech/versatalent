@@ -298,6 +298,22 @@ export function TicketPurchase({
     }
   };
 
+  if (event.ticket_types.length === 0 && event.hidden_member_tickets) {
+    return (
+      <div className="space-y-3 rounded-lg border bg-gray-50 p-6 text-gray-700">
+        <p className="flex items-start gap-2 font-medium">
+          <Crown className="mt-0.5 h-4 w-4 flex-shrink-0 text-gold" /> Tickets for this event are for certain members only.
+        </p>
+        <p className="text-sm">
+          {linked
+            ? `None are open to ${linked.first_name}'s membership.`
+            : "Tap your membership card on your phone and choose this event from your member pass."}
+        </p>
+        {!linked && <PhoneTapControl state={phone.state} onStart={phone.start} tone="light" />}
+        {cardError && <p className="text-sm text-red-700">{cardError}</p>}
+      </div>
+    );
+  }
   if (event.ticket_types.length === 0) {
     return <p className="rounded-lg border bg-gray-50 p-6 text-gray-600">Tickets for this event aren&apos;t on sale on our website.</p>;
   }
@@ -339,6 +355,7 @@ export function TicketPurchase({
                 <p className="font-medium">
                   {t.name}
                   {t.early && <span className="ml-2 rounded bg-black px-2 py-0.5 text-xs font-medium text-gold">Founding early access</span>}
+                  {t.members && <span className="ml-2 rounded bg-black px-2 py-0.5 text-xs font-medium text-gold">{t.members} only</span>}
                 </p>
                 {t.description && <p className="text-sm text-gray-600">{t.description}</p>}
                 <p className="mt-1 text-sm">
@@ -363,6 +380,11 @@ export function TicketPurchase({
             </div>
           );
         })}
+        {event.hidden_member_tickets && !linked && (
+          <p className="text-sm text-gray-600">
+            Some tickets are for certain members only. Members: open this event from your member pass, or tap your card, to see yours.
+          </p>
+        )}
       </fieldset>
 
       <fieldset className="space-y-4">

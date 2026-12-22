@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, errorMessage } from "@/components/crm/shared";
 import type { AdminTicketOrder, AdminTicketType, TicketSummary } from "@/lib/db/repositories/tickets";
-import { HEARD_FROM, ORDER_STATUS_LABELS, formatPrice, instagramUrl } from "@/lib/tickets/types";
+import { HEARD_FROM, MEMBER_TIERS, ORDER_STATUS_LABELS, formatPrice, instagramUrl, ticketAccessLabel, type MemberTier } from "@/lib/tickets/types";
 
 interface TicketEvent {
   id: string;
@@ -51,6 +51,8 @@ function TicketTypeForm({ eventId, type, onDone }: { eventId: string; type: Admi
     sales_end: toLocalInput(type?.sales_end ?? null),
     sort_order: String(type?.sort_order ?? 0),
     is_active: type?.is_active ?? true,
+    member_tiers: type?.member_tiers ?? ([] as MemberTier[]),
+    founding_only: type?.founding_only ?? false,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +77,8 @@ function TicketTypeForm({ eventId, type, onDone }: { eventId: string; type: Admi
         sales_end: fromLocalInput(form.sales_end),
         sort_order: Number(form.sort_order) || 0,
         is_active: form.is_active,
+        member_tiers: form.member_tiers,
+        founding_only: form.founding_only,
       };
       await api(type ? `/api/admin/tickets/types/${type.id}` : "/api/admin/tickets/types", { method: type ? "PUT" : "POST", json });
       onDone(true);
@@ -108,6 +112,43 @@ function TicketTypeForm({ eventId, type, onDone }: { eventId: string; type: Admi
           On sale
         </label>
       </div>
+      <fieldset className="rounded-md border bg-white p-3 text-sm">
+        <legend className="px-1 text-xs text-gray-500">Who can buy</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {MEMBER_TIERS.map((tier) => (
+            <label key={tier} className="flex items-center gap-2 capitalize">
+              <input
+                type="checkbox"
+                checked={form.member_tiers.includes(tier)}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    member_tiers: e.target.checked ? [...f.member_tiers, tier] : f.member_tiers.filter((t) => t !== tier),
+                  }))
+                }
+                className="h-4 w-4 accent-[#D4AF37]"
+              />
+              {tier}
+            </label>
+          ))}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={form.founding_only}
+              onChange={(e) => setForm((f) => ({ ...f, founding_only: e.target.checked }))}
+              className="h-4 w-4 accent-[#D4AF37]"
+            />
+            Founding members only
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-gray-500">
+          <strong className="font-semibold text-gray-700">{ticketAccessLabel(form) ? `${ticketAccessLabel(form)} only.` : "Everyone."}</strong>{" "}
+          {ticketAccessLabel(form)
+            ? "Other people don't see this ticket. Members buy it from their member pass or by tapping their card."
+            : "Tick tiers to keep this ticket for those members."}{" "}
+          Tick a tier and Founding for members who are both.
+        </p>
+      </fieldset>
       <p className="text-xs text-gray-500">
         A new price applies to new orders only. Times are in your computer&apos;s time zone. With a sales start date, active Founding members can
         buy early (set the hours and how many per member on the Founding Members page); early tickets come out of the total.
@@ -221,6 +262,7 @@ function TicketTypes({ event, onChanged }: { event: TicketEvent; onChanged: () =
                   <p className="font-medium">
                     {t.name} <span className="font-normal text-gray-500">· {formatPrice(t.price_cents, t.currency)}</span>
                     {!t.is_active && <span className="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">Off sale</span>}
+                    {ticketAccessLabel(t) && <span className="ml-2 rounded bg-black px-2 py-0.5 text-xs text-gold">{ticketAccessLabel(t)} only</span>}
                   </p>
                   <p className="text-xs text-gray-500">
                     {t.sold} sold{t.held > 0 ? ` · ${t.held} awaiting payment` : ""}

@@ -5,12 +5,19 @@ import { fakeIp, orderStatus, placeOrder, startOrder } from '../support/tickets'
 
 /**
  * Founding early access: active Founding members can buy up to 2 tickets per
- * event in the 48 hours before general sale (the defaults from migration 047),
+ * event in the 48 hours before general sale (set below: the test database is a
+ * copy of the live one, where the team changes these),
  * identified by their card or member pass, never by an email typed on the form.
  */
 const NOT_ON_SALE = 'One of these tickets is no longer on sale';
 
 test.describe('Founding early ticket access', () => {
+  // Not put back afterwards: the copy is deleted, and another worker may still be using it
+  test.beforeAll(async () => {
+    await sql`UPDATE programme_settings SET value = '48' WHERE key = 'founding_presale_hours'`;
+    await sql`UPDATE programme_settings SET value = '2' WHERE key = 'founding_presale_limit'`;
+  });
+
   test('only an active Founding member, from their pass, can buy before general sale, up to 2 per event', async ({ request }) => {
     const founding = await createFoundingMember();
     const regular = await createMember({ tier: 'black' });

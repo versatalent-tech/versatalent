@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AGE_RANGES, HEARD_FROM, normaliseInstagram } from './types';
+import { AGE_RANGES, HEARD_FROM, MEMBER_TIERS, normaliseInstagram } from './types';
 
 const keys = <T extends Record<string, unknown>>(obj: T) => Object.keys(obj) as [keyof T & string, ...(keyof T & string)[]];
 const optionalText = (max: number) =>
@@ -89,6 +89,10 @@ export const ticketTypeSchema = z
     sales_start: dateTime,
     sales_end: dateTime,
     is_active: z.boolean().default(true),
+    /** Tiers that can buy it; none = everyone */
+    member_tiers: z.array(z.enum(MEMBER_TIERS)).max(3).default([]).transform((t) => [...new Set(t)]),
+    /** The buyer must also be an active Founding member */
+    founding_only: z.boolean().default(false),
     sort_order: z.number().int().min(0).max(1000).default(0),
   })
   .refine((t) => !t.sales_start || !t.sales_end || new Date(t.sales_end) > new Date(t.sales_start), {
